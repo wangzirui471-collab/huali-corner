@@ -82,12 +82,13 @@ export function mountHomeHero(root){
     current = next;
   }
 
-  // 每 2.5 秒自动切到下一张。节点被换页移除后 isConnected 变 false，定时器自行停止。
+  // 每 2.5 秒自动切到下一张；悬停或聚焦时暂停，避免准备点击按钮时突然切走。
   let timer = 0;
+  let paused = false;
   const reduce = typeof matchMedia === 'function'
     ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   function play(){
-    if (timer || (reduce && reduce.matches)) return;
+    if (timer || paused || (reduce && reduce.matches)) return;
     timer = setInterval(() => {
       if (!carousel.isConnected){ clearInterval(timer); timer = 0; return; }
       show(current + 1);
@@ -98,6 +99,12 @@ export function mountHomeHero(root){
     clearInterval(timer);
     timer = 0;
   }
+  carousel.addEventListener('pointerenter', () => { paused = true; stop(); });
+  carousel.addEventListener('pointerleave', () => { paused = false; play(); });
+  carousel.addEventListener('focusin', () => { paused = true; stop(); });
+  carousel.addEventListener('focusout', event => {
+    if (!carousel.contains(event.relatedTarget)) { paused = false; play(); }
+  });
   play();
   // 尊重「减少动态效果」偏好：开启即停、关闭即恢复。
   if (reduce && typeof reduce.addEventListener === 'function'){

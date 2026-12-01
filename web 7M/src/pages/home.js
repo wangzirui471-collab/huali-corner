@@ -113,7 +113,7 @@ export async function home(favorite=false){
 
   shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${head}${favorite?'':navigation()}
     <div data-home-catalog aria-busy="true"><p class="loading" role="status">正在加载商品…</p></div>
-    ${favorite?'':`<section class="home-cta"><div class="home-cta-copy"><small>GOOD THINGS GO AROUND</small><strong>你闲置的，正是别人需要的。</strong><p>发布一本旧书、一盏台灯，让好物在校园里继续传递。</p></div><button class="btn primary" data-go="publish">${icon('plus')}发布我的闲置</button>${CTA_ART}</section>`}
+    ${favorite?'':`<section class="home-cta"><div class="home-cta-copy"><small>好物循环 · 校园流转</small><strong>你闲置的，正是别人需要的。</strong><p>发布一本旧书、一盏台灯，让好物在校园里继续传递。</p></div><button class="btn primary" data-go="publish">${icon('plus')}发布我的闲置</button>${CTA_ART}</section>`}
     <button class="home-back-top" data-action="home-top" aria-label="回到顶部" hidden>↑<span>顶部</span></button></div>`,'home');
   const root = $('.home-page');
   const catalog = root.querySelector('[data-home-catalog]');

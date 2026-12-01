@@ -106,7 +106,7 @@ export async function profile(id){
         ? `<button class="btn primary" data-action="add-friend" data-id="${u.id}" data-name="${e(u.nickname)}">对方申请了你，点此处理</button>`
         : `<button class="btn primary" data-action="add-friend" data-id="${u.id}" data-name="${e(u.nickname)}">加好友</button>`;
 
-  shell(`${heading('NICE TO MEET YOU','同学的转角','看看这位同学的公开信息和在售好物。')}
+  shell(`${heading('同学主页','同学的转角','看看这位同学的公开信息和在售好物。')}
   <section class="panel profile-card">
     ${userAvatar(u,'large')}
     <div><h2>${e(u.nickname)}${u.trusted?'<span class="trusted-pill">诚信客户</span>':''}</h2><p>${e(u.college)} · ${e(u.major)} · ${e(u.education)}</p><p>${e(u.bio||'让闲置遇到真正需要它的人。')}</p><span class="tag">信誉 ${u.score}/100 · 不是交易担保</span></div>
