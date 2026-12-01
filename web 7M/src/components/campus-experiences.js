@@ -2,6 +2,9 @@
 import {campusMapSize, campusMapPoints, referenceMaps, referencePhotos} from './campus-reference.js';
 import {chapterSource, chapters} from './calculus-preview.js';
 export const tradePhoto = new URL('../../assets/home-mint/campus-handover.webp', import.meta.url).href;
+const tradeMeetPhoto = new URL('../../assets/home-mint/campus-hd/trade-step-meet.jpg', import.meta.url).href;
+const tradeCheckPhoto = new URL('../../assets/home-mint/campus-hd/trade-step-check.jpg', import.meta.url).href;
+const tradeHandoverPhoto = new URL('../../assets/home-mint/campus-hd/trade-step-handover.jpg', import.meta.url).href;
 
 const topics = {
   tour: {label: '校园地图导览', title: '沿着原图逛华立', note: '广州增城校区', route: 'home/living', cta: '逛宿舍生活'},
@@ -27,9 +30,9 @@ const views = [
 const galleryGroups = [['official','官网图集'],['learning','学习空间'],['buildings','校园建筑'],['scenery','校园风景'],['life','生活设施']];
 
 const steps = [
-  {title: '约个见面的地方', detail: '先在站内沟通时间和公开地点。'},
-  {title: '两人当面验书', detail: '核对教材版次、笔记和缺页情况。'},
-  {title: '确认后完成交接', detail: '双方确认实物和约定，再回到站内完成模拟交易。'},
+  {title: '约个见面的地方', detail: '先在站内沟通时间和公开地点。', photo: tradeMeetPhoto},
+  {title: '两人当面验书', detail: '核对教材版次、笔记和缺页情况。', photo: tradeCheckPhoto},
+  {title: '确认后完成交接', detail: '双方确认实物和约定，再回到站内完成模拟交易。', photo: tradeHandoverPhoto},
 ];
 
 /** 生成可访问的专题触发按钮，避免覆盖原 data-go 按钮。 */
@@ -78,7 +81,7 @@ function dormContent() {
 
 /** 面交镜头配三步操作，播放可以暂停、重放，也可以逐步查看。 */
 function tradeContent() {
-  return `<div class="campus-trade" data-campus-trade data-step="0" style="--trade-photo:url('${tradePhoto}')"><div class="campus-trade-image"></div><p data-trade-caption aria-live="polite"></p></div><div class="campus-controls campus-trade-controls" aria-label="面交流程">${steps.map(({title}, index) => `<button type="button" data-trade-step="${index}" aria-label="${title}">${['约见', '验书', '交接'][index]}</button>`).join('')}<button type="button" data-trade-play>播放</button></div>`;
+  return `<div class="campus-trade" data-campus-trade data-step="0" style="--trade-photo:url('${steps[0].photo}')"><div class="campus-trade-image"></div><p data-trade-caption aria-live="polite"></p></div><div class="campus-controls campus-trade-controls" aria-label="面交流程">${steps.map(({title}, index) => `<button type="button" data-trade-step="${index}" aria-label="${title}">${['约见', '验书', '交接'][index]}</button>`).join('')}<button type="button" data-trade-play>播放</button></div>`;
 }
 
 /** 教材翻页时只替换场景内部，读屏仍能读取当前页。 */
@@ -257,8 +260,12 @@ function bindTrade(dialog) {
   function show(index) {
     current = index;
     scene.dataset.step = String(index);
+    scene.style.setProperty('--trade-photo', `url('${steps[index].photo}')`);
     caption.textContent = `${steps[index].title} · ${steps[index].detail}`;
     choices.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+  }
+  if (typeof Image === 'function') {
+    steps.forEach(({photo}) => { const img = new Image(); img.src = photo; });
   }
   /** 清除播放定时，关闭和切页可重复调用。 */
   function pause() {
