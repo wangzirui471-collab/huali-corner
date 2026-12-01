@@ -1,37 +1,40 @@
-/* 首页三个专题用不同的前景、照片和光线组织成广告镜头。 */
+/* 首页四个专题用不同的前景、照片和光线组织成 3D 立体广告镜头。 */
 .mint-hero [data-campus-ad] {
-  --ad-color: #182c22;
-  --ad-color-clear: #182c2266;
-  --ad-photo-focus: 70% 57%;
+  --ad-color: #162b23;
+  --ad-color-clear: #162b2366;
+  --ad-photo-focus: 64% 52%;
   isolation: isolate;
-  background: var(--ad-color);
+  background: radial-gradient(circle at 82% 20%, rgba(168, 224, 194, .16), transparent 52%), var(--ad-color);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16);
 }
-.mint-hero [data-campus-ad="dorm"] { --ad-color:#182c30; --ad-color-clear:#182c3066; }
-.mint-hero [data-campus-ad="swap"] { --ad-color:#2d211c; --ad-color-clear:#2d211c42; --ad-photo-focus:65% 51%; }
+.mint-hero [data-campus-ad="gate"] { --ad-color: #152b25; --ad-color-clear: #152b255c; --ad-photo-focus: 60% 48%; }
+.mint-hero [data-campus-ad="books"] { --ad-color: #182c22; --ad-color-clear: #182c2266; --ad-photo-focus: 70% 57%; }
+.mint-hero [data-campus-ad="dorm"] { --ad-color: #152a32; --ad-color-clear: #152a325c; --ad-photo-focus: 62% 55%; }
+.mint-hero [data-campus-ad="swap"] { --ad-color: #1f2b22; --ad-color-clear: #1f2b2254; --ad-photo-focus: 60% 52%; }
 .mint-hero [data-campus-ad] .mint-slide-photo img {
   object-position: var(--ad-photo-focus);
-  opacity: .52;
-  transform: scale(1.06) translateX(var(--ad-shift, 0%));
+  opacity: .56;
+  transform: scale(1.07) translateX(var(--ad-shift, 0%));
   transition: transform .45s ease-out;
 }
 .mint-hero [data-campus-ad] .mint-slide-photo::after {
-  background: linear-gradient(90deg,var(--ad-color) 4%,var(--ad-color) 29%,var(--ad-color-clear) 65%,transparent);
+  background: linear-gradient(90deg, var(--ad-color) 6%, var(--ad-color) 31%, var(--ad-color-clear) 68%, transparent);
 }
 .mint-hero [data-campus-ad] .mint-slide-copy { z-index:2; width:50%; }
 .campus-ad-art {
   position:absolute;
   z-index:1;
-  inset:0 0 0 43%;
+  inset:0 0 0 42%;
   display:grid;
   place-items:center;
-  perspective:850px;
+  perspective:1000px;
   pointer-events:none;
 }
 .campus-ad-art::before {
   position:absolute;
   content:'';
-  inset:11% 4% 7% 0;
-  background:radial-gradient(ellipse,#d6efbf42,transparent 68%);
+  inset:8% 3% 6% 0;
+  background:radial-gradient(ellipse, rgba(214, 239, 191, .32), transparent 68%);
 }
 .campus-ad-orbit {
   display:grid;
@@ -42,20 +45,52 @@
   transform:rotateX(var(--ad-pitch,0deg)) rotateY(var(--ad-yaw,0deg));
   transition:transform .26s ease-out;
 }
-.campus-ad-scene { position:relative; width:min(86%,390px); height:77%; transform-style:preserve-3d; }
+.campus-ad-scene { position:relative; width:min(88%,410px); height:80%; transform-style:preserve-3d; }
 /* 两张照片独立合成，景深来自各自的透视，前景整张压在背景之上。 */
-.mint-hero :is([data-campus-ad="dorm"],[data-campus-ad="swap"]) .campus-ad-scene { isolation:isolate; transform-style:flat; }
+.mint-hero :is([data-campus-ad="gate"],[data-campus-ad="dorm"],[data-campus-ad="swap"]) .campus-ad-scene { isolation:isolate; transform-style:preserve-3d; }
 .campus-ad-scene::after {
   content:'';
   position:absolute;
   inset:80% 7% 0;
   border-radius:50%;
-  background:#080b0a99;
-  filter:blur(16px);
+  background:#050a08b3;
+  filter:blur(18px);
   z-index:0;
 }
 .campus-ad-scene figure { margin:0; }
 .campus-ad-scene img { display:block; width:100%; height:100%; object-fit:cover; }
+
+/* 校门首图：航拍全景底卡 + 晚霞图书馆近景浮雕卡 + 玻璃徽标。 */
+.campus-ad-front-card {
+  position:absolute;
+  z-index:2;
+  inset:auto 3% 3% auto;
+  width:56%;
+  aspect-ratio:16 / 10;
+  overflow:hidden;
+  border:1.5px solid rgba(255, 255, 255, .48);
+  border-radius:12px;
+  background:#1d352c;
+  box-shadow:0 8px 0 rgba(19, 44, 36, .75), 0 20px 34px rgba(5, 14, 11, .52), inset 0 1px 0 rgba(255, 255, 255, .35);
+  transform:perspective(960px) translateZ(26px) rotateY(8deg) rotateZ(3deg);
+  animation:campus-ad-map-float 2.6s .12s ease-in-out 1 both;
+}
+.campus-ad-badge {
+  position:absolute;
+  z-index:3;
+  left:4%;
+  bottom:7%;
+  padding:7px 12px;
+  border-radius:11px;
+  border:1px solid rgba(255, 255, 255, .34);
+  background:rgba(16, 39, 32, .72);
+  backdrop-filter:blur(10px);
+  color:#f5faf7;
+  box-shadow:0 10px 22px rgba(4, 12, 9, .38);
+  transform:perspective(960px) translateZ(42px) rotateY(-8deg) rotateZ(-2deg);
+}
+.campus-ad-badge span { display:block; font-size:9px; letter-spacing:.08em; color:#bfe3ce; }
+.campus-ad-badge b { display:block; margin-top:2px; font-size:12px; font-weight:750; letter-spacing:.02em; }
 
 /* 封面、书脊和左右页分开绘制，左页围绕中线翻开。 */
 .campus-ad-book {
@@ -103,30 +138,37 @@
 .campus-ad-page i { display:block; width:100%; height:1px; background:#74694772; }
 .campus-ad-page i:last-child { width:72%; }
 
-/* 宿舍横幅使用校园航拍做底，真实参考图浮在近处。 */
+/* 校园实景双卡：蓝天教学楼做底，窗边自习角浮在近处。 */
 .campus-ad-aerial,.campus-ad-map,.campus-ad-handover {
   position:absolute;
   overflow:hidden;
-  border:1px solid #ffffffe6;
-  border-radius:9px;
-  box-shadow:0 7px 0 #324f49,0 15px 25px #071310b3;
+  border:1.5px solid rgba(255, 255, 255, .48);
+  border-radius:12px;
+  box-shadow:0 8px 0 rgba(27, 50, 44, .72), 0 18px 32px rgba(6, 16, 13, .48);
 }
 .campus-ad-aerial {
   z-index:1;
-  inset:5% 7% 14% 4%;
-  transform:perspective(840px) rotateY(-9deg) rotateZ(-3deg);
+  inset:4% 8% 14% 3%;
+  transform:perspective(960px) translateZ(8px) rotateY(-10deg) rotateZ(-3deg);
   animation:campus-ad-aerial-in .9s ease-out both;
 }
 .campus-ad-map {
   z-index:2;
-  inset:auto 4% 3% auto;
-  width:57%;
+  inset:auto 3% 3% auto;
+  width:56%;
   padding:clamp(4px,.7vw,8px);
   background:#f3f0d9;
-  transform:perspective(840px) rotateY(7deg) rotateZ(4deg);
+  transform:perspective(960px) translateZ(26px) rotateY(8deg) rotateZ(4deg);
   animation:campus-ad-map-float 2.9s .16s ease-in-out 1 both;
 }
+.campus-ad-map.campus-ad-study {
+  padding:0;
+  background:#192d26;
+  aspect-ratio:16 / 10;
+  border:1.5px solid rgba(255, 255, 255, .56);
+}
 .campus-ad-map img { height:auto; aspect-ratio:2; border-radius:4px; object-fit:contain; }
+.campus-ad-map.campus-ad-study img { height:100%; aspect-ratio:auto; border-radius:0; object-fit:cover; }
 
 /* 求购画面保留完整交接动作，前景教材带出镜头方向。 */
 .campus-ad-handover {

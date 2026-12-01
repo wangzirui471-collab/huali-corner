@@ -1,20 +1,25 @@
 import {e} from '../core/dom.js';
-import {referenceMaps} from './campus-reference.js';
 
-const aerial = new URL('../../assets/home-mint/campus-hd/lake-aerial.jpg', import.meta.url).href;
-const campusMap = referenceMaps[0].photo;
+const gateAerial = new URL('../../assets/home-mint/campus-hd/hero-campus-aerial.jpg', import.meta.url).href;
+const librarySunset = new URL('../../assets/home-mint/campus-hd/hero-library-sunset.jpg', import.meta.url).href;
+const europeanHall = new URL('../../assets/home-mint/campus-hd/hero-european-hall.jpg', import.meta.url).href;
+const studyCorner = new URL('../../assets/home-mint/campus-hd/hero-study-corner.jpg', import.meta.url).href;
+const campusGarden = new URL('../../assets/home-mint/campus-hd/hero-campus-garden.jpg', import.meta.url).href;
 
 /** 把照片和前景放在不同深度，作为首页横幅的一部分直接展示。 */
-export function campusAdArt(topic, image) {
+export function campusAdArt(topic) {
   const foreground = {
+    gate: () => `<figure class="campus-ad-aerial campus-ad-gate-back"><img src="${e(gateAerial)}" alt="" decoding="async"></figure>
+      <figure class="campus-ad-front-card"><img src="${e(librarySunset)}" alt="" decoding="async"></figure>
+      <div class="campus-ad-badge"><span>华立广州校区</span><b>好物循环</b></div>`,
     books: () => `<div class="campus-ad-book">
       <div class="campus-ad-book-base"></div>
       <div class="campus-ad-page campus-ad-page-right"><span>极限</span><b>x → 1</b><i></i><i></i><i></i></div>
       <div class="campus-ad-page campus-ad-page-left"><span>教材试读</span><b>高等数学</b><i></i><i></i></div>
     </div>`,
-    dorm: () => `<figure class="campus-ad-aerial"><img src="${e(aerial)}" alt="" loading="lazy" decoding="async"></figure>
-      <figure class="campus-ad-map"><img src="${e(campusMap)}" alt="" width="1080" height="540" loading="lazy" decoding="async"></figure>`,
-    swap: () => `<figure class="campus-ad-handover"><img src="${e(image)}" alt="" decoding="async"></figure>
+    dorm: () => `<figure class="campus-ad-aerial"><img src="${e(europeanHall)}" alt="" loading="lazy" decoding="async"></figure>
+      <figure class="campus-ad-map campus-ad-study"><img src="${e(studyCorner)}" alt="" loading="lazy" decoding="async"></figure>`,
+    swap: () => `<figure class="campus-ad-handover"><img src="${e(campusGarden)}" alt="" decoding="async"></figure>
       <div class="campus-ad-handover-book"><span>高等数学</span><i></i><i></i></div>`,
   }[topic];
   if (!foreground) return '';
