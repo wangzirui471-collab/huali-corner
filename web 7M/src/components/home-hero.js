@@ -64,7 +64,7 @@ export function homeHero(){
   </section>`;
 }
 
-/** 每 0.5 秒自动切换专题；节点离开文档时监听器与定时器一起释放，不留后台轮询。 */
+/** 每 2.5 秒自动切换专题；节点离开文档时监听器与定时器一起释放，不留后台轮询。 */
 export function mountHomeHero(root){
   const carousel = root.querySelector('[data-mint-carousel]');
   if (!carousel) return;
@@ -82,7 +82,7 @@ export function mountHomeHero(root){
     current = next;
   }
 
-  // 每 0.5 秒自动切到下一张。节点被换页移除后 isConnected 变 false，定时器自行停止。
+  // 每 2.5 秒自动切到下一张。节点被换页移除后 isConnected 变 false，定时器自行停止。
   let timer = 0;
   const reduce = typeof matchMedia === 'function'
     ? matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -91,7 +91,7 @@ export function mountHomeHero(root){
     timer = setInterval(() => {
       if (!carousel.isConnected){ clearInterval(timer); timer = 0; return; }
       show(current + 1);
-    }, 500);
+    }, 2500);
   }
   function stop(){
     if (!timer) return;
