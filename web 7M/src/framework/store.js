@@ -16,6 +16,7 @@ export const useSiteStore = defineStore('site', () => ({
   renderId: ref(0),
   cart: ref([]),
   freeShelf: ref(false),
+  priceMax: ref(0),
   homeLimit: ref(40),
   homeView: shallowRef(null),
   postsFeed: ref([]),

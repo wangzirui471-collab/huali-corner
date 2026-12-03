@@ -420,3 +420,74 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .home-page *, .market-header-home * { transition: none !important; animation: none !important; }
 }
+
+/* --- 10. 校园热搜、预算快捷筛选、加载骨架屏与详情页手机悬浮栏 ----------------- */
+.home-quick-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px 18px; margin: -12px 0 22px; padding: 0 2px;
+}
+.quick-group {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px; min-width: 0;
+}
+.quick-label {
+  font-size: 11.5px; font-weight: 700; color: var(--ho-mute); white-space: nowrap; margin-right: 2px;
+}
+.quick-pill {
+  padding: 5px 12px; border-radius: var(--r-pill); border: 1px solid var(--ho-line);
+  background: #fff; font-size: 12px; font-weight: 600; color: var(--ho-ink-2); white-space: nowrap;
+  transition: background .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease);
+}
+.quick-pill:hover { background: var(--ho-mint-2); border-color: #cfdcd2; color: var(--ho-ink); }
+.quick-pill.active {
+  background: var(--ho-ink); border-color: var(--ho-ink); color: #fff; font-weight: 700;
+}
+.quick-pill.quick-clear {
+  border-color: #f0cbc0; background: #fdf3ef; color: var(--ho-accent-2);
+}
+.quick-pill.quick-clear:hover { background: #fbe5dc; border-color: #e6b3a3; }
+
+.home-sr-loading {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.home-skeleton-card { display: flex; flex-direction: column; gap: 10px; }
+.sk-photo, .sk-line, .sk-price {
+  border-radius: 12px;
+  background: linear-gradient(90deg, #eff0ea 25%, #f7f7f2 50%, #eff0ea 75%);
+  background-size: 200% 100%;
+  animation: home-sk-shimmer 1.35s ease-in-out infinite;
+}
+.sk-photo { aspect-ratio: 1; border-radius: 16px; }
+.sk-line { height: 14px; border-radius: 7px; }
+.sk-line.lg { width: 88%; }
+.sk-line.sm { width: 58%; height: 11px; }
+.sk-price { width: 38%; height: 20px; border-radius: 8px; margin-top: 2px; }
+@keyframes home-sk-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.product-mobile-bar { display: none; }
+
+@media (max-width: 850px) {
+  .home-quick-bar { gap: 8px; margin: -6px 0 16px; }
+  .quick-group { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 2px; scrollbar-width: none; }
+  .quick-group::-webkit-scrollbar { display: none; }
+  .market-main:has(.product-mobile-bar) { padding-bottom: calc(146px + env(safe-area-inset-bottom)); }
+  .product-mobile-bar {
+    position: fixed; left: 0; right: 0; bottom: calc(58px + env(safe-area-inset-bottom)); z-index: 28;
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 14px; background: rgba(255, 255, 255, .96); backdrop-filter: blur(12px);
+    border-top: 1px solid var(--ho-line); box-shadow: 0 -8px 24px -16px rgba(30, 58, 51, .35);
+  }
+  .mob-bar-ico {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-width: 44px; padding: 3px 4px; font-size: 10px; font-weight: 600; color: var(--ho-ink-2);
+  }
+  .mob-bar-ico .icon { width: 18px; height: 18px; }
+  .mob-bar-ico.selected { color: var(--ho-accent); }
+  .mob-bar-cart { flex: 1; padding: 10px 10px; font-size: 12.5px; }
+  .mob-bar-buy { flex: 1.2; padding: 10px 12px; font-size: 13px; }
+}
+@media (max-width: 580px) {
+  .sk-photo { border-radius: 12px; }
+}

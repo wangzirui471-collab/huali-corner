@@ -94,5 +94,11 @@ export async function product(id){
       <button class="text-button" data-action="report" data-id="${p.id}">举报商品</button>
     </div>
   </section>
-</div>${extras}`, 'product');
+</div>${extras}
+<div class="product-mobile-bar" role="region" aria-label="快捷交易操作">
+  <button type="button" class="mob-bar-ico" data-action="chat" data-id="${p.seller_id}">${icon('message')}<span>私聊</span></button>
+  <button type="button" class="mob-bar-ico${p.favorited ? ' selected' : ''}" data-action="favorite" data-id="${p.id}" data-on="${!p.favorited}">${icon('heart')}<span>${p.favorited ? '已藏' : '收藏'}</span></button>
+  <button type="button" class="btn secondary mob-bar-cart" data-action="add-cart" data-id="${p.id}" ${available ? '' : 'disabled'}>加入清单</button>
+  <button type="button" class="btn primary mob-bar-buy" data-action="buy-now" data-id="${p.id}" ${available ? '' : 'disabled'}>${available ? '立即下单' : '已' + e(statusNames[p.status] || '')}</button>
+</div>`, 'product');
 }

@@ -64,12 +64,33 @@ export const clicks = {
     state.filter.category = value;
     state.filter.q = '';
     state.freeShelf = false;
+    state.priceMax = 0;
     state.homeLimit = 40;
     go(value ? 'home/' + value : 'home');
+  },
+  'quick-search': b => {
+    const word = b.dataset.value || '';
+    state.filter.q = state.filter.q === word ? '' : word;
+    state.freeShelf = false;
+    state.homeLimit = 40;
+    go(routePath().startsWith('home') ? routePath() : 'home');
+  },
+  'price-cap': b => {
+    state.priceMax = Number(b.dataset.value || 0);
+    state.freeShelf = false;
+    state.homeLimit = 40;
+    go(routePath() === 'home/free' ? 'home' : (routePath().startsWith('home') ? routePath() : 'home'));
+  },
+  'clear-home-filter': () => {
+    state.filter.q = '';
+    state.priceMax = 0;
+    state.homeLimit = 40;
+    go(routePath().startsWith('home') ? routePath() : 'home');
   },
   'feed-tab': b => {
     state.filter.sort = '';
     state.filter.q = '';
+    state.priceMax = 0;
     state.freeShelf = b.dataset.free === '1';
     state.filter.category = state.freeShelf ? '' : (b.dataset.value || '');
     state.homeLimit = 40;

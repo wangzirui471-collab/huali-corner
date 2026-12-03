@@ -57,11 +57,28 @@ function navigation(){
 function homeParams(favorite=false){
   const filter={...state.filter};
   const free=state.freeShelf&&!favorite;
+  const capped=!favorite&&!free&&Number(state.priceMax)>0;
   const params=new URLSearchParams({...filter,...(favorite?{favorite:'1'}:{})});
-  if(!(free||favorite)){params.set('limit',String(PAGE_SIZE));params.set('page','1');}
+  if(!(free||favorite||capped)){params.set('limit',String(PAGE_SIZE));params.set('page','1');}
   return params;
 }
 export function productsURL(favorite=false){ return '/products?'+homeParams(favorite); }
+
+const HOT_WORDS=['高数','台灯','羽毛球拍','耳机','四六级'];
+const PRICE_CAPS=[[0,'全部价格'],[1000,'10元内'],[3000,'30元内']];
+
+function quickBar(){
+  const q=String(state.filter.q||'').trim();
+  const cap=Number(state.priceMax)||0;
+  return `<div class="home-quick-bar" aria-label="快捷搜索与价格筛选">
+    <div class="quick-group"><span class="quick-label">校园热搜</span>${HOT_WORDS.map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${word}">${word}</button>`).join('')}</div>
+    <div class="quick-group"><span class="quick-label">预算</span>${PRICE_CAPS.map(([val,label])=>`<button type="button" class="quick-pill${cap===val?' active':''}" data-action="price-cap" data-value="${val}">${label}</button>`).join('')}${(q||cap)?`<button type="button" class="quick-pill quick-clear" data-action="clear-home-filter">清空筛选</button>`:''}</div>
+  </div>`;
+}
+
+function skeletonGrid(count=8){
+  return `<section class="home-feed" aria-label="正在加载商品"><p class="home-sr-loading" role="status">正在加载商品…</p><div class="product-grid">${Array.from({length:count},()=>`<div class="home-skeleton-card" aria-hidden="true"><div class="sk-photo"></div><div class="sk-line lg"></div><div class="sk-line sm"></div><div class="sk-price"></div></div>`).join('')}</div></section>`;
+}
 
 // 当前页的身份：标题、说明、以及是否处在某个频道里。
 function pageIdentity(favorite,free,category){
@@ -111,8 +128,8 @@ export async function home(favorite=false){
   const head=favorite?'':homeHero();
   const renderCard=favorite?card:browseCard;
 
-  shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${head}${favorite?'':navigation()}
-    <div data-home-catalog aria-busy="true"><p class="loading" role="status">正在加载商品…</p></div>
+  shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${head}${favorite?'':navigation()}${favorite?'':quickBar()}
+    <div data-home-catalog aria-busy="true">${skeletonGrid(8)}</div>
     ${favorite?'':`<section class="home-cta"><div class="home-cta-copy"><small>好物循环 · 校园流转</small><strong>你闲置的，正是别人需要的。</strong><p>发布一本旧书、一盏台灯，让好物在校园里继续传递。</p></div><button class="btn primary" data-go="publish">${icon('plus')}发布我的闲置</button>${CTA_ART}</section>`}
     <button class="home-back-top" data-action="home-top" aria-label="回到顶部" hidden>↑<span>顶部</span></button></div>`,'home');
   const root = $('.home-page');
@@ -135,7 +152,9 @@ export async function home(favorite=false){
   }
   if(epoch!==state.renderId || token!==state.token || !root.isConnected) return;
   if(free) products=products.filter(product=>product.price===0);
-  const local=free||favorite;
+  const priceCap=!favorite&&!free&&Number(state.priceMax)>0?Number(state.priceMax):0;
+  if(priceCap) products=products.filter(product=>product.price<=priceCap);
+  const local=free||favorite||Boolean(priceCap);
   const initial=local?products.slice(0,PAGE_SIZE):products;
   const feed=createProductFeed({initial,size:PAGE_SIZE,fetchPage:async page=>{
     if(local) return products.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE);

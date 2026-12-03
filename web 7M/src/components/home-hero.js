@@ -105,6 +105,24 @@ export function mountHomeHero(root){
   carousel.addEventListener('focusout', event => {
     if (!carousel.contains(event.relatedTarget)) { paused = false; play(); }
   });
+  let touchX = 0, touchY = 0;
+  carousel.addEventListener('touchstart', event => {
+    const point = event.touches?.[0];
+    if (!point) return;
+    touchX = point.clientX;
+    touchY = point.clientY;
+  }, {passive: true});
+  carousel.addEventListener('touchend', event => {
+    const point = event.changedTouches?.[0];
+    if (!point || !touchX) return;
+    const dx = point.clientX - touchX;
+    const dy = point.clientY - touchY;
+    touchX = 0; touchY = 0;
+    if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return;
+    show(current + (dx < 0 ? 1 : -1));
+    stop();
+    play();
+  }, {passive: true});
   play();
   // 尊重「减少动态效果」偏好：开启即停、关闭即恢复。
   if (reduce && typeof reduce.addEventListener === 'function'){

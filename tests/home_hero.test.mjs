@@ -31,11 +31,13 @@ test('mint carousel drops controls and autoplays every 2.5s without dorm photo',
   assert.match(src, /show\(current \+ 1\)/);
   assert.match(src, /\},\s*2500\s*\)/);
   assert.match(src, /!carousel\.isConnected.*clearInterval\(timer\)/s);
-  // 尊重减少动态效果偏好：监听变化并动态启停；悬停或聚焦时暂停防误触。
+  // 尊重减少动态效果偏好：监听变化并动态启停；悬停或聚焦时暂停防误触；手机端支持左右滑动。
   assert.match(src, /prefers-reduced-motion: reduce/);
   assert.match(src, /addEventListener\('change'/);
   assert.match(src, /pointerenter/);
   assert.match(src, /pointerleave/);
+  assert.match(src, /touchstart/);
+  assert.match(src, /touchend/);
 });
 
 test('homes no longer ship the 小转推荐 rail', () => {
