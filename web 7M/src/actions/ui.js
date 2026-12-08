@@ -5,6 +5,7 @@ import { $, toast } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { modal, closeModal } from '../core/shell.js';
 import { selectField } from '../components/forms.js';
+import { openPhotoLightbox } from '../components/lightbox.js';
 
 export const clicks = {
   close: () => closeModal(),
@@ -14,7 +15,19 @@ export const clicks = {
 
   // 演示商品的配图是背景裁切的拼图，没有别的角度可换；只有真实上传的照片才切 src。
   photo: b => {
-    if (!document.querySelector('.detail-photo .photo-sprite')) $('#main-photo').src = b.dataset.url;
+    const box = document.querySelector('.detail-photo');
+    if (!document.querySelector('.detail-photo .photo-sprite')) {
+      $('#main-photo').src = b.dataset.url;
+      if (box && b.dataset.index !== undefined) box.dataset.currentIndex = b.dataset.index;
+    }
+  },
+
+  'zoom-photo': b => {
+    try {
+      const urls = JSON.parse(b.dataset.photos || '[]');
+      const idx = Number(b.dataset.currentIndex || 0);
+      openPhotoLightbox(urls, idx, b.dataset.title || '');
+    } catch {}
   },
 
   async share(){

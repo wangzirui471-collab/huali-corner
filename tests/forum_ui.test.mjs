@@ -8,7 +8,7 @@ test('old body-only posts become readable titles without losing long text',()=>{
 });
 test('post titles and summaries escape markup; unavailable metrics are never invented',()=>{
   const html=postRow({id:1,user_id:2,nickname:'<img onerror=x>',body:'<script>bad</script>\n正文',topic:'交换人生',created:1,replies:3});
-  assert.match(html,/#forum-post\/1/);assert.match(html,/3 回复/);
+  assert.match(html,/\/forum-post\/1/);assert.match(html,/3 回复/);
   assert.doesNotMatch(html,/<script>|<img onerror|浏览|认证|置顶/);
 });
 test('replies preserve target attribution and have native collapse controls',()=>{

@@ -11,7 +11,8 @@
 
 import { toast, e } from '../core/dom.js';
 import { api } from '../core/http.js';
-import { render } from '../core/nav.js';
+import { go, render } from '../core/nav.js';
+import { routePath } from '../core/route-path.js';
 import { modal, closeModal } from '../core/shell.js';
 import { field, selectField } from '../components/forms.js';
 import { state } from '../core/state.js';
@@ -127,7 +128,7 @@ export const clicks = {
   },
 
   'audit-export': async () => {
-    const query = (location.hash.split('?')[1] || '');
+    const query = (routePath().split('?')[1] || '');
     const res = await fetch('/api/audit/export' + (query ? '?' + query : ''),
       { headers: state.token ? { Authorization: 'Bearer ' + state.token } : {} });
     if (!res.ok) {
@@ -185,7 +186,7 @@ export const submits = {
   // 全部用户视图的搜索：搜索词进 URL，刷新/分享都能还原。
   'people-search-form': async ({ d }) => {
     const q = String(d.q || '').trim();
-    location.hash = 'admin/people?scope=all' + (q ? '&q=' + encodeURIComponent(q) : '');
+    go('admin/people?scope=all' + (q ? '&q=' + encodeURIComponent(q) : ''));
   },
   'change-role-form': async ({ form, d }) => {
     await call('/admin/role', { target: Number(form.dataset.id), role: d.role }, '身份已调整，对方会话已失效');
@@ -269,7 +270,7 @@ export const submits = {
     }
     const href = 'admin/audit' + (query.toString() ? '?' + query.toString() : '');
     // 用 hash 跳转而不是直接 render：筛选条件要能分享、能刷新后保留。
-    location.hash = href;
+    go(href);
   },
 
   'purge-form': async ({ form, d }) => {
@@ -278,7 +279,7 @@ export const submits = {
     closeModal();
     toast('账号已清除，该手机号可以重新注册了');
     // 档案页的对象已经不存在了，回用户列表而不是重画当前页。
-    location.hash = 'staff/users';
+    go('staff/users');
     await render();
   }
 };

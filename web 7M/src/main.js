@@ -5,6 +5,12 @@ import LegacyPage from './framework/LegacyPage.vue';
 import {pinia} from './framework/store.js';
 import {createSiteRouter} from './framework/router.js';
 import {configureNavigation} from './core/nav.js';
+import {routePath} from './core/route-path.js';
+
+if (typeof location !== 'undefined' && location.hash && /^#\/?[a-zA-Z0-9-]/.test(location.hash)) {
+  const migrated = routePath(location.hash).replace(/^product\//, 'item/');
+  history.replaceState(null, '', '/' + migrated);
+}
 
 const router = createSiteRouter(LegacyPage);
 const app = createApp(App);

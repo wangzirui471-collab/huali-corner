@@ -64,7 +64,7 @@ export async function profile(id){
           <div class="uc-nav-group">
             <button type="button" class="uc-nav-link" data-action="uc-security">${icon('shield')}<span>账号与安全</span><small>密码 / 注销</small></button>
           </div>
-          <a class="uc-nav-back" href="#me">${icon('arrow')}返回我的</a>
+          <a class="uc-nav-back" href="/me">${icon('arrow')}返回我的</a>
         </nav>
         <div class="uc-main user-center" data-user-center data-user-owner="${u.id}">
           <header class="uc-head">

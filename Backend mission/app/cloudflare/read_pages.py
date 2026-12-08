@@ -26,8 +26,10 @@ class ReadPages:
         item = dict(row)
         detail = json.loads(item.pop('data', None) or '{}')
         detail.pop('proof', None)
+        wechat = detail.pop('contact_wechat', '')
         moderation = detail.pop('moderation', None)
         item.update(detail)
+        item['has_contact'] = bool(wechat)
         item['under_review'] = bool(moderation and not moderation.get('reviewed'))
         return item
 

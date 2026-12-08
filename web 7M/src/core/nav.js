@@ -27,5 +27,9 @@ export function go(path){
     return router.push(target);
   }
   if (routePath() === routePath(path)) return render();
+  if (typeof history !== 'undefined' && typeof history.pushState === 'function') {
+    history.pushState(null, '', target);
+    return render();
+  }
   location.hash = path;
 }

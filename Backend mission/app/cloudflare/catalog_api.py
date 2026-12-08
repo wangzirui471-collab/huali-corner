@@ -3,6 +3,7 @@ import base64
 import hashlib
 import io
 import json
+import re
 import secrets
 import time
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -11,16 +12,20 @@ from ..moderation import FREE_TEXT_FIELDS, WORD_ONLY_FIELDS, _rebuild, message_f
 from ..account.profiles import (PROFILE_WRITABLE, DEGREE_LEVELS, STUDY_STATUSES,
                                 user_legacy_education, user_legacy_options)
 from ..account.avatars import AVATAR_ID, MAX_AVATAR_BYTES
-from .http import json_body, json_response, require
+from .http import json_body, json_response, query_of, require
+
+WECHAT_RE = re.compile(r'^[A-Za-z0-9_.@-]{2,40}$')
 
 ROUTES = {
  '/api/upload':'upload', '/api/publish':'publish', '/api/product/status':'status',
+ '/api/product/polish':'polish', '/api/product/mark-sold':'mark_sold',
+ '/api/product/contact':'contact',
  '/api/product/promote':'promote', '/api/product/moderate':'moderate',
  '/api/product/review':'review', '/api/react':'react', '/api/offer':'offer',
  '/api/offer/accept':'accept', '/api/user/profile':'profile',
  '/api/user/avatar/upload':'avatar_upload', '/api/user/avatar':'avatar', '/api/me':'me',
 }
-CATALOG_ROUTES={p:((('GET','POST') if p in ('/api/user/profile','/api/me') else ('POST',)),
+CATALOG_ROUTES={p:((('GET','POST') if p in ('/api/user/profile','/api/me','/api/product/contact') else ('POST',)),
                    'cf_catalog_'+name) for p,name in ROUTES.items()}
 
 class CatalogApi:
@@ -136,6 +141,10 @@ class CatalogApi:
         if d['category']=='books':
             for k,label in [('edition','版次'),('publisher','出版社'),('notes','笔记情况'),('missing','缺页情况'),('accessories','附件情况')]: ValidationMixin.text(d.get(k),100,label)
         clean={k:d.get(k,'') for k in ['edition','publisher','notes','missing','accessories','bought','condition','author','isbn','course','major','college']}
+        wechat=str(d.get('contact_wechat') or '').strip()
+        if wechat:
+            require(WECHAT_RE.fullmatch(wechat),'微信号格式不正确（仅支持字母、数字及 _.-@，2~40 个字符）')
+            clean['contact_wechat']=wechat
         clean.update(description=description,photos=[{'id':p['id'],'url':'/media/'+p['id'],'angle':p['angle']} for p in photos],original_price=ValidationMixin.cents(d.get('original_price',0),'原价'),simulation=False)
         proof=d.get('proof')
         if proof:
@@ -171,6 +180,49 @@ class CatalogApi:
             guard+=" AND coalesce(delisted_by,0)=0 AND EXISTS(SELECT 1 FROM users WHERE id=? AND score>=60) AND NOT EXISTS(SELECT 1 FROM orders o,json_each(o.items) i WHERE o.status IN ('refunded','partial_refunded','disputed') AND json_extract(i.value,'$.id')=?)";params.extend((uid,pid))
         await self.cf_catalog_guard(uid,guard,params,[('UPDATE products SET status=?,promoted_until=? WHERE id=?',('removed' if action=='delist' else 'available',0 if action=='delist' else p['promoted_until'],pid))])
         return await self.cf_catalog_product(pid,uid)
+
+    async def cf_catalog_polish(self,request):
+        uid,d=await self.cf_catalog_payload(request);pid=self.cf_catalog_id(d.get('id'))
+        p=await self.db.first('SELECT * FROM products WHERE id=?',(pid,));require(p,'商品不存在',404)
+        require(p['seller_id']==uid,'只能擦亮自己发布的商品',403)
+        require(p['status']=='available','只有「在售」的商品可以擦亮')
+        data=json.loads(p['data'] or '{}');now=time.time()
+        prev=float(data.get('refreshed_at') or 0)
+        require(now-prev>=86400,'每件商品 24 小时内可擦亮一次',429)
+        data['refreshed_at']=now
+        await self.cf_catalog_guard(uid,"SELECT 1 FROM products WHERE id=? AND seller_id=? AND status='available' AND data=?",(pid,uid,p['data']),[('UPDATE products SET data=? WHERE id=?',(json.dumps(data,ensure_ascii=False),pid))])
+        return json_response({'id':pid,'refreshed_at':now})
+
+    async def cf_catalog_mark_sold(self,request):
+        uid,d=await self.cf_catalog_payload(request);pid=self.cf_catalog_id(d.get('id'))
+        p=await self.db.first('SELECT * FROM products WHERE id=?',(pid,));require(p,'商品不存在',404)
+        require(p['seller_id']==uid,'只能管理自己发布的商品',403)
+        require(p['status']=='available','只有「在售」的商品可以标记已出')
+        data=json.loads(p['data'] or '{}');now=time.time()
+        data['sold_at']=now;data['manual_sold']=True
+        await self.cf_catalog_guard(uid,"SELECT 1 FROM products WHERE id=? AND seller_id=? AND status='available' AND data=?",(pid,uid,p['data']),[('UPDATE products SET status=?,promoted_until=0,data=? WHERE id=?',('sold',json.dumps(data,ensure_ascii=False),pid))])
+        return await self.cf_catalog_product(pid,uid)
+
+    async def cf_catalog_contact(self,request):
+        if request.method=='GET':
+            uid=await self.page_user(request)
+            q=query_of(request);raw=q.get('id')
+            require(raw and raw.isdigit(),'缺少有效商品编号')
+            pid=int(raw)
+            p=await self.db.first('SELECT * FROM products WHERE id=?',(pid,));require(p,'商品不存在',404)
+            require(p['status']!='removed' or p['seller_id']==uid,'商品已下架，暂无法查看联系方式',403)
+            data=json.loads(p['data'] or '{}')
+            return json_response({'id':pid,'title':p['title'],'wechat':str(data.get('contact_wechat') or ''),'status':p['status']})
+        uid,d=await self.cf_catalog_payload(request);pid=self.cf_catalog_id(d.get('id'))
+        p=await self.db.first('SELECT * FROM products WHERE id=?',(pid,));require(p,'商品不存在',404)
+        require(p['seller_id']==uid,'只能修改自己商品的联系方式',403)
+        wechat=str(d.get('contact_wechat') or '').strip()
+        if wechat: require(WECHAT_RE.fullmatch(wechat),'微信号格式不正确（仅支持字母、数字及 _.-@，2~40 个字符）')
+        data=json.loads(p['data'] or '{}')
+        if wechat: data['contact_wechat']=wechat
+        else: data.pop('contact_wechat',None)
+        await self.cf_catalog_guard(uid,'SELECT 1 FROM products WHERE id=? AND seller_id=? AND data=?',(pid,uid,p['data']),[('UPDATE products SET data=? WHERE id=?',(json.dumps(data,ensure_ascii=False),pid))])
+        return json_response({'id':pid,'has_contact':bool(wechat)})
 
     async def cf_catalog_promote(self,request):
         uid,d=await self.cf_catalog_payload(request);pid=self.cf_catalog_id(d.get('id'))

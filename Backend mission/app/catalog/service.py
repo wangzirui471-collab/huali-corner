@@ -1,9 +1,11 @@
 """商品模块：发布、三图校验、浏览筛选、收藏点赞、出价、下架与重新上架。"""
-import hashlib, io, json, secrets, time
+import hashlib, io, json, re, secrets, time
 from PIL import Image, ImageOps, UnidentifiedImageError
 from ..core.errors import ValidationMixin, DomainError
 from ..core.recommend import recommend_order
 from ..moderation import scan_product, message_for, report_of
+
+WECHAT_RE = re.compile(r'^[A-Za-z0-9_.@-]{2,40}$')
 
 # 付费置顶档位：档位 -> (天数, 模拟价格·分)。低价非强制，免费商品自然下沉。
 PROMOTE_TIERS={'1d':(1,100),'3d':(3,300),'7d':(7,500)}
@@ -39,6 +41,10 @@ class CatalogService(ValidationMixin):
         if d['category']=='books':
             for k,label in [('edition','版次'),('publisher','出版社'),('notes','笔记情况'),('missing','缺页情况'),('accessories','附件情况')]:self.text(d.get(k),100,label)
         clean={k:d.get(k,'') for k in ['edition','publisher','notes','missing','accessories','bought','condition','author','isbn','course','major','college']}
+        wechat=str(d.get('contact_wechat') or '').strip()
+        if wechat:
+            self.require(WECHAT_RE.fullmatch(wechat),'微信号格式不正确（仅支持字母、数字及 _.-@，2~40 个字符）')
+            clean['contact_wechat']=wechat
         clean['description']=description;clean['photos']=[{'id':p['id'],'url':'/media/'+p['id'],'angle':p['angle']} for p in photos]
         proof=d.get('proof')
         if proof:
@@ -61,7 +67,9 @@ class CatalogService(ValidationMixin):
         r=self.row('SELECT p.*,u.nickname,u.college seller_college,u.score FROM products p JOIN users u ON u.id=p.seller_id WHERE p.id=?',(p,))
         self.require(r,'商品不存在',404)
         data=json.loads(r.pop('data'));data.pop('proof',None)
+        wechat=data.pop('contact_wechat','')
         moderation=data.pop('moderation',None);r.update(data)
+        r['has_contact']=bool(wechat)
         # 诚信客户标签：按真实经营记录算（发布≥10、至少1笔交付、全部按时、无退款），
         # 不再用「信誉分≥90」——新账号初始就是100分，旧规则等于人手一个标签。
         r['seller_trusted']=self.trusted_map([r['seller_id']]).get(r['seller_id'],False)
@@ -89,17 +97,20 @@ class CatalogService(ValidationMixin):
         """
         f=filters or {}
         page=max(1,int(f.get('page') or 1));limit=max(0,int(f.get('limit') or 0))
+        include_sold=str(f.get('include_sold') or '')=='1'
         # 公开商品流只展示状态正常卖家的在售商品（F-01）：被封禁 / 注销 / 停用的
         # 卖家，其商品即使还挂在 available 也不再出现在列表，买家也就摸不到下单入口。
-        where=['p.status=?',"u.status='active'"];args=['available']
+        where=["p.status IN ('available','sold')" if include_sold else 'p.status=?',"u.status='active'"];args=[] if include_sold else ['available']
         if f.get('seller'):where.append('p.seller_id=?');args.append(int(f['seller']))
         if f.get('category'):where.append('p.category=?');args.append(f['category'])
         rows=self.rows('SELECT p.*,u.nickname,u.college seller_college,u.score FROM products p JOIN users u ON u.id=p.seller_id WHERE '+(' AND '.join(where))+' ORDER BY p.id DESC',tuple(args))
         base=[]
         for r in rows:
             d=json.loads(r['data'] or '{}');d.pop('proof',None)
+            wechat=d.pop('contact_wechat','')
             mod=d.pop('moderation',None)
             p=dict(r);p.pop('data',None);p.update(d)
+            p['has_contact']=bool(wechat)
             # 审核标记只外露「是否在审」布尔值，不公开命中词（否则词表变成绕行指引）。
             p['under_review']=bool(mod and not mod.get('reviewed'))
             base.append(p)
@@ -108,9 +119,12 @@ class CatalogService(ValidationMixin):
         q=str(f.get('q') or '').lower().split()
         if q:
             base=[p for p in base if all(w in ' '.join(str(p.get(k,'')) for k in ['title','description','isbn','publisher','major','edition']).lower() for w in q)]
+        now=time.time()
         if f.get('sort')=='price':base.sort(key=lambda p:p['price']+(p['delivery_fee'] if p['delivery']=='delivery' else 0))
+        else:base.sort(key=lambda p:max(float(p.get('refreshed_at') or 0),float(p.get('created') or 0)),reverse=True)
         # 置顶商品提到最前（稳定排序：置顶组内仍保持上面的价格/最新顺序）。
-        now=time.time();base.sort(key=lambda p:0 if (p.get('promoted_until') or 0)>now else 1)
+        base.sort(key=lambda p:0 if (p['status']=='available' and (p.get('promoted_until') or 0)>now) else 1)
+        if include_sold:base.sort(key=lambda p:0 if p['status']=='available' else 1)
         # 「小转推荐」轨：按看得见好坏的程度排，同类打散（与 Worker 同一份规则）。
         if f.get('rec'):base=recommend_order(base,now)
         page_items=base[(page-1)*limit:page*limit] if limit else base
@@ -185,6 +199,56 @@ class CatalogService(ValidationMixin):
             self.require(current and current['seller_id']==u and current['status']==p['status'],'商品状态已变化，请刷新后重试',409)
             c.execute('UPDATE products SET status=?,promoted_until=? WHERE id=?',(target,0 if clear_promote else (p['promoted_until'] or 0),pid))
         return self.product(pid,u)
+
+    def polish_product(self,u,pid):
+        p=self.row('SELECT * FROM products WHERE id=?',(pid,))
+        self.require(p,'商品不存在',404)
+        self.require(p['seller_id']==u,'只能擦亮自己发布的商品',403)
+        self.require(p['status']=='available','只有「在售」的商品可以擦亮')
+        data=json.loads(p['data'] or '{}');now=time.time()
+        self.require(now-float(data.get('refreshed_at') or 0)>=86400,'每件商品 24 小时内可擦亮一次',429)
+        data['refreshed_at']=now
+        with self.tx() as c:
+            current=c.execute("SELECT seller_id,status,data FROM products WHERE id=?",(pid,)).fetchone()
+            self.require(current and current['seller_id']==u and current['status']=='available' and current['data']==p['data'],'商品状态已变化，请刷新后重试',409)
+            c.execute('UPDATE products SET data=? WHERE id=?',(json.dumps(data,ensure_ascii=False),pid))
+        return {'id':pid,'refreshed_at':now}
+
+    def mark_product_sold(self,u,pid):
+        p=self.row('SELECT * FROM products WHERE id=?',(pid,))
+        self.require(p,'商品不存在',404)
+        self.require(p['seller_id']==u,'只能管理自己发布的商品',403)
+        self.require(p['status']=='available','只有「在售」的商品可以标记已出')
+        data=json.loads(p['data'] or '{}');now=time.time()
+        data['sold_at']=now;data['manual_sold']=True
+        with self.tx() as c:
+            current=c.execute("SELECT seller_id,status,data FROM products WHERE id=?",(pid,)).fetchone()
+            self.require(current and current['seller_id']==u and current['status']=='available' and current['data']==p['data'],'商品状态已变化，请刷新后重试',409)
+            c.execute("UPDATE products SET status='sold',promoted_until=0,data=? WHERE id=?",(json.dumps(data,ensure_ascii=False),pid))
+        return self.product(pid,u)
+
+    def product_contact(self,u,pid):
+        self.require(u,'请先登录',401)
+        p=self.row('SELECT * FROM products WHERE id=?',(pid,))
+        self.require(p,'商品不存在',404)
+        self.require(p['status']!='removed' or p['seller_id']==u,'商品已下架，暂无法查看联系方式',403)
+        data=json.loads(p['data'] or '{}')
+        return {'id':pid,'title':p['title'],'wechat':str(data.get('contact_wechat') or ''),'status':p['status']}
+
+    def set_product_contact(self,u,pid,wechat_raw):
+        p=self.row('SELECT * FROM products WHERE id=?',(pid,))
+        self.require(p,'商品不存在',404)
+        self.require(p['seller_id']==u,'只能修改自己商品的联系方式',403)
+        wechat=str(wechat_raw or '').strip()
+        if wechat:self.require(WECHAT_RE.fullmatch(wechat),'微信号格式不正确（仅支持字母、数字及 _.-@，2~40 个字符）')
+        data=json.loads(p['data'] or '{}')
+        if wechat:data['contact_wechat']=wechat
+        else:data.pop('contact_wechat',None)
+        with self.tx() as c:
+            current=c.execute('SELECT seller_id,data FROM products WHERE id=?',(pid,)).fetchone()
+            self.require(current and current['seller_id']==u and current['data']==p['data'],'商品状态已变化，请刷新后重试',409)
+            c.execute('UPDATE products SET data=? WHERE id=?',(json.dumps(data,ensure_ascii=False),pid))
+        return {'id':pid,'has_contact':bool(wechat)}
 
     def moderate_product(self,u,pid,action,reason):
         """平台处置商品：强制下架 / 恢复上架。

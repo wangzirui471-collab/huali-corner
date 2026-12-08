@@ -58,21 +58,33 @@ function homeParams(favorite=false){
   const filter={...state.filter};
   const free=state.freeShelf&&!favorite;
   const capped=!favorite&&!free&&Number(state.priceMax)>0;
+  const zoned=!favorite&&Boolean(state.zone);
   const params=new URLSearchParams({...filter,...(favorite?{favorite:'1'}:{})});
-  if(!(free||favorite||capped)){params.set('limit',String(PAGE_SIZE));params.set('page','1');}
+  if(!favorite&&!free) params.set('include_sold','1');
+  if(!(free||favorite||capped||zoned)){params.set('limit',String(PAGE_SIZE));params.set('page','1');}
   return params;
 }
 export function productsURL(favorite=false){ return '/products?'+homeParams(favorite); }
 
 const HOT_WORDS=['高数','台灯','羽毛球拍','耳机','四六级'];
 const PRICE_CAPS=[[0,'全部价格'],[1000,'10元内'],[3000,'30元内']];
+const ZONES=[['','全部区域'],['教学综合区','教学综合区'],['A','A区'],['B','B区'],['C','C区'],['D','D区'],['G','G区'],['L','L区']];
+
+function matchZone(region, zone){
+  if(!zone) return true;
+  const r=String(region||'').toUpperCase();
+  if(zone==='教学综合区') return /综合楼|行政楼|仓库|教学|图书馆|文体/.test(r);
+  return r.startsWith(zone)||r.includes('· '+zone)||r.includes(' '+zone);
+}
 
 function quickBar(){
   const q=String(state.filter.q||'').trim();
   const cap=Number(state.priceMax)||0;
-  return `<div class="home-quick-bar" aria-label="快捷搜索与价格筛选">
+  const zone=String(state.zone||'');
+  return `<div class="home-quick-bar" aria-label="快捷搜索与筛选">
     <div class="quick-group"><span class="quick-label">校园热搜</span>${HOT_WORDS.map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${word}">${word}</button>`).join('')}</div>
-    <div class="quick-group"><span class="quick-label">预算</span>${PRICE_CAPS.map(([val,label])=>`<button type="button" class="quick-pill${cap===val?' active':''}" data-action="price-cap" data-value="${val}">${label}</button>`).join('')}${(q||cap)?`<button type="button" class="quick-pill quick-clear" data-action="clear-home-filter">清空筛选</button>`:''}</div>
+    <div class="quick-group"><span class="quick-label">自提片区</span>${ZONES.map(([val,label])=>`<button type="button" class="quick-pill${zone===val?' active':''}" data-action="zone-filter" data-value="${val}">${label}</button>`).join('')}</div>
+    <div class="quick-group"><span class="quick-label">预算</span>${PRICE_CAPS.map(([val,label])=>`<button type="button" class="quick-pill${cap===val?' active':''}" data-action="price-cap" data-value="${val}">${label}</button>`).join('')}${(q||cap||zone)?`<button type="button" class="quick-pill quick-clear" data-action="clear-home-filter">清空筛选</button>`:''}</div>
   </div>`;
 }
 
@@ -154,7 +166,9 @@ export async function home(favorite=false){
   if(free) products=products.filter(product=>product.price===0);
   const priceCap=!favorite&&!free&&Number(state.priceMax)>0?Number(state.priceMax):0;
   if(priceCap) products=products.filter(product=>product.price<=priceCap);
-  const local=free||favorite||Boolean(priceCap);
+  const activeZone=!favorite?String(state.zone||''):'';
+  if(activeZone) products=products.filter(product=>matchZone(product.region,activeZone));
+  const local=free||favorite||Boolean(priceCap)||Boolean(activeZone);
   const initial=local?products.slice(0,PAGE_SIZE):products;
   const feed=createProductFeed({initial,size:PAGE_SIZE,fetchPage:async page=>{
     if(local) return products.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE);

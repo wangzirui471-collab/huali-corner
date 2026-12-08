@@ -309,7 +309,7 @@ export function bindCampusExperiences(root) {
     dialog.setAttribute('aria-label', topic.title);
     const mapTopic = key === 'dorm' || key === 'tour';
     const content = mapTopic ? dormContent() : key === 'books' ? bookContent() : tradeContent();
-    dialog.innerHTML = `<header><div><small>${topic.note}</small><h2>${topic.title}</h2></div><button class="campus-close" type="button" aria-label="关闭专题" autofocus>×</button></header>${content}<footer>${location.hash.replace(/^#\/?/,'') === topic.route ? '' : `<button type="button" data-go="${topic.route}" class="campus-topic-cta">${topic.cta} ↗</button>`}</footer>`;
+    dialog.innerHTML = `<header><div><small>${topic.note}</small><h2>${topic.title}</h2></div><button class="campus-close" type="button" aria-label="关闭专题" autofocus>×</button></header>${content}<footer>${location.pathname.replace(/^\/+/,'') === topic.route ? '' : `<button type="button" data-go="${topic.route}" class="campus-topic-cta">${topic.cta} ↗</button>`}</footer>`;
     root.append(dialog);
     const dispose = mapTopic ? bindDorm(dialog) : key === 'books' ? bindBook(dialog) : bindTrade(dialog);
     const observer = new MutationObserver(() => {if (!dialog.isConnected) cleanup();});

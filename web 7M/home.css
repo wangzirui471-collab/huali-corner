@@ -71,11 +71,15 @@ body,
 .market-header .brand { gap: 10px; font-size: 21px; color: var(--ho-ink); letter-spacing: -.4px; }
 .market-header .brand-mark { width: 44px; height: 44px; border-radius: 13px; box-shadow: 0 6px 16px rgba(30, 58, 51, .13); }
 .market-header .brand small { margin-top: 3px; font-size: 9.5px; font-weight: 500; letter-spacing: .8px; color: var(--ho-mute); }
-/* 校区信息在导航行右侧已有一处（.home-nav-hint），头部这枚收起，避免两处重复。 */
-.market-header-home .campus-switch { display: none; }
+/* 常驻校园归属与认证试点标识 */
 .market-header .campus-switch {
-  border-color: var(--ho-line); background: var(--ho-mint-2); color: var(--ho-ink-2);
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px;
+  border: 1px solid #d5e5da; border-radius: 12px;
+  background: var(--ho-mint-2); color: var(--ho-ink); flex-shrink: 0;
 }
+.market-header .campus-switch .icon { width: 17px; height: 17px; color: #27674e; }
+.market-header .campus-switch span { display: flex; flex-direction: column; align-items: flex-start; font-size: 12px; font-weight: 700; line-height: 1.2; }
+.market-header .campus-switch small { margin-top: 2px; font-size: 10px; font-weight: 500; color: var(--ho-ink-2); }
 
 .market-header .market-search,
 .market-app:has(.forum-surface) .market-search {
@@ -490,4 +494,281 @@ body,
 }
 @media (max-width: 580px) {
   .sk-photo { border-radius: 12px; }
+}
+
+/* 顶部校园归属徽标窄屏自适应 */
+@media (max-width: 1024px) {
+  .market-header-home .campus-switch small { display: none; }
+}
+@media (max-width: 720px) {
+  .market-header-home .campus-switch { display: none; }
+}
+
+/* 配图定位、已出印章与认证/自提/活跃标签 */
+.card-photo,
+.detail-photo,
+.listing-photo,
+.order-thumb {
+  position: relative;
+}
+.sold-stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(250, 249, 246, 0.54);
+  backdrop-filter: blur(1.5px);
+  color: #44403c;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+  z-index: 3;
+}
+.listing-photo .sold-stamp,
+.order-thumb .sold-stamp {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+.product-card.is-sold .card-photo img,
+.product-card.is-sold .card-photo .photo-sprite {
+  filter: grayscale(0.35);
+  opacity: 0.82;
+}
+.campus-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #3f6251;
+  background: #edf4ef;
+  border: 1px solid #d4e6da;
+  white-space: nowrap;
+}
+.campus-badge.is-verified {
+  color: #065f46;
+  background: #d1fae5;
+  border-color: #6ee7b7;
+}
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+.zone-pill,
+.active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.zone-pill {
+  color: #166534;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  font-weight: 600;
+}
+.zone-pill .icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.active-pill {
+  color: #0369a1;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+}
+.detail-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.fact-region {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #166534;
+}
+.fact-region .icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+/* 详情页大图放大与全屏看图灯箱 */
+.detail-photo.is-zoomable {
+  cursor: zoom-in;
+}
+.zoom-hint {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(24, 24, 27, 0.66);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.3;
+  pointer-events: none;
+  z-index: 2;
+}
+.zoom-hint .icon {
+  width: 13px;
+  height: 13px;
+}
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  background: rgba(12, 14, 13, 0.94);
+  color: #fafaf9;
+  user-select: none;
+}
+.lb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  font-size: 13.5px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent);
+}
+.lb-count {
+  font-weight: 700;
+  min-width: 52px;
+}
+.lb-tip {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12.5px;
+  text-align: center;
+}
+.lb-close {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.lb-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 12px;
+  touch-action: none;
+}
+.lb-img {
+  max-width: 96vw;
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: 8px;
+  transform-origin: center center;
+  transition: transform 0.08s ease-out;
+  touch-action: none;
+}
+.lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 2;
+}
+.lb-nav.prev { left: 16px; }
+.lb-nav.next { right: 16px; }
+
+/* 解锁联系方式弹窗、卖家快捷栏与已出禁用态 */
+.contact-unlock-box {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #f4f7f4;
+  border: 1px solid #dbe6df;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.contact-unlock-box small {
+  color: #57635c;
+  font-size: 12px;
+}
+.contact-wechat-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #166534;
+  word-break: break-all;
+}
+.seller-quick-bar {
+  margin-bottom: 10px;
+}
+.is-sold-disabled,
+.btn.is-sold-disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+}
+
+/* 发布页自动压缩提示与草稿恢复条 */
+.upload-compress-tip {
+  display: block;
+  margin-top: 6px;
+  color: #15803d;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.draft-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #eef6f0;
+  border: 1px solid #cce3d2;
+  color: #1e4630;
+  font-size: 13.5px;
+}
+@media (max-width: 640px) {
+  .lb-tip { display: none; }
+  .lb-nav { width: 38px; height: 38px; font-size: 24px; }
+  .lb-nav.prev { left: 8px; }
+  .lb-nav.next { right: 8px; }
+  .draft-banner { padding: 11px 13px; font-size: 13px; }
 }

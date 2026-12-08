@@ -19,7 +19,7 @@ import * as admin from './admin.js';
 import * as userProfile from './user-profile.js';
 
 // 公开演示版只放行这些只读交互，其余一律弹说明、不渲染任何表单。
-const DEMO_CLICK_ALLOWED = ['load-more','home-top','home-channel','quick-search','price-cap','clear-home-filter','feed-sort','category','login','close','photo','share'];
+const DEMO_CLICK_ALLOWED = ['load-more','home-top','home-channel','quick-search','zone-filter','price-cap','clear-home-filter','feed-sort','category','login','close','photo','zoom-photo','share'];
 
 const clicks = {...ui.clicks, ...catalog.clicks, ...trade.clicks, ...social.clicks, ...friend.clicks, ...forum.clicks, ...support.clicks, ...account.clicks, ...staff.clicks, ...admin.clicks, ...userProfile.clicks};
 const submits = {...catalog.submits, ...trade.submits, ...social.submits, ...friend.submits, ...forum.submits, ...support.submits, ...account.submits, ...staff.submits, ...admin.submits, ...userProfile.submits};
@@ -43,17 +43,27 @@ export function registerActions(){
       if (!(act && act !== goBtn && goBtn.contains(act))){ go(goBtn.dataset.go); return; }
     }
     const b = ev.target.closest('[data-action]');
-    if (!b) return;
-    const a = b.dataset.action, id = Number(b.dataset.id);
-    try{
-      if (window.HUALI_STATIC_DEMO){
-        if (a === 'comments'){ await social.demoComments(id); return; }
-        if (!DEMO_CLICK_ALLOWED.includes(a)){ publicDemoNotice(); return; }
+    if (b){
+      const a = b.dataset.action, id = Number(b.dataset.id);
+      try{
+        if (window.HUALI_STATIC_DEMO){
+          if (a === 'comments'){ await social.demoComments(id); return; }
+          if (!DEMO_CLICK_ALLOWED.includes(a)){ publicDemoNotice(); return; }
+        }
+        const handler = clicks[a];
+        if (handler) await handler(b, id);
+      }catch(err){ toast(err.message); }
+      finally{ b.disabled = false; }
+      return;
+    }
+    const link = ev.target.closest('a[href]');
+    if (link && !ev.defaultPrevented && ev.button === 0 && !ev.metaKey && !ev.ctrlKey && !ev.shiftKey && !ev.altKey) {
+      const rawHref = link.getAttribute('href') || '';
+      if (rawHref.startsWith('/') && !rawHref.startsWith('//') && !/^\/(api|media|assets)\//.test(rawHref) && (!link.target || link.target === '_self') && !link.hasAttribute('download')) {
+        ev.preventDefault();
+        go(rawHref);
       }
-      const handler = clicks[a];
-      if (handler) await handler(b, id);
-    }catch(err){ toast(err.message); }
-    finally{ b.disabled = false; }
+    }
   }, {signal});
 
   document.addEventListener('submit', async ev => {

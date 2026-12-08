@@ -278,7 +278,8 @@ class Api(AuthApi, StaffApi, CatalogApi, CommunityApi, TradeApi, FriendApi, AiSu
 
         page = max(1, int(query.get('page') or 1))
         limit = max(0, int(query.get('limit') or 0))
-        where = ["p.status='available'"]
+        include_sold = str(query.get('include_sold') or '') == '1'
+        where = ["p.status IN ('available','sold')" if include_sold else "p.status='available'"]
         args = []
         if query.get('seller'):
             where.append('p.seller_id=?')
@@ -296,10 +297,12 @@ class Api(AuthApi, StaffApi, CatalogApi, CommunityApi, TradeApi, FriendApi, AiSu
         for row in rows:
             detail = json.loads(row['data'] or '{}')
             detail.pop('proof', None)
+            wechat = detail.pop('contact_wechat', '')
             moderation = detail.pop('moderation', None)
             item = dict(row)
             item.pop('data', None)
             item.update(detail)
+            item['has_contact'] = bool(wechat)
             item['under_review'] = bool(moderation and not moderation.get('reviewed'))
             base.append(item)
 
@@ -315,10 +318,14 @@ class Api(AuthApi, StaffApi, CatalogApi, CommunityApi, TradeApi, FriendApi, AiSu
             base = [p for p in base
                     if all(w in ' '.join(str(p.get(k, '')) for k in keys).lower() for w in words)]
 
+        now = time.time()
         if query.get('sort') == 'price':
             base.sort(key=lambda p: p['price'] + (p['delivery_fee'] if p['delivery'] == 'delivery' else 0))
-        now = time.time()
-        base.sort(key=lambda p: 0 if (p.get('promoted_until') or 0) > now else 1)
+        else:
+            base.sort(key=lambda p: max(float(p.get('refreshed_at') or 0), float(p.get('created') or 0)), reverse=True)
+        base.sort(key=lambda p: 0 if (p['status'] == 'available' and (p.get('promoted_until') or 0) > now) else 1)
+        if include_sold:
+            base.sort(key=lambda p: 0 if p['status'] == 'available' else 1)
         if query.get('rec'):
             # 「小转推荐」：不是按时间倒序堆最新，而是按「看得见好坏」的程度排。
             base = recommend_order(base, now)
@@ -363,10 +370,12 @@ class Api(AuthApi, StaffApi, CatalogApi, CommunityApi, TradeApi, FriendApi, AiSu
         require(row is not None, '商品不存在', 404)
         detail = json.loads(row['data'] or '{}')
         detail.pop('proof', None)
+        wechat = detail.pop('contact_wechat', '')
         moderation = detail.pop('moderation', None)
         item = dict(row)
         item.pop('data', None)
         item.update(detail)
+        item['has_contact'] = bool(wechat)
         item['under_review'] = bool(moderation and not moderation.get('reviewed'))
         return json_response(item)
 

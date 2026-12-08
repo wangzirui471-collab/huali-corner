@@ -154,6 +154,8 @@ class Handler(BaseHTTPRequestHandler):
                 try:inside=os.path.commonpath([root,str(file)])==root
                 except ValueError:inside=False
                 m.require(inside,'页面不存在',404)
+                if not file.is_file() and method=='GET' and not file.suffix:
+                    file=(web/'index.html').resolve()
                 m.require(file.is_file(),'页面不存在',404)
                 return self.respond(file.read_bytes(),kind=ASSET_TYPES.get(file.suffix.lower()) or mimetypes.guess_type(str(file))[0] or 'application/octet-stream')
             u=self.uid()
@@ -189,6 +191,10 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/publish' and method=='POST':return self.respond(m.publish(u,data))
             if p=='/api/my-products':return self.respond(m.my_products(u,query.get('status')))
             if p=='/api/product/status' and method=='POST':return self.respond(m.set_product_status(u,int(data['id']),data['action']))
+            if p=='/api/product/polish' and method=='POST':return self.respond(m.polish_product(u,int(data['id'])))
+            if p=='/api/product/mark-sold' and method=='POST':return self.respond(m.mark_product_sold(u,int(data['id'])))
+            if p=='/api/product/contact':
+                return self.respond(m.product_contact(u,int(query['id'])) if method=='GET' else m.set_product_contact(u,int(data['id']),data.get('contact_wechat','')))
             if p=='/api/product/promote' and method=='POST':return self.respond(m.promote(u,int(data['id']),data.get('tier')))
             if p=='/api/product/moderate' and method=='POST':return self.respond(m.moderate_product(u,int(data['id']),data.get('action'),data.get('reason','')))
             if p=='/api/product/review' and method=='POST':return self.respond(m.review_product(u,int(data['id']),data.get('decision'),data.get('reason')))

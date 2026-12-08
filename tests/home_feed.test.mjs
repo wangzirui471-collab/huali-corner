@@ -52,5 +52,5 @@ for(const role of ['user','support','admin','developer']) test(`public card has 
   state.me={id:7,role}; const html=card(product);
   assert.doesNotMatch(html,/data-action="(?:delist|moderate-product)"/);
   assert.match(html,/data-action="favorite"/);
-  assert.match(html,/data-go="product\/1"/);
+  assert.match(html,/data-go="item\/1"/);
 });

@@ -101,7 +101,7 @@ export function startApplication(){
     clearPoll();
     state.token = token; state.me = null; state.cart = []; state.pendingWant = null;
     $('#app').textContent = '正在同步登录状态…';
-    location.hash = '#home';
+    history.replaceState(null, '', '/home');
     location.reload();
   });
   window.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeModal(); }, {signal});

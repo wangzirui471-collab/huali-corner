@@ -29,12 +29,12 @@ function profileVersion(value){
 
 function scopeFor(element){
   const root = element.closest('[data-user-center]');
-  const owner = state.me?.id, token = state.token, epoch = state.renderId, route = location.hash;
+  const owner = state.me?.id, token = state.token, epoch = state.renderId, route = location.pathname + location.search + location.hash;
   if (!root || !owner || !token || root.dataset.userOwner !== String(owner)) {
     throw new Error('请重新登录后打开个人资料');
   }
   return {root, owner, token, epoch, visible:()=>root.isConnected
-    && state.me?.id===owner && state.token===token && state.renderId===epoch && location.hash===route};
+    && state.me?.id===owner && state.token===token && state.renderId===epoch && (location.pathname + location.search + location.hash)===route};
 }
 
 function lock(scope){
