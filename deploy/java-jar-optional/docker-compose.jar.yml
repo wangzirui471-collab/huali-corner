@@ -1,0 +1,38 @@
+# 可选备用方案：独立 Java Spring Boot / 打包文件容器配置（专为 2核2G 低内存优化）
+# 说明：
+#   当前「转角」项目后端为 Python 程序，无需打成 jar 包，请直接使用上级目录的 docker-compose.yml。
+#   本文件仅当你还需要在同一台阿里云机器上额外运行其他 Java 服务时备用。
+
+services:
+  java-app:
+    image: eclipse-temurin:17-jre-alpine
+    container_name: huali-java-app
+    restart: unless-stopped
+    mem_limit: 512m
+    memswap_limit: 768m
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_OPTS: "-Xms128m -Xmx384m -XX:+UseSerialGC -Djava.security.egd=file:/dev/./urandom"
+      SPRING_DATASOURCE_URL: "jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-huali_corner}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai"
+      SPRING_DATASOURCE_USERNAME: "${MYSQL_USER:-huali}"
+      SPRING_DATASOURCE_PASSWORD: "${MYSQL_PASSWORD:-}"
+      SPRING_DATA_REDIS_HOST: "redis"
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+    ports:
+      - "127.0.0.1:8082:8080"
+    volumes:
+      - ./jars:/app/jars
+    working_dir: /app/jars
+    command: ["sh", "-c", "exec java $JAVA_OPTS -jar /app/jars/app.jar"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - huali-net
+
+networks:
+  huali-net:
+    external: true
