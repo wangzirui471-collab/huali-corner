@@ -18,7 +18,6 @@ html:has(.mint-browse), body:has(.mint-browse) { background: #f8fbf8; }
   margin-top: 7px;
   color: var(--mint-ink);
 }
-.mint-carousel-pages { display: flex; gap: 4px; }
 .mint-carousel-controls button {
   min-height: 40px;
   border: 1px solid #d8e6dd;
@@ -27,14 +26,8 @@ html:has(.mint-browse), body:has(.mint-browse) { background: #f8fbf8; }
   border-radius: 10px;
 }
 .mint-carousel-controls button:hover { background: #edf6ef; }
-.mint-carousel-pages button { padding: 4px 11px; font-size: 12px; font-weight: 650; }
-.mint-carousel-pages button[aria-current="true"] {
-  color: #fff;
-  background: #27674e;
-  border-color: #27674e;
-}
 .mint-carousel-arrow { width: 40px; flex: none; font-size: 24px; line-height: 1; }
-.mint-carousel-status { flex: none; min-width: 36px; font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; }
+.mint-carousel-playback { padding: 4px 8px; font-size: 12px; font-weight: 650; }
 .mint-hero button:focus-visible, .mint-browse .home-channel:focus-visible { outline: 2px solid #27674e; outline-offset: -2px; }
 .mint-slide { position: relative; min-width: 0; height: var(--mint-height); display: flex; align-items: center; overflow: hidden; border-radius: 22px; background: #244139; }
 /* 照片直接加载，保留深色背景承载标题和专题链接。 */
@@ -80,7 +73,6 @@ html:has(.mint-browse), body:has(.mint-browse) { background: #f8fbf8; }
   .mint-slide-photo::after { background: linear-gradient(0deg, #102d25f0 0%, #102d25b0 37%, #102d2510 84%); }
   .mint-topic-link { font-size: 11px; padding: 7px 9px; gap: 6px; }
   .mint-carousel-controls { gap: 4px; }
-  .mint-carousel-pages button { padding-inline: 7px; }
   .mint-carousel-arrow { width: 34px; }
   .mint-side { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: 1fr; height: 77px; gap: 7px; }
   .mint-side > button { border-radius: 12px; padding: 7px 8px; }

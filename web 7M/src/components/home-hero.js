@@ -4,6 +4,8 @@ import { e } from '../core/dom.js';
 import {bindCampusExperiences, experienceButton, tradePhoto} from './campus-experiences.js';
 import {campusAdArt, campusSideArt, mountCampusAds} from './campus-ads.js';
 
+const SLIDE_INTERVAL_MS = 2500;
+
 // 模块地址也支持公开演示部署在子目录，图片都从站点自身加载。
 const coverURLs = {
   gate: new URL('../../assets/home-mint/campus-hd/campus-gate.jpg', import.meta.url).href,
@@ -45,7 +47,7 @@ export function homeHero(){
     <div class="mint-opening"><div><small>广州校区 · 同校闲置</small><h1>在校园，发现好物</h1></div><p>同学们刚刚上架的好物，慢慢逛。</p></div>
     <div class="mint-topics">
       <section class="mint-carousel" data-mint-carousel aria-label="校园专题" aria-roledescription="轮播">
-        <div class="mint-carousel-stage">
+        <div class="mint-carousel-stage" aria-live="off">
           ${heroSlides.map((slide, index) => `<div class="mint-slide" data-art="${slide.art}"${index ? ` data-campus-ad="${slide.art}"` : ''} role="group" aria-roledescription="专题"
               aria-label="${index + 1} / ${total}，${e(slide.tab)}"${index ? ' hidden' : ''}>
             <div class="mint-slide-photo" aria-hidden="true"><img class="mint-cover" src="${e(slide.image)}" alt="" decoding="async"${index ? '' : ' fetchpriority="high"'}></div>
@@ -57,9 +59,8 @@ export function homeHero(){
         </div>
         <div class="mint-carousel-controls" role="group" aria-label="切换校园专题">
           <button type="button" class="mint-carousel-arrow" data-slide-step="-1" aria-label="上一张"><span aria-hidden="true">‹</span></button>
-          <div class="mint-carousel-pages">${heroSlides.map((slide, index) => `<button type="button" data-slide-index="${index}" aria-label="第 ${index + 1} 张：${e(slide.tab)}"${index ? '' : ' aria-current="true"'}>${e(slide.tab)}</button>`).join('')}</div>
           <button type="button" class="mint-carousel-arrow" data-slide-step="1" aria-label="下一张"><span aria-hidden="true">›</span></button>
-          <span class="mint-carousel-status" data-slide-status role="status">1 / ${total}</span>
+          <button type="button" class="mint-carousel-playback" data-slide-playback aria-label="播放轮播" hidden>播放</button>
         </div>
       </section>
       <div class="mint-side">
@@ -70,39 +71,76 @@ export function homeHero(){
   </section>`;
 }
 
-/** 直接切换当前页面里的专题，离开首页时监听随节点一起释放。 */
+/** 绑定专题切换与自动播放。 */
 export function mountHomeHero(root){
   const carousel = root.querySelector('[data-mint-carousel]');
   if (!carousel) return;
   bindCampusExperiences(carousel);
   mountCampusAds(root);
+  const stage = carousel.querySelector('.mint-carousel-stage');
   const slides = [...carousel.querySelectorAll('.mint-slide')];
-  const pages = [...carousel.querySelectorAll('[data-slide-index]')];
-  const status = carousel.querySelector('[data-slide-status]');
+  const playback = carousel.querySelector('[data-slide-playback]');
   let current = 0;
+  let rotating = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let hovering = false;
+  let timer;
 
-  /** 显示目标专题，同步控制按钮和进度提示。 */
+  /** 显示目标专题。 */
   function show(index){
     const next = (index + slides.length) % slides.length;
     if (current === next) return;
     slides[next].hidden = false;
     slides[current].hidden = true;
-    pages[current].removeAttribute('aria-current');
-    pages[next].setAttribute('aria-current', 'true');
     current = next;
-    status.textContent = `${current + 1} / ${slides.length}`;
   }
+
+  function restartRotation() {
+    clearTimeout(timer);
+    if (!rotating || hovering) return;
+    timer = setTimeout(() => {
+      if (!carousel.isConnected) return;
+      if (!document.hidden && !slides[current].contains(document.activeElement) && !carousel.querySelector('dialog[open]')) {
+        show(current + 1);
+      }
+      restartRotation();
+    }, SLIDE_INTERVAL_MS);
+  }
+
+  function updatePlayback() {
+    playback.textContent = rotating ? '暂停' : '播放';
+    playback.setAttribute('aria-label', `${playback.textContent}轮播`);
+    stage.setAttribute('aria-live', rotating ? 'off' : 'polite');
+    restartRotation();
+  }
+
+  playback.hidden = !rotating;
+  updatePlayback();
+  playback.addEventListener('click', () => {
+    rotating = !rotating;
+    updatePlayback();
+  });
+  carousel.addEventListener('pointerenter', event => {
+    if (event.pointerType !== 'mouse') return;
+    hovering = true;
+    restartRotation();
+  });
+  carousel.addEventListener('pointerleave', event => {
+    if (event.pointerType !== 'mouse') return;
+    hovering = false;
+    restartRotation();
+  });
 
   // 鼠标和触屏共用原生按钮，键盘在控制区也可用左右方向键。
   carousel.addEventListener('click', event => {
     const step = event.target.closest('[data-slide-step]');
-    const page = event.target.closest('[data-slide-index]');
-    if (step) show(current + Number(step.dataset.slideStep));
-    if (page) show(Number(page.dataset.slideIndex));
+    if (!step) return;
+    show(current + Number(step.dataset.slideStep));
+    restartRotation();
   });
   carousel.querySelector('.mint-carousel-controls').addEventListener('keydown', event => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     show(current + (event.key === 'ArrowLeft' ? -1 : 1));
+    restartRotation();
   });
 }

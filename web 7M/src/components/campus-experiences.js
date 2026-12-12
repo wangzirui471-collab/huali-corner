@@ -27,9 +27,22 @@ const views = [
 const galleryGroups = [['official','官网图集'],['learning','学习空间'],['buildings','校园建筑'],['scenery','校园风景'],['life','生活设施']];
 
 const steps = [
-  {title: '约个见面的地方', detail: '先在站内沟通时间和公开地点。'},
-  {title: '两人当面验书', detail: '核对教材版次、笔记和缺页情况。'},
-  {title: '确认后完成交接', detail: '双方确认实物和约定，再回到站内完成模拟交易。'},
+  {
+    label: '约见', title: '约个见面的地方', detail: '先在站内沟通时间和公开地点。',
+    photo: new URL('../../assets/home-mint/campus-hd/library-plaza.jpg', import.meta.url).href,
+  },
+  {
+    label: '验书', title: '两人当面验书', detail: '核对教材版次、笔记和缺页情况。',
+    photo: new URL('../../assets/home-mint/market-books.webp', import.meta.url).href,
+  },
+  {
+    label: '交接', title: '确认后完成交接', detail: '双方核对实物和约定，当面把书交给下一位同学。',
+    photo: tradePhoto,
+  },
+  {
+    label: '确认', title: '回到站内确认收货', detail: '拿到书后，在订单里确认收货，完成模拟交易。',
+    photo: new URL('../../assets/home-mint/market-desk.webp', import.meta.url).href,
+  },
 ];
 
 /** 生成可访问的专题触发按钮，避免覆盖原 data-go 按钮。 */
@@ -37,7 +50,7 @@ export function experienceButton(topic, className = 'campus-experience-button') 
   return `<button type="button" class="${className}" data-campus-open="${topic}" aria-haspopup="dialog">${topics[topic].label} <span aria-hidden="true">↗</span></button>`;
 }
 
-/** 将原图与同坐标热点放在同一个可缩放、可倾斜的平面。 */
+/** 保留可缩放的原图和热点，作为立体模型的定位对照。 */
 function campusModel() {
   const [width, height] = campusMapSize;
   return `<div class="campus-model" data-campus-model role="region" aria-label="可滚动的校园地图" tabindex="0"><div class="campus-model-plane" data-map-plane>
@@ -62,10 +75,13 @@ function bookContent() {
 function dormContent() {
   return `<div class="campus-view-switch" role="group" aria-label="校园展示方式"><button type="button" data-campus-mode="map">校园地图</button><button type="button" data-campus-mode="photos">校园实景</button><button type="button" data-campus-mode="reference">参考原图</button></div>
   <div data-campus-view="map">${campusModel()}
-    <div class="campus-controls campus-map-controls" aria-label="操作校园地图"><button type="button" data-map-tilt aria-pressed="false">立体视角</button><button type="button" data-map-zoom="-.25" aria-label="缩小地图">−</button><button type="button" data-map-zoom=".25" aria-label="放大地图">＋</button><button type="button" data-map-reset>复位</button></div>
-    <div class="campus-map-summary"><p class="campus-map-selection" data-map-selection aria-live="polite"></p><button class="campus-source" type="button" data-campus-teaching-photo hidden>查看实景 ↗</button></div>
-    <div class="campus-controls campus-dorm-choices" aria-label="选择地点">${campusMapPoints.map(({label},index) => `<button type="button" data-campus-list="${index}"><span aria-hidden="true">${index + 1} · </span>${label}</button>`).join('')}</div>
-    <p class="campus-map-note">点选编号或地点定位；放大后可滑动查看。底图为校园手绘参考图，现场路线以学校指引为准。</p>
+    <div class="campus-scene" data-campus-scene hidden><canvas tabindex="0" aria-label="广州增城校区三维模型，方向键旋转，正负键缩放">请选择下方的地点查看对应导览信息。</canvas><div class="campus-scene-meta"><span>广州增城 · 校园模型</span><span>拖动旋转 · 点楼看照片</span></div></div>
+    <p class="campus-map-note" data-scene-error hidden>3D 视图暂不可用，仍可查看平面图和实景。</p>
+    <div class="campus-controls campus-map-controls" aria-label="操作校园地图"><button type="button" data-map-tilt aria-pressed="false">3D 校园</button><button type="button" data-scene-turn="-.25" aria-label="向左旋转" hidden>↶</button><button type="button" data-scene-turn=".25" aria-label="向右旋转" hidden>↷</button><button type="button" data-scene-labels aria-pressed="false" hidden>楼名</button><button type="button" data-scene-top hidden>俯视</button><button type="button" data-map-zoom="-.25" aria-label="缩小地图">−</button><button type="button" data-map-zoom=".25" aria-label="放大地图">＋</button><button type="button" data-map-reset>复位</button></div>
+    <div data-model-detail hidden></div>
+    <div class="campus-map-summary" data-flat-summary><p class="campus-map-selection" data-map-selection aria-live="polite"></p><button class="campus-source" type="button" data-campus-teaching-photo hidden>查看实景 ↗</button></div>
+    <div class="campus-controls campus-dorm-choices" data-flat-places aria-label="选择地点">${campusMapPoints.map(({label},index) => `<button type="button" data-campus-list="${index}"><span aria-hidden="true">${index + 1} · </span>${label}</button>`).join('')}</div>
+    <p class="campus-map-note">3D 模型依据手绘图定位置、实景资料建外形；楼高和街道宽度为估算，现场路线以学校指引为准。</p>
   </div>
   <div data-campus-view="photos" hidden>
     <div class="campus-photo-groups" role="group" aria-label="选择照片分类">${galleryGroups.map(([id,label])=>`<button type="button" data-campus-gallery="${id}">${label}</button>`).join('')}</div>
@@ -76,9 +92,9 @@ function dormContent() {
   <div class="campus-map-sources"><a class="campus-source" href="${views[0].source}" target="_blank" rel="noopener noreferrer">学校官网航拍 ↗</a><a class="campus-source" href="${campusGallery}" target="_blank" rel="noopener noreferrer">教学楼原图集 ↗</a><a class="campus-source" href="${campusTour}" target="_blank" rel="noopener noreferrer">学校全景漫游 ↗</a></div>`;
 }
 
-/** 面交镜头配三步操作，播放可以暂停、重放，也可以逐步查看。 */
+/** 面交镜头可逐步查看，也可播放、暂停和重放。 */
 function tradeContent() {
-  return `<div class="campus-trade" data-campus-trade data-step="0" style="--trade-photo:url('${tradePhoto}')"><div class="campus-trade-image"></div><p data-trade-caption aria-live="polite"></p></div><div class="campus-controls campus-trade-controls" aria-label="面交流程">${steps.map(({title}, index) => `<button type="button" data-trade-step="${index}" aria-label="${title}">${['约见', '验书', '交接'][index]}</button>`).join('')}<button type="button" data-trade-play>播放</button></div>`;
+  return `<div class="campus-trade" data-campus-trade><div class="campus-trade-image"></div><p data-trade-caption aria-live="polite"></p></div><div class="campus-controls campus-trade-controls" aria-label="面交流程">${steps.map(({label, title}, index) => `<button type="button" data-trade-step="${index}" aria-label="${title}">${label}</button>`).join('')}<button type="button" data-trade-play>播放</button></div>`;
 }
 
 /** 教材翻页时只替换场景内部，读屏仍能读取当前页。 */
@@ -132,6 +148,13 @@ function bindDorm(dialog) {
   const map = dialog.querySelector('[data-campus-model]');
   const plane = dialog.querySelector('[data-map-plane]');
   const tilt = dialog.querySelector('[data-map-tilt]');
+  const sceneWrap = dialog.querySelector('[data-campus-scene]');
+  const sceneControls = [...dialog.querySelectorAll('[data-scene-turn],[data-scene-labels],[data-scene-top]')];
+  const labels = dialog.querySelector('[data-scene-labels]');
+  const sceneError = dialog.querySelector('[data-scene-error]');
+  const sceneDetail = dialog.querySelector('[data-model-detail]');
+  const flat = [dialog.querySelector('[data-flat-places]'),dialog.querySelector('[data-flat-summary]')];
+  let scene, sceneOpen = false, disposed = false, details;
   const pins = [...map.querySelectorAll('[data-campus-point]')];
   const choices = [...dialog.querySelectorAll('[data-campus-list]')];
   const selection = dialog.querySelector('[data-map-selection]');
@@ -165,6 +188,7 @@ function bindDorm(dialog) {
     [pins, choices].forEach(items => items.forEach((button,i) => button.setAttribute('aria-pressed', String(i === index))));
     selection.textContent = `${index + 1} · ${point.name}`;
     teachingPhoto.hidden = !point.photo;
+    scene?.select(index);
     if (center) centerSelected();
   }
   /** 参考图保持完整画幅，分别查看手绘地图和带图例的版式。 */
@@ -210,11 +234,46 @@ function bindDorm(dialog) {
     if (zoom === 1) map.scrollTo(0, 0);
     else centerSelected();
   }
-  /** 倾斜完整底图作为立体展示，平面模式可随时复位。 */
-  function setTilt(enabled) {
-    tilt.setAttribute('aria-pressed', String(enabled));
-    map.classList.toggle('is-tilted', enabled);
-    centerSelected();
+  /** 点选建筑后同步模型和图片；目录查找可额外拉近视角。 */
+  function selectBuilding(key,{focus=false}={}) {
+    scene.select(key,{focus});
+    details.select(key);
+  }
+  /** 首次切换时加载几何模型，失败保留可用的平面图。 */
+  async function setScene(enabled) {
+    sceneError.hidden = true;
+    tilt.disabled = true;
+    try {
+      if (enabled && !scene) {
+        const [{mountCampusScene},{campusPlacePanelMarkup,bindCampusPlacePanel}] = await Promise.all([
+          import('./campus-model-scene.js'),import('./campus-model-panel.js'),
+        ]);
+        if (disposed) return;
+        scene = mountCampusScene(sceneWrap.querySelector('canvas'),{onSelect:(key,index)=>{
+          if(index>=0)select(index,false);
+          selectBuilding(key);
+        }});
+        if (!scene) throw new Error('无法打开画布');
+        sceneDetail.innerHTML=campusPlacePanelMarkup();
+        details=bindCampusPlacePanel(sceneDetail,{onSelect:key=>selectBuilding(key,{focus:true})});
+      }
+      sceneOpen = enabled;
+      tilt.setAttribute('aria-pressed',String(enabled));
+      tilt.textContent = enabled ? '返回平面图' : '3D 校园';
+      map.hidden = enabled;
+      sceneWrap.hidden = !enabled;
+      sceneDetail.hidden = !enabled;
+      flat.forEach(node=>{node.hidden=enabled;});
+      sceneControls.forEach(button => {button.hidden = !enabled;});
+      if (enabled) {
+        zoomButtons.forEach(button => {button.disabled = false;});
+        scene.redraw();
+      } else scale(zoom);
+    } catch {
+      sceneError.hidden = false;
+    } finally {
+      tilt.disabled = false;
+    }
   }
   modeButtons.forEach(button => button.addEventListener('click', () => showMode(button.dataset.campusMode)));
   groupButtons.forEach(button => button.addEventListener('click', () => showGallery(button.dataset.campusGallery)));
@@ -237,12 +296,28 @@ function bindDorm(dialog) {
   });
   pins.forEach((button,index) => button.addEventListener('click', () => select(index, false)));
   choices.forEach((button,index) => button.addEventListener('click', () => select(index)));
-  zoomButtons.forEach(button => button.addEventListener('click', () => scale(zoom + Number(button.dataset.mapZoom))));
-  tilt.addEventListener('click', () => setTilt(tilt.getAttribute('aria-pressed') !== 'true'));
-  dialog.querySelector('[data-map-reset]').addEventListener('click', () => { scale(1); setTilt(false); });
+  zoomButtons.forEach(button => button.addEventListener('click', () => {
+    const delta = Number(button.dataset.mapZoom);
+    if (sceneOpen) scene.zoom(delta);
+    else scale(zoom + delta);
+  }));
+  dialog.querySelectorAll('[data-scene-turn]').forEach(button => button.addEventListener('click', () => scene.rotate(Number(button.dataset.sceneTurn))));
+  dialog.querySelector('[data-scene-top]').addEventListener('click',()=>scene.top());
+  labels.addEventListener('click',()=>{
+    const next=labels.getAttribute('aria-pressed')!=='true';
+    labels.setAttribute('aria-pressed',String(next));
+    scene.setLabels(next?'all':'landmarks');
+  });
+  tilt.addEventListener('click', () => setScene(!sceneOpen));
+  dialog.querySelector('[data-map-reset]').addEventListener('click', () => {
+    if (sceneOpen) scene.reset();
+    else scale(1);
+  });
   scale(1);
   select(0, false);
   showMode('map');
+  /** 清理延迟导入后的画布与交互事件。 */
+  return () => {disposed = true;scene?.dispose();details?.dispose();};
 }
 
 /** 只有用户操作才播放镜头，离开、关闭或手动选步都会停止计时。 */
@@ -255,9 +330,11 @@ function bindTrade(dialog) {
   let timer;
   /** 切换镜头、文字和进度。 */
   function show(index) {
+    const {title, detail, photo} = steps[index];
     current = index;
     scene.dataset.step = String(index);
-    caption.textContent = `${steps[index].title} · ${steps[index].detail}`;
+    scene.style.setProperty('--trade-photo', `url('${photo}')`);
+    caption.textContent = `${title} · ${detail}`;
     choices.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
   }
   /** 清除播放定时，关闭和切页可重复调用。 */

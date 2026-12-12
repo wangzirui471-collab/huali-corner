@@ -9,13 +9,17 @@ import time
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
+WEB_DIST=ROOT/'web 7M'/'dist'
 sys.path.insert(0,str(ROOT/'Backend mission'))
 from server import make_server
+
+if not (WEB_DIST/'index.html').is_file():
+    raise FileNotFoundError('请先执行 npm --prefix "web 7M" run build')
 
 OUT=Path(os.environ.get('FORUM_SCREENSHOTS',tempfile.mkdtemp(prefix='forum-shots-')))
 OUT.mkdir(parents=True,exist_ok=True)
 with tempfile.TemporaryDirectory() as data:
-    server=make_server(data,0,trial=True)
+    server=make_server(data,0,trial=True,web=WEB_DIST)
     threading.Thread(target=server.serve_forever,daemon=True).start()
     owner=server.market.register_password('13900000981','ForumTest2026','林同学')['user']['id']
     reader=server.market.register_password('13900000982','ForumTest2026','陈同学')['user']['id']
@@ -52,7 +56,10 @@ with tempfile.TemporaryDirectory() as data:
             expect(page.locator('.account-button')).to_contain_text('陈同学')
             page.goto(base+'/#forum',wait_until='networkidle')
             expect(page.locator('.forum-board-card')).to_have_count(3)
-            assert page.locator('.forum-surface').evaluate('(el)=>getComputedStyle(el).color')=='rgb(37, 43, 52)'
+            # 改版方案分别规定正文、标题和论坛画布的颜色。
+            expect(page.locator('.forum-surface')).to_have_css('color','rgb(61, 68, 80)')
+            expect(page.locator('.forum-heading h1')).to_have_css('color','rgb(31, 35, 41)')
+            expect(page.locator('.market-app:has(.forum-surface)')).to_have_css('background-color','rgb(250, 251, 252)')
             screenshot('forum-home-desktop.png',True)
             page.goto(base+'/#forum/exchange',wait_until='networkidle')
             expect(page.locator('#forum-feed .forum-post-row')).to_have_count(20)

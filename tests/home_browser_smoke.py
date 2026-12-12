@@ -12,15 +12,18 @@ from PIL import Image
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+WEB_DIST = ROOT / 'web 7M' / 'dist'
 sys.path.insert(0, str(ROOT / 'Backend mission'))
 from server import make_server
 
 
 def run():
+    if not (WEB_DIST / 'index.html').is_file():
+        raise FileNotFoundError('请先执行 npm --prefix "web 7M" run build')
     output = Path(os.environ.get('HOME_SCREENSHOTS', tempfile.mkdtemp(prefix='home-ui-')))
     output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as data:
-        server = make_server(data, 0, trial=True)
+        server = make_server(data, 0, trial=True, web=WEB_DIST)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         market = server.market
         seller = market.register_password('13900009871', 'HomepageSeller2026!', '林同学')
@@ -59,8 +62,14 @@ def run():
                 expect(page.locator('.mint-side button')).to_have_count(2)
                 # 检查照片真正加载，避免 CSS 或资源返回空白却通过 DOM 数量断言。
                 page.wait_for_function("Array.from(document.querySelectorAll('.mint-cover')).length === 6 && Array.from(document.querySelectorAll('.mint-cover')).every(image => image.complete && image.naturalWidth > 0)")
-                side_photos = page.locator('.mint-side .mint-cover').evaluate_all('(images)=>images.map(image=>image.getAttribute("src"))')
-                assert all('/market-' in photo for photo in side_photos), side_photos
+                # 两张快捷卡各自使用已确认的校园照片，并保持高清原图。
+                for channel, filename in (('books', 'reading-room.jpg'), ('free', 'shaded-garden.jpg')):
+                    photo = page.locator(f'.mint-side button[data-go="home/{channel}"] .mint-cover')
+                    expect(photo).to_be_visible()
+                    assert urlsplit(photo.evaluate('(image) => image.currentSrc')).path == (
+                        f'/assets/home-mint/campus-hd/{filename}'
+                    )
+                    expect(photo).to_have_js_property('naturalWidth', 1080)
                 expect(page.get_by_role('button', name='播放轮播', exact=True)).to_have_count(0)
                 expect(page.get_by_role('button', name='暂停轮播', exact=True)).to_have_count(0)
                 # 参考图的版面顺序：主视觉 → 频道条 → 转角发现（商品流）。
@@ -119,7 +128,8 @@ def run():
                 page.locator('#search-form').get_by_role('button', name='搜索', exact=True).click()
                 expect(page.get_by_role('heading',name='暂时没有匹配的商品')).to_be_visible()
                 page.locator('.home-channel[data-value="books"]').click()
-                expect(page).to_have_url(base+'/#home/books')
+                # 旧分享链接可进入页面，Vue Router 发起的导航使用 #/ 路径。
+                expect(page).to_have_url(base+'/#/home/books')
                 expect(page.locator('.product-card')).to_have_count(24)
                 expect(page.locator('.home-feed h2')).to_contain_text('教材书籍')
                 # 从筛选弹窗改用价格排序，免费教材应排在最前面。
@@ -129,7 +139,7 @@ def run():
                 expect(page.locator('#filter-form')).to_have_count(0)
                 expect(page.locator('.product-card').first.locator('.browse-free-price')).to_have_text('免费送')
                 page.locator('.home-channel[data-value="free"]').click()
-                expect(page).to_have_url(base+'/#home/free')
+                expect(page).to_have_url(base+'/#/home/free')
                 expect(page.locator('.product-card')).to_have_count(1)
                 expect(page.locator('.home-feed h2')).to_contain_text('免费好物')
                 expect(page.locator('.product-card .browse-free-price')).to_have_text('免费送')
@@ -146,7 +156,7 @@ def run():
                 page.locator('.home-channel[data-value=""]').click()
                 page.wait_for_function('document.querySelector(".home-page")!==null')
                 page.locator('.desktop-navigation [data-go="community"]').click()
-                expect(page).to_have_url(base+'/#community')
+                expect(page).to_have_url(base+'/#/community')
                 expect(page.locator('.community-hub')).to_be_visible()
                 expect(page.locator('.community-hub a[href="#forum/wants"]').first).to_be_visible()
                 expect(page.locator('.want-board')).to_have_count(0)
@@ -205,38 +215,40 @@ def run():
                 staff.goto(base+'/#staff/products',wait_until='networkidle')
                 expect(staff.locator('[data-action="moderate-product"]').first).to_be_attached()
                 # Progressive enhancement: manual loading works without an observer.
-                fallback=browser.new_page(viewport={'width':1440,'height':1100})
+                fallback=browser.new_page(viewport={'width':1440,'height':1100}, reduced_motion='reduce')
                 fallback.add_init_script('delete window.IntersectionObserver;')
                 fallback.clock.install()
-                fallback.goto(base+'/#home',wait_until='networkidle')
+                fallback.goto(base+'/#/home',wait_until='networkidle')
                 expect(fallback.locator('.product-card')).to_have_count(24)
                 carousel = fallback.locator('.mint-carousel')
                 active = carousel.locator('.mint-slide:not([hidden]) .mint-topic-link')
                 expect(active).to_have_attribute('data-go','publish')
                 fallback.clock.fast_forward(8100)
                 expect(active).to_have_attribute('data-go','publish')
-                # 手动箭头和指示器都切换专题，减少动态效果时仍能手动切换。
+                # 减少动态效果时仍能用箭头切换，首页没有页码或跳页控件。
                 carousel.get_by_role('button', name='下一张').click()
                 expect(active).to_have_attribute('data-go','home/books')
-                fallback.emulate_media(reduced_motion='reduce')
-                carousel.locator('[data-slide-index]').nth(3).click()
+                carousel.get_by_role('button', name='下一张').click()
+                carousel.get_by_role('button', name='下一张').click()
                 expect(active).to_have_attribute('data-go','forum/wants')
+                expect(carousel.locator('[data-slide-index], [data-slide-status]')).to_have_count(0)
                 expect(fallback.get_by_role('button', name='播放轮播', exact=True)).to_have_count(0)
-                carousel.locator('[data-slide-index]').nth(1).click()
+                carousel.get_by_role('button', name='上一张').click()
+                carousel.get_by_role('button', name='上一张').click()
                 expect(active).to_have_attribute('data-go','home/books')
                 active.click()
-                expect(fallback).to_have_url(base+'/#home/books')
+                expect(fallback).to_have_url(base+'/#/home/books')
                 expect(fallback.locator('.home-feed h2')).to_contain_text('教材书籍')
                 fallback.locator('.mint-side [data-go="home/free"]').click()
-                expect(fallback).to_have_url(base+'/#home/free')
+                expect(fallback).to_have_url(base+'/#/home/free')
                 expect(fallback.locator('.browse-free-price')).to_have_text('免费送')
                 fallback.go_back()
-                expect(fallback).to_have_url(base+'/#home/books')
+                expect(fallback).to_have_url(base+'/#/home/books')
                 fallback.go_back()
-                expect(fallback).to_have_url(base+'/#home')
+                expect(fallback).to_have_url(base+'/#/home')
                 expect(fallback.locator('.product-card')).to_have_count(24)
                 # 网页版商品接口挂起时，首张仍可见，其他专题也能切换。
-                slow = browser.new_page(viewport={'width':1366,'height':768})
+                slow = browser.new_page(viewport={'width':1366,'height':768}, reduced_motion='reduce')
                 held = []
                 slow.route('**/api/products?*', lambda route: held.append(route))
                 slow.goto(base+'/#home',wait_until='domcontentloaded')
@@ -247,10 +259,10 @@ def run():
                 assert first_cover.evaluate('(image) => image.decode().then(() => image.naturalWidth > 0)')
                 assert held, '商品请求应仍在等待'
                 slow_carousel.get_by_role('button',name='下一张').press('ArrowRight')
-                expect(slow_carousel.locator('[data-slide-status]')).to_have_text('2 / 4')
+                expect(slow_carousel.locator('.mint-slide:not([hidden])')).to_have_attribute('data-art','books')
                 held[0].fulfill(status=503, json={'message':'演示服务暂不可用'})
                 expect(slow.get_by_role('heading',name='商品暂时无法加载')).to_be_visible()
-                expect(slow_carousel.locator('[data-slide-status]')).to_have_text('2 / 4')
+                expect(slow_carousel.locator('.mint-slide:not([hidden])')).to_have_attribute('data-art','books')
                 expect(slow.locator('.mint-side [data-go="home/books"]')).to_be_visible()
                 slow.unroute('**/api/products?*')
                 slow.get_by_role('button',name='重新加载商品').click()
