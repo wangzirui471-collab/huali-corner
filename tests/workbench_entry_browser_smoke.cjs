@@ -11,7 +11,8 @@ const server = http.createServer((req, res) => {
   if (pathname.startsWith('/api/')) {
     const config = {name:'Demo', trial:true, ai:false, auth_mode:'password', campus:'Campus', pilot:'College', colleges:[], grades:[], buildings:[]};
     const me = {id:42, nickname:'Synthetic User', role, college:'College', education:'', score:100};
-    const value = pathname === '/api/config' ? config : pathname === '/api/me' ? me : pathname === '/api/notifications' ? {unread:0} : [];
+    const staff = [{id:43,nickname:'Synthetic Staff',phone:'13900000000',role:'support',role_name:'客服',status:'active',online:false}];
+    const value = pathname === '/api/config' ? config : pathname === '/api/me' ? me : pathname === '/api/admin/staff' ? staff : pathname === '/api/notifications' ? {unread:0} : [];
     res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify(value));
   }
@@ -31,6 +32,7 @@ const server = http.createServer((req, res) => {
     for (const spec of [
       {role:'admin', width:800, admin:true, staff:true},
       {role:'owner', width:390, admin:true, staff:true},
+      {role:'developer', width:800, admin:true, staff:true},
       {role:'support', width:800, admin:false, staff:true},
       {role:'user', width:1440, admin:false, staff:false},
     ]) {
@@ -50,6 +52,15 @@ const server = http.createServer((req, res) => {
         assert.equal(await staff.count(), Number(spec.staff), `${spec.role}: staff entry`);
         if (spec.admin) assert.equal(await admin.isVisible(), true, 'admin entry must be visible');
         if (spec.staff) assert.equal(await staff.isVisible(), true, 'staff entry must be visible');
+        if (spec.admin) {
+          await page.goto('http://127.0.0.1:' + server.address().port + '/admin/people', {waitUntil:'domcontentloaded'});
+          await page.locator('[data-action="change-role"][data-id="43"]').click();
+          const choices = await page.locator('#change-role-form select[name="role"] option').evaluateAll(nodes => nodes.map(node => node.value));
+          assert.ok(choices.includes('support'), `${spec.role} can manage support`);
+          assert.equal(choices.includes('admin'), ['owner','developer'].includes(spec.role), `${spec.role} high role choice`);
+          assert.equal(choices.includes('developer'), ['owner','developer'].includes(spec.role), `${spec.role} developer choice`);
+          assert.ok(!choices.includes('owner'), 'owner cannot be assigned through the UI');
+        }
         console.log(`PASS ${spec.role} at ${spec.width}px`);
       } finally { await context.close(); }
     }

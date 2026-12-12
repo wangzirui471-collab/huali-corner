@@ -1,4 +1,5 @@
 import argparse,base64,ipaddress,json,mimetypes,os,secrets,socket,time,threading,traceback
+from decimal import Decimal
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from urllib.parse import urlsplit,parse_qs,unquote
@@ -13,6 +14,14 @@ AVATAR_JSON_LIMIT=4*((MAX_AVATAR_BYTES+2)//3)+65536
 # must be deterministic because browsers enforce nosniff for scripts/styles.
 ASSET_TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml; charset=utf-8','.png':'image/png','.webp':'image/webp','.ico':'image/x-icon'}
 
+
+def _json_number(value):
+    # MySQL returns Decimal for aggregate values such as SUM(integer), whereas
+    # SQLite returns JSON-compatible numbers. Keep integer totals exact.
+    if isinstance(value,Decimal) and value.is_finite():
+        return int(value) if value==value.to_integral_value() else float(value)
+    raise TypeError(f'Object of type {type(value).__name__} is not JSON serializable')
+
 class Handler(BaseHTTPRequestHandler):
     # HTTP/1.1 才能复用连接。默认是 1.0，每个请求都要新开一条 TCP：
     # 本机感觉不出来，但走 Cloudflare Tunnel 时首页要拉 39 个 ES 模块，
@@ -23,7 +32,7 @@ class Handler(BaseHTTPRequestHandler):
         super().setup();self.connection.settimeout(20)
     def log_message(self,*args):pass
     def respond(self,data,status=200,kind='application/json; charset=utf-8'):
-        body=json.dumps(data,ensure_ascii=False).encode() if kind.startswith('application/json') else data
+        body=json.dumps(data,ensure_ascii=False,default=_json_number).encode() if kind.startswith('application/json') else data
         self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY')
         self.send_header('Referrer-Policy','same-origin');self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")

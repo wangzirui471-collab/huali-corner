@@ -61,13 +61,14 @@ export const clicks = {
   // 改身份：四级权限。开发者可授任意角色；管理员只能设/废客服。
   'change-role': async (b, id) => {
     const name = b.closest('.desk-row')?.querySelector('b')?.textContent?.trim() || `#${id}`;
-    const isDev = state.me?.role === 'developer';
+    const isDev = ['developer', 'owner'].includes(state.me?.role);
+    const roleName = state.me?.role === 'owner' ? '所有者' : '开发者';
     const options = isDev
       ? [['user', '普通用户'], ['support', '客服'], ['admin', '管理员'], ['developer', '开发者']]
       : [['user', '普通用户'], ['support', '客服']];
     modal(`<h2>调整身份 · ${name}</h2>
       <p class="muted">${isDev
-        ? '你以开发者身份操作，可任命/降级管理员、设/废客服。改权立即生效并踢掉对方全部会话。'
+        ? `你以${roleName}身份操作，可任命/降级管理员、设/废客服。改权立即生效并踢掉对方全部会话。`
         : '你以管理员身份操作，只能设置或废除客服。改权立即生效并踢掉对方全部会话。'}</p>
       <form id="change-role-form" data-id="${id}">
         ${selectField('新身份', 'role', options)}

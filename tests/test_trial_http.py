@@ -4,6 +4,8 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from decimal import Decimal
+from unittest.mock import patch
 
 from server import make_server
 
@@ -35,6 +37,18 @@ class TrialHttpTests(unittest.TestCase):
         self.assertTrue(config['trial'])
         self.assertEqual(self.req('/api/auth/code',{'phone':'13800000003'})[0],403)
         self.assertEqual(self.req('/api/auth/login',{'phone':'13800000003','code':'123456'})[0],401)
+
+    def test_admin_seller_totals_from_mysql_are_json_numbers(self):
+        self.server.market.bootstrap_admin('13900000033','SyntheticPass2026!')
+        _,login=self.req('/api/auth/login',{'phone':'13900000033','password':'SyntheticPass2026!'})
+        mysql_totals=[{'available':Decimal('7'),'removed':Decimal('0'),
+                       'total':7,'nested':{'average':Decimal('4.5')}}]
+        with patch.object(self.server.market,'sellers',return_value=mysql_totals):
+            status,result=self.req('/api/admin/sellers',token=login['token'])
+        self.assertEqual(status,200,result)
+        self.assertEqual(result,[{'available':7,'removed':0,'total':7,'nested':{'average':4.5}}])
+        self.assertIs(type(result[0]['available']),int)
+        self.assertIs(type(result[0]['nested']['average']),float)
 
     def test_local_host_origin_allowed_while_public_origin_is_configured(self):
         # 回归：--lan 会把 public_origin 固定成局域网地址（如 http://192.168.0.19:8081），
