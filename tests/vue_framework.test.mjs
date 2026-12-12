@@ -27,6 +27,8 @@ test('路由兼容旧 hash、规范 hash、ID 和查询参数', async () => {
   assert.equal(routePath('#home/books'), 'home/books');
   assert.equal(routePath('#/home/books'), 'home/books');
   assert.equal(routePath('#/admin/people?scope=all&q=%E4%B9%A6'), 'admin/people?scope=all&q=%E4%B9%A6');
+  assert.equal(routePath('/item/42'), 'item/42');
+  assert.equal(routePath('/home/books?q=%E4%B9%A6'), 'home/books?q=%E4%B9%A6');
   assert.equal(routePath(''), 'home');
 });
 

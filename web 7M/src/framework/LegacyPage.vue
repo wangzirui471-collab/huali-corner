@@ -35,4 +35,4 @@ onBeforeUnmount(() => {
 });
 </script>
 
-<template><div id="app"><p class="loading">正在打开转角…</p></div></template>
+<template><div id="app"><div class="boot-skeleton" role="status" aria-label="正在打开转角"><div class="boot-head"><div class="boot-logo"></div><div class="boot-search"></div><div class="boot-pill"></div></div><div class="boot-banner"></div><div class="boot-grid"><div class="boot-card"><i></i><b></b><span></span></div><div class="boot-card"><i></i><b></b><span></span></div><div class="boot-card"><i></i><b></b><span></span></div><div class="boot-card"><i></i><b></b><span></span></div></div></div></div></template>

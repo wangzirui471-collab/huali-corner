@@ -74,7 +74,7 @@ async function petAsk(q, extra){
     const links=(r.links||[]).map(l=>l.action
       ? `<button type="button" class="ai-pet-link" data-action="${e(l.action)}" data-q="${e(l.q||'')}">${e(l.label)} →</button>`
       : `<a class="ai-pet-link" href="${e(l.href)}">${e(l.label)} →</a>`).join('');
-    const prods=(r.products||[]).map(p=>`<a class="ai-pet-prod" href="#product/${p.id}"><span class="ai-pet-prod-img" style="background-image:url('${e(p.url||'')}')"></span><span class="ai-pet-prod-txt"><b>${e(p.title)}</b><small>¥${money(p.price)}${p.nickname?' · '+e(p.nickname):''}</small></span></a>`).join('');
+    const prods=(r.products||[]).map(p=>`<a class="ai-pet-prod" href="/item/${p.id}"><span class="ai-pet-prod-img" style="background-image:url('${e(p.url||'')}')"></span><span class="ai-pet-prod-txt"><b>${e(p.title)}</b><small>¥${money(p.price)}${p.nickname?' · '+e(p.nickname):''}</small></span></a>`).join('');
     // 售后：让用户从自己的订单里选一笔；常见服务做成可点的推荐问句。
     const orders=(r.orders||[]).map(o=>`<button type="button" class="ai-pet-order" data-action="ai-pick-order" data-id="${o.id}"><b>${e(o.title)}</b><small>¥${money(o.total)} · ${e(o.status_label)}</small></button>`).join('');
     const sug=(r.suggestions||[]).map(s=>`<button type="button" class="ai-pet-sug" data-action="ai-suggest" data-q="${e(s)}">${e(s)}</button>`).join('');

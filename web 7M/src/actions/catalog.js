@@ -2,13 +2,15 @@ import {routePath} from '../core/route-path.js';
 'use strict';
 // 事件层 · 逛逛、筛选、收藏、取货清单、出价、上下架
 
-import { toast, $ } from '../core/dom.js';
+import { toast, $, e } from '../core/dom.js';
 import { state, saveCart } from '../core/state.js';
 import { api } from '../core/http.js';
 import { go, render } from '../core/nav.js';
 import { modal, closeModal } from '../core/shell.js';
 import { field } from '../components/forms.js';
 import { needLogin } from '../auth/login.js';
+import { compressImage } from '../core/image-compress.js';
+import { clearPublishDraft, rememberLastWechat } from '../pages/publish.js';
 
 export const clicks = {
   // 发布页「AI 帮我写」：按标题/分类/成色生成商品介绍，填进介绍框。
@@ -64,12 +66,43 @@ export const clicks = {
     state.filter.category = value;
     state.filter.q = '';
     state.freeShelf = false;
+    state.priceMax = 0;
+    state.zone = '';
     state.homeLimit = 40;
     go(value ? 'home/' + value : 'home');
+  },
+  'quick-search': b => {
+    const word = b.dataset.value || '';
+    state.filter.q = state.filter.q === word ? '' : word;
+    state.freeShelf = false;
+    state.homeLimit = 40;
+    go(routePath().startsWith('home') ? routePath() : 'home');
+  },
+  'zone-filter': b => {
+    const zone = b.dataset.value || '';
+    state.zone = state.zone === zone ? '' : zone;
+    state.freeShelf = false;
+    state.homeLimit = 40;
+    go(routePath() === 'home/free' ? 'home' : (routePath().startsWith('home') ? routePath() : 'home'));
+  },
+  'price-cap': b => {
+    state.priceMax = Number(b.dataset.value || 0);
+    state.freeShelf = false;
+    state.homeLimit = 40;
+    go(routePath() === 'home/free' ? 'home' : (routePath().startsWith('home') ? routePath() : 'home'));
+  },
+  'clear-home-filter': () => {
+    state.filter.q = '';
+    state.priceMax = 0;
+    state.zone = '';
+    state.homeLimit = 40;
+    go(routePath().startsWith('home') ? routePath() : 'home');
   },
   'feed-tab': b => {
     state.filter.sort = '';
     state.filter.q = '';
+    state.priceMax = 0;
+    state.zone = '';
     state.freeShelf = b.dataset.free === '1';
     state.filter.category = state.freeShelf ? '' : (b.dataset.value || '');
     state.homeLimit = 40;
@@ -150,6 +183,72 @@ export const clicks = {
     toast('已重新上架');
     await render();
   },
+  polish: async (b, id) => {
+    await api('/product/polish', {id});
+    toast('已擦亮！商品活跃度与排序已刷新');
+    await render();
+  },
+  'mark-sold': async (b, id) => {
+    if (!confirm('确认标记为「已出」？已出商品会保留记录并加盖「已出」印章，不再接受新联系和下单。')) return;
+    await api('/product/mark-sold', {id});
+    toast('已标记为「已出」');
+    await render();
+  },
+  'unlock-contact': async (b, id) => {
+    if (!needLogin()) return;
+    const res = await api('/product/contact?id=' + id);
+    const p = await api('/product?id=' + id);
+    const title = res.title || p.title || '校园好物';
+    if (res.wechat) {
+      modal(`<h2>卖家联系方式已解锁</h2>
+        <p class="muted">商品：<b>${e(title)}</b></p>
+        <div class="contact-unlock-box">
+          <small>卖家微信号</small>
+          <strong class="contact-wechat-val">${e(res.wechat)}</strong>
+          <button type="button" class="btn primary full" data-action="copy-contact" data-wechat="${e(res.wechat)}" data-title="${e(title)}">一键复制微信号并带入商品名</button>
+        </div>
+        <div class="notice">请在校园公共场所当面验货交接，尽量在站内下单保留交易记录。</div>
+        <button type="button" class="btn secondary full" data-action="chat" data-id="${p.seller_id}">也可以直接站内私聊卖家</button>`);
+    } else {
+      const noteText = `你好，我想买你在转角发布的【${title}】，请问还在吗？`;
+      modal(`<h2>联系卖家</h2>
+        <p class="muted">卖家暂未登记微信，你可以直接复制求购话术或通过站内私聊联系对方。</p>
+        <div class="contact-unlock-box">
+          <small>快捷沟通话术</small>
+          <p>${e(noteText)}</p>
+          <button type="button" class="btn secondary full" data-action="copy-contact" data-wechat="${e(noteText)}" data-title="${e(title)}" data-note-only="1">复制求购话术</button>
+        </div>
+        <button type="button" class="btn primary full" data-action="chat" data-id="${p.seller_id}">去站内私聊卖家</button>`);
+    }
+  },
+  'copy-contact': async b => {
+    const text = b.dataset.wechat || '';
+    const title = b.dataset.title || '';
+    const noteOnly = b.dataset.noteOnly === '1';
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const input = document.createElement('textarea');
+      input.value = text;
+      document.body.appendChild(input);
+      input.select();
+      document.execCommand('copy');
+      input.remove();
+    }
+    toast(noteOnly ? '求购话术已复制，去私聊发给卖家吧' : `已复制，可直接去微信添加并备注：【${title}】`);
+  },
+
+  'clear-draft': () => {
+    clearPublishDraft(state.me?.id);
+    const form = $('#publish-form');
+    if (form) {
+      form.reset();
+      form.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    const banner = $('#publish-draft-banner');
+    if (banner) banner.remove();
+    toast('已清空本地草稿');
+  },
 
   promote(b, id){
     modal(`<h2>置顶推广</h2><p class="muted">付费置顶让你的商品排在「猜你喜欢」和分类顶部。模拟支付，不扣真实款项，到期自动下沉。</p><form id="promote-form" data-id="${id}"><div class="promote-tiers">${[['1d','单日置顶','¥1'],['3d','3天置顶','¥3'],['7d','7天置顶','¥5']].map(([v,l,pr])=>`<label class="tier-option"><input type="radio" name="tier" value="${v}" ${v==='1d'?'checked':''}><span><b>${l}</b><small>${pr} / 次</small></span></label>`).join('')}</div><button class="btn primary full">模拟支付并置顶</button></form>`);
@@ -164,19 +263,26 @@ export const submits = {
       const files = angle === 'extra' ? fd.getAll('extra').filter(f => f.size) : [fd.get(angle)];
       for (const file of files){
         if (!file?.size) continue;
-        if (file.size > 5*1024*1024) throw new Error('单张图片不能超过5MB');
-        const content = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result.split(',')[1]);
-          reader.onerror = reject;
-          reader.readAsDataURL(file);
-        });
+        if (file.size > 20*1024*1024) throw new Error('单张原图不能超过20MB');
+        const compressed = await compressImage(file, { maxWidth: 1280, quality: 0.8 });
+        if (compressed.compressedSize > 5*1024*1024) throw new Error('压缩后单张图片仍超过5MB，请更换或裁剪');
+        let content = compressed.base64;
+        if (!content) {
+          content = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+            reader.onerror = reject;
+            reader.readAsDataURL(compressed.file);
+          });
+        }
         const r = await api('/upload', {content, angle});
         uploads.push(r.id);
       }
     }
+    const contactWechat = String(d.contact_wechat || '').trim();
     const payload = {
       ...d,
+      contact_wechat: contactWechat,
       photos:uploads,
       price:Math.round(Number(d.price)*100),
       delivery_fee:Math.round(Number(d.delivery_fee)*100),
@@ -185,8 +291,10 @@ export const submits = {
       college:state.me.college
     };
     const r = await api('/publish', payload);
+    if (contactWechat) rememberLastWechat(state.me?.id, contactWechat);
+    clearPublishDraft(state.me?.id);
     toast(r.moderation ? r.moderation.message : '发布成功');
-    go('product/'+r.id);
+    go('item/'+r.id);
   },
 
   'search-form': ({ d }) => { state.filter.q = d.q; state.freeShelf = false; state.homeLimit = 40; go('home'); },

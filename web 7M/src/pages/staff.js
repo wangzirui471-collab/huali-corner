@@ -103,7 +103,7 @@ function roleBanner() {
 // 等两边都稳定了再抽公共层，成本只有几十行。
 function deskShell(section, title, desc, body) {
   return shell(
-    `${heading('SUPPORT DESK', title, desc)}<div class="desk">${deskNav(section)}<div class="desk-main">${body}</div></div>`,
+    `${heading('客服工作台', title, desc)}<div class="desk">${deskNav(section)}<div class="desk-main">${body}</div></div>`,
     'staff'
   );
 }
@@ -519,7 +519,7 @@ export async function staffDesk(section = 'overview') {
   // 普通用户走到这里通常是手输地址或旧书签。给一页说明 + 出口，
   // 不要 throw 到路由层变成「暂时无法打开」——那不是故障，不需要吓人。
   if (!['admin', 'support', 'developer', 'owner'].includes(state.me.role)){
-    shell(heading('NO ACCESS', '客服工作台仅对客服开放',
+    shell(heading('权限提示', '客服工作台仅对客服开放',
       '你当前是普通用户，日常功能都在「我的」和「帮助与客服」里。')
       + `<section class="panel error-actions">
            <button class="btn primary" data-go="support">去帮助与客服</button>

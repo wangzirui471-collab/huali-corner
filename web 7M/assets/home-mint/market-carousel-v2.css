@@ -6,10 +6,14 @@ html:has(.mint-browse), body:has(.mint-browse) { background: #f8fbf8; }
 .mint-opening h1 { margin: 4px 0 0; font-size: clamp(25px, 3vw, 38px); line-height: 1.22; letter-spacing: -.035em; }
 .mint-opening small, .mint-slide-copy small { color: var(--mint-accent); font-size: 11px; font-weight: 750; letter-spacing: .11em; }
 .mint-opening p { color: var(--mint-muted); margin: 0 0 3px; font-size: 13px; }
-.mint-topics { --mint-height: 254px; display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(0, 1fr); gap: 15px; }
-/* 专题控件独立于照片。按钮带文字，即使背景图加载失败也可以切换。 */
+.mint-topics { --mint-height: 274px; display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(0, 1fr); gap: 15px; }
+/* 专题控件独立于照片。 */
 .mint-carousel { min-width: 0; }
-.mint-carousel-stage { overflow: hidden; border-radius: 22px; }
+.mint-carousel-stage {
+  overflow: hidden;
+  border-radius: 24px;
+  box-shadow: 0 22px 46px -22px rgba(17, 42, 34, .42), inset 0 0 0 1px rgba(255, 255, 255, .14);
+}
 .mint-carousel-controls {
   display: flex;
   align-items: center;

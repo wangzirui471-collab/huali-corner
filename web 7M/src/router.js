@@ -90,8 +90,9 @@ export async function render(){
   clearPoll();
   releaseMediaURLs();
   window.scrollTo(0, 0);
-  // 路由一变就亮进度条（含浏览器前进/后退触发的 hashchange，不只是点按钮）。
+  // 路由一变就亮进度条（含浏览器前进/后退触发的导航，不只是点按钮）。
   startProgress();
+  if (typeof document !== 'undefined') document.title = '转角 · 校园二手好物集';
   const [route, id] = routePath().split('/');
   try{
     if (window.HUALI_STATIC_DEMO && !DEMO_ROUTES.includes(route)){ publicDemoFeature(route); return; }
@@ -103,6 +104,7 @@ export async function render(){
     const funcs = {
       home: () => home(),
       favorites: () => needLogin() && home(true),
+      item: () => product(id),
       product: () => product(id),
       publish,
       cart: cartPage,

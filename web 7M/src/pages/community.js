@@ -65,8 +65,8 @@ export async function community(){
           <p>自由交流，分享日常，也聊聊校园生活。</p>
         </div>
         <div class="community-hero-actions">
-          <a class="community-cta primary" href="#forum/wants">${icon('search')}去论坛求购</a>
-          <a class="community-cta ghost" href="#forum">${icon('book')}逛论坛</a>
+          <a class="community-cta primary" href="/forum/wants">${icon('search')}去论坛求购</a>
+          <a class="community-cta ghost" href="/forum">${icon('book')}逛论坛</a>
         </div>
       </section>
 
@@ -114,10 +114,10 @@ export async function community(){
           </section>
 
           <section class="side-forum-card">
-            <div class="side-forum-head"><h3>校园论坛</h3><a href="#forum">全部 ${icon('arrow')}</a></div>
-            <a class="side-forum-link" href="#forum/wants"><span>${icon('search')}求购</span><small>想买什么直接喊</small></a>
-            <a class="side-forum-link" href="#forum/exchange"><span>${icon('refresh')}交换人生</span><small>技能与时间互换</small></a>
-            <a class="side-forum-link" href="#forum/errand"><span>${icon('truck')}代拿快递</span><small>跑腿与代取</small></a>
+            <div class="side-forum-head"><h3>校园论坛</h3><a href="/forum">全部 ${icon('arrow')}</a></div>
+            <a class="side-forum-link" href="/forum/wants"><span>${icon('search')}求购</span><small>想买什么直接喊</small></a>
+            <a class="side-forum-link" href="/forum/exchange"><span>${icon('refresh')}交换人生</span><small>技能与时间互换</small></a>
+            <a class="side-forum-link" href="/forum/errand"><span>${icon('truck')}代拿快递</span><small>跑腿与代取</small></a>
           </section>
         </aside>
       </div>

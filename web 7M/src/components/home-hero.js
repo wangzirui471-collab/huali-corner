@@ -1,17 +1,15 @@
 'use strict';
 
 import { e } from '../core/dom.js';
-import {bindCampusExperiences, experienceButton, tradePhoto} from './campus-experiences.js';
+import {bindCampusExperiences, experienceButton} from './campus-experiences.js';
 import {campusAdArt, campusSideArt, mountCampusAds} from './campus-ads.js';
-
-const SLIDE_INTERVAL_MS = 2500;
 
 // 模块地址也支持公开演示部署在子目录，图片都从站点自身加载。
 const coverURLs = {
-  gate: new URL('../../assets/home-mint/campus-hd/campus-gate.jpg', import.meta.url).href,
-  books: new URL('../../assets/home-mint/campus-hd/library-shelves.jpg', import.meta.url).href,
-  dorm: new URL('../../assets/home-mint/campus-hd/dorm-room.jpg', import.meta.url).href,
-  swap: new URL('../../assets/home-mint/market-share.webp', import.meta.url).href
+  gate: new URL('../../assets/home-mint/campus-hd/hero-campus-aerial.jpg', import.meta.url).href,
+  books: new URL('../../assets/home-mint/campus-hd/hero-library-shelves.jpg', import.meta.url).href,
+  dorm: new URL('../../assets/home-mint/campus-hd/hero-lake-reflection.jpg', import.meta.url).href,
+  swap: new URL('../../assets/home-mint/campus-hd/hero-sports-hall.jpg', import.meta.url).href
 };
 
 // 快捷卡用用户提供的高清校园照片，轮播主视觉独立保留。
@@ -31,14 +29,14 @@ export const heroSlides = [
     cta:'逛二手教材', go:'home/books', art:'books', tab:'教材'
   },
   {
-    eyebrow:'宿舍生活 · 桌边好物', title:'给日常添一点光', description:'台灯、收纳和桌边小物，让校园生活更舒服。',
-    cta:'逛宿舍生活', go:'home/living', art:'dorm', tab:'宿舍'
+    eyebrow:'校园生活 · 桌边好物', title:'给日常添一点光', description:'台灯、收纳和桌边小物，让校园生活更舒服。',
+    cta:'逛宿舍生活', go:'home/living', art:'dorm', tab:'生活'
   },
   {
     eyebrow:'好物循环 · 校园求购', title:'想找的，让同学知道', description:'说清想要的物品和预算，让同学带着好物来找你。',
     cta:'去校园求购', go:'forum/wants', art:'swap', tab:'求购'
   }
-].map(slide => ({ ...slide, image: slide.art === 'swap' ? tradePhoto : coverURLs[slide.art] }));
+].map(slide => ({ ...slide, image: coverURLs[slide.art] }));
 
 /** 首张照片和全部专题随首页渲染，切换只改变各专题的可见性。 */
 export function homeHero(){
@@ -46,9 +44,9 @@ export function homeHero(){
   return `<section class="home-hero mint-hero" aria-label="校园闲置专题">
     <div class="mint-opening"><div><small>广州校区 · 同校闲置</small><h1>在校园，发现好物</h1></div><p>同学们刚刚上架的好物，慢慢逛。</p></div>
     <div class="mint-topics">
-      <section class="mint-carousel" data-mint-carousel aria-label="校园专题" aria-roledescription="轮播">
-        <div class="mint-carousel-stage" aria-live="off">
-          ${heroSlides.map((slide, index) => `<div class="mint-slide" data-art="${slide.art}"${index ? ` data-campus-ad="${slide.art}"` : ''} role="group" aria-roledescription="专题"
+      <section class="mint-carousel" data-mint-carousel tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight" aria-label="校园专题，可使用左右方向键切换" aria-roledescription="轮播">
+        <div class="mint-carousel-stage">
+          ${heroSlides.map((slide, index) => `<div class="mint-slide" data-art="${slide.art}" data-campus-ad="${slide.art}" role="group" aria-roledescription="专题"
               aria-label="${index + 1} / ${total}，${e(slide.tab)}"${index ? ' hidden' : ''}>
             <div class="mint-slide-photo" aria-hidden="true"><img class="mint-cover" src="${e(slide.image)}" alt="" decoding="async"${index ? '' : ' fetchpriority="high"'}></div>
             ${campusAdArt(slide.art, slide.image)}
@@ -56,11 +54,6 @@ export function homeHero(){
               <div class="campus-hero-actions"><button type="button" class="mint-topic-link" data-go="${slide.go}">${e(slide.cta)} <span aria-hidden="true">↗</span></button>${experienceButton(index ? slide.art : 'tour')}</div>
             </div>
           </div>`).join('')}
-        </div>
-        <div class="mint-carousel-controls" role="group" aria-label="切换校园专题">
-          <button type="button" class="mint-carousel-arrow" data-slide-step="-1" aria-label="上一张"><span aria-hidden="true">‹</span></button>
-          <button type="button" class="mint-carousel-arrow" data-slide-step="1" aria-label="下一张"><span aria-hidden="true">›</span></button>
-          <button type="button" class="mint-carousel-playback" data-slide-playback aria-label="播放轮播" hidden>播放</button>
         </div>
       </section>
       <div class="mint-side">
@@ -71,19 +64,14 @@ export function homeHero(){
   </section>`;
 }
 
-/** 绑定专题切换与自动播放。 */
+/** 每 2.5 秒自动切换专题；节点离开文档时监听器与定时器一起释放，不留后台轮询。 */
 export function mountHomeHero(root){
   const carousel = root.querySelector('[data-mint-carousel]');
   if (!carousel) return;
   bindCampusExperiences(carousel);
   mountCampusAds(root);
-  const stage = carousel.querySelector('.mint-carousel-stage');
   const slides = [...carousel.querySelectorAll('.mint-slide')];
-  const playback = carousel.querySelector('[data-slide-playback]');
   let current = 0;
-  let rotating = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let hovering = false;
-  let timer;
 
   /** 显示目标专题。 */
   function show(index){
@@ -94,53 +82,58 @@ export function mountHomeHero(root){
     current = next;
   }
 
-  function restartRotation() {
-    clearTimeout(timer);
-    if (!rotating || hovering) return;
-    timer = setTimeout(() => {
-      if (!carousel.isConnected) return;
-      if (!document.hidden && !slides[current].contains(document.activeElement) && !carousel.querySelector('dialog[open]')) {
-        show(current + 1);
-      }
-      restartRotation();
-    }, SLIDE_INTERVAL_MS);
+  // 每 2.5 秒自动切到下一张；悬停或聚焦时暂停，避免准备点击按钮时突然切走。
+  let timer = 0;
+  let paused = false;
+  const reduce = typeof matchMedia === 'function'
+    ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function play(){
+    if (timer || paused || (reduce && reduce.matches)) return;
+    timer = setInterval(() => {
+      if (!carousel.isConnected){ clearInterval(timer); timer = 0; return; }
+      show(current + 1);
+    }, 2500);
   }
-
-  function updatePlayback() {
-    playback.textContent = rotating ? '暂停' : '播放';
-    playback.setAttribute('aria-label', `${playback.textContent}轮播`);
-    stage.setAttribute('aria-live', rotating ? 'off' : 'polite');
-    restartRotation();
+  function stop(){
+    if (!timer) return;
+    clearInterval(timer);
+    timer = 0;
   }
-
-  playback.hidden = !rotating;
-  updatePlayback();
-  playback.addEventListener('click', () => {
-    rotating = !rotating;
-    updatePlayback();
+  carousel.addEventListener('pointerenter', () => { paused = true; stop(); });
+  carousel.addEventListener('pointerleave', () => { paused = false; play(); });
+  carousel.addEventListener('focusin', () => { paused = true; stop(); });
+  carousel.addEventListener('focusout', event => {
+    if (!carousel.contains(event.relatedTarget)) { paused = false; play(); }
   });
-  carousel.addEventListener('pointerenter', event => {
-    if (event.pointerType !== 'mouse') return;
-    hovering = true;
-    restartRotation();
-  });
-  carousel.addEventListener('pointerleave', event => {
-    if (event.pointerType !== 'mouse') return;
-    hovering = false;
-    restartRotation();
-  });
-
-  // 鼠标和触屏共用原生按钮，键盘在控制区也可用左右方向键。
-  carousel.addEventListener('click', event => {
-    const step = event.target.closest('[data-slide-step]');
-    if (!step) return;
-    show(current + Number(step.dataset.slideStep));
-    restartRotation();
-  });
-  carousel.querySelector('.mint-carousel-controls').addEventListener('keydown', event => {
+  carousel.addEventListener('keydown', event => {
+    if (event.target.closest('dialog, input, textarea, select, [contenteditable="true"]')) return;
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
     show(current + (event.key === 'ArrowLeft' ? -1 : 1));
-    restartRotation();
+    stop();
+    play();
   });
+  let touchX = 0, touchY = 0;
+  carousel.addEventListener('touchstart', event => {
+    const point = event.touches?.[0];
+    if (!point) return;
+    touchX = point.clientX;
+    touchY = point.clientY;
+  }, {passive: true});
+  carousel.addEventListener('touchend', event => {
+    const point = event.changedTouches?.[0];
+    if (!point || !touchX) return;
+    const dx = point.clientX - touchX;
+    const dy = point.clientY - touchY;
+    touchX = 0; touchY = 0;
+    if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return;
+    show(current + (dx < 0 ? 1 : -1));
+    stop();
+    play();
+  }, {passive: true});
+  play();
+  // 尊重「减少动态效果」偏好：开启即停、关闭即恢复。
+  if (reduce && typeof reduce.addEventListener === 'function'){
+    reduce.addEventListener('change', () => { reduce.matches ? stop() : play(); });
+  }
 }

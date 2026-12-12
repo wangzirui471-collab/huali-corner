@@ -45,7 +45,7 @@ export async function dossier(id) {
   // 2026-10-18 起仅平台管理员与开发者可看；客服的日常处置用不到全量档案。
   // 被挡的人多半是点了旧书签，画一页说明比抛错更体面。
   if (!isAdmin(state.me)){
-    shell(heading('NO ACCESS', '用户档案仅对管理员开放',
+    shell(heading('权限提示', '用户档案仅对管理员开放',
       '这里能看到一个账号的全部记录，所以只开了管理员与开发者。你的日常处置在「客服工作台」。')
       + `<section class="panel error-actions">
            <button class="btn primary" data-go="staff">去客服工作台</button>
@@ -216,7 +216,7 @@ export async function dossier(id) {
       </section>`
     : '';
 
-  shell(`${heading('DOSSIER', '用户档案 · ' + (user.nickname || ''),
+  shell(`${heading('用户档案', '用户档案 · ' + (user.nickname || ''),
     '仅平台管理员与开发者可见；本次查阅已写入审计记录。')}
     <button class="back" data-go="admin/people?scope=all">← 返回用户列表</button>
     ${head}${stats}

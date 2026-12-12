@@ -87,40 +87,40 @@ CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY,user_id INTEGER,
 #   · 保留字 key / type 用反引号引用
 #   · 带 UNIQUE/PRIMARY KEY 的文本列用 VARCHAR（MySQL 对 TEXT 建唯一索引在严格模式下受限）
 MYSQL_SCHEMA = '''
-CREATE TABLE IF NOT EXISTS users(id INT PRIMARY KEY AUTO_INCREMENT,phone VARCHAR(32) NOT NULL UNIQUE,nickname VARCHAR(64) NOT NULL,college VARCHAR(64) DEFAULT '计算机工程学院',major VARCHAR(64) DEFAULT '',education VARCHAR(32) DEFAULT '本科',bio TEXT,role VARCHAR(32) DEFAULT 'user',score INT DEFAULT 100 CHECK (score BETWEEN 0 AND 100),status VARCHAR(32) DEFAULT 'active',grade VARCHAR(16) NOT NULL DEFAULT '',last_login DOUBLE DEFAULT 0,degree_level VARCHAR(16) NOT NULL DEFAULT 'unspecified',study_status VARCHAR(16) NOT NULL DEFAULT 'unspecified',profile_version INT NOT NULL DEFAULT 0,avatar_upload_id VARCHAR(64) NULL);
-CREATE TABLE IF NOT EXISTS otp(phone VARCHAR(32) NOT NULL PRIMARY KEY,digest TEXT,expires DOUBLE,attempts INT DEFAULT 0);
-CREATE TABLE IF NOT EXISTS sessions(token VARCHAR(128) NOT NULL PRIMARY KEY,user_id INT,expires DOUBLE);
+CREATE TABLE IF NOT EXISTS users(id BIGINT PRIMARY KEY AUTO_INCREMENT,phone VARCHAR(32) NOT NULL UNIQUE,nickname VARCHAR(64) NOT NULL,college VARCHAR(64) DEFAULT '计算机工程学院',major VARCHAR(64) DEFAULT '',education VARCHAR(32) DEFAULT '本科',bio TEXT,role VARCHAR(32) DEFAULT 'user',score BIGINT DEFAULT 100 CHECK (score BETWEEN 0 AND 100),status VARCHAR(32) DEFAULT 'active',grade VARCHAR(16) NOT NULL DEFAULT '',last_login DOUBLE DEFAULT 0,degree_level VARCHAR(16) NOT NULL DEFAULT 'unspecified',study_status VARCHAR(16) NOT NULL DEFAULT 'unspecified',profile_version BIGINT NOT NULL DEFAULT 0,avatar_upload_id VARCHAR(64) NULL);
+CREATE TABLE IF NOT EXISTS otp(phone VARCHAR(32) NOT NULL PRIMARY KEY,digest TEXT,expires DOUBLE,attempts BIGINT DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sessions(token VARCHAR(128) NOT NULL PRIMARY KEY,user_id BIGINT,expires DOUBLE);
 CREATE TABLE IF NOT EXISTS settings(`key` VARCHAR(64) NOT NULL PRIMARY KEY,value TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS ai_settings(id INT PRIMARY KEY,enabled INT DEFAULT 1,daily_limit INT DEFAULT 30,staff_daily_limit INT DEFAULT 100,updated_by INT DEFAULT 0,updated_at DOUBLE DEFAULT 0);
-CREATE TABLE IF NOT EXISTS ai_usage(user_id INT,day VARCHAR(16),count INT DEFAULT 0,last_at DOUBLE DEFAULT 0,PRIMARY KEY(user_id,day));
-CREATE TABLE IF NOT EXISTS ai_office_jobs(id VARCHAR(64) PRIMARY KEY,actor INT NOT NULL,payload TEXT NOT NULL,state VARCHAR(16) NOT NULL DEFAULT 'pending',created DOUBLE NOT NULL,expires DOUBLE NOT NULL,result TEXT);
-CREATE TABLE IF NOT EXISTS password_credentials(user_id INT NOT NULL PRIMARY KEY,salt TEXT NOT NULL,digest TEXT NOT NULL,rounds INT NOT NULL,recovery_digest TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS auth_attempts(phone VARCHAR(32) NOT NULL PRIMARY KEY,attempts INT NOT NULL,reset_at DOUBLE NOT NULL);
-CREATE TABLE IF NOT EXISTS uploads(id VARCHAR(64) NOT NULL PRIMARY KEY,user_id INT,path TEXT,digest TEXT,angle VARCHAR(16),private INT DEFAULT 0);
-CREATE TABLE IF NOT EXISTS user_avatar_uploads(upload_id VARCHAR(64) NOT NULL PRIMARY KEY,user_id INT NOT NULL,path TEXT NOT NULL,digest TEXT NOT NULL,created_at DOUBLE NOT NULL,INDEX user_avatar_uploads_owner(user_id));
-CREATE TABLE IF NOT EXISTS products(id INT PRIMARY KEY AUTO_INCREMENT,seller_id INT,title VARCHAR(255),category VARCHAR(32),price INT,delivery_fee INT,delivery VARCHAR(32),region VARCHAR(32),status VARCHAR(32) DEFAULT 'available',data TEXT,created DOUBLE,promoted_until DOUBLE DEFAULT 0,delisted_by INT DEFAULT 0);
-CREATE TABLE IF NOT EXISTS reactions(user_id INT,product_id INT,kind VARCHAR(16),PRIMARY KEY(user_id,product_id,kind));
-CREATE TABLE IF NOT EXISTS orders(id INT PRIMARY KEY AUTO_INCREMENT,buyer_id INT,seller_id INT,items TEXT,subtotal INT,delivery_fee INT,total INT,delivery VARCHAR(32),address TEXT,appointment DOUBLE,status VARCHAR(48),created DOUBLE,paid_at DOUBLE,delivered_at DOUBLE,handover_at DOUBLE,completed_at DOUBLE,request_key VARCHAR(64),schedule_confirmed INT DEFAULT 0,want_id INT,UNIQUE(buyer_id,request_key));
-CREATE TABLE IF NOT EXISTS order_changes(id INT PRIMARY KEY AUTO_INCREMENT,order_id INT,proposer INT,appointment DOUBLE,address TEXT,status VARCHAR(32) DEFAULT 'pending',created DOUBLE);
-CREATE TABLE IF NOT EXISTS order_notes(id INT PRIMARY KEY AUTO_INCREMENT,order_id INT,user_id INT,body TEXT,created DOUBLE);
-CREATE TABLE IF NOT EXISTS ledger(id INT PRIMARY KEY AUTO_INCREMENT,order_id INT,kind VARCHAR(48),amount INT,created DOUBLE,UNIQUE(order_id,kind));
-CREATE TABLE IF NOT EXISTS tickets(id INT PRIMARY KEY AUTO_INCREMENT,user_id INT,order_id INT,product_id INT,`type` VARCHAR(48),subject VARCHAR(255),body TEXT,status VARCHAR(32) DEFAULT 'open',assignee INT,outcome VARCHAR(48),reason TEXT,created DOUBLE);
-CREATE TABLE IF NOT EXISTS ticket_messages(id INT PRIMARY KEY AUTO_INCREMENT,ticket_id INT,user_id INT,body TEXT,internal INT DEFAULT 0,created DOUBLE);
-CREATE TABLE IF NOT EXISTS audit(id INT PRIMARY KEY AUTO_INCREMENT,actor INT,target INT,`type` VARCHAR(48),delta INT,reason TEXT,ticket_id INT,created DOUBLE);
-CREATE TABLE IF NOT EXISTS reviews(id INT PRIMARY KEY AUTO_INCREMENT,order_id INT,user_id INT,rating INT,body TEXT,created DOUBLE,UNIQUE(order_id,user_id));
-CREATE TABLE IF NOT EXISTS rooms(id INT PRIMARY KEY AUTO_INCREMENT,kind VARCHAR(32),name VARCHAR(128),college VARCHAR(64) DEFAULT '',sequence INT DEFAULT 1,pair VARCHAR(128) UNIQUE,support INT DEFAULT 0,assignee INT DEFAULT 0,ticket_id INT DEFAULT 0,support_status VARCHAR(16) DEFAULT 'open',support_closed_at DOUBLE DEFAULT 0,support_closed_by VARCHAR(16) DEFAULT '');
-CREATE TABLE IF NOT EXISTS members(room_id INT,user_id INT,muted INT DEFAULT 0,role VARCHAR(32) DEFAULT 'member',last_read_id INT DEFAULT 0,PRIMARY KEY(room_id,user_id));
-CREATE TABLE IF NOT EXISTS messages(id INT PRIMARY KEY AUTO_INCREMENT,room_id INT,user_id INT,body TEXT,created DOUBLE,request_key VARCHAR(64),removed INT DEFAULT 0,moderation TEXT,UNIQUE(user_id,room_id,request_key));
-CREATE TABLE IF NOT EXISTS message_hides(user_id INT,message_id INT,created DOUBLE,PRIMARY KEY(user_id,message_id));
-CREATE TABLE IF NOT EXISTS blocks(user_id INT,target INT,PRIMARY KEY(user_id,target));
-CREATE TABLE IF NOT EXISTS friendships(id INT PRIMARY KEY AUTO_INCREMENT,requester INT NOT NULL,target INT NOT NULL,message VARCHAR(255) DEFAULT '',want_id INT DEFAULT 0,status VARCHAR(32) DEFAULT 'pending',created DOUBLE,decided DOUBLE,UNIQUE(requester,target));
-CREATE TABLE IF NOT EXISTS room_pins(user_id INT,room_id INT,pinned_at DOUBLE,PRIMARY KEY(user_id,room_id));
-CREATE TABLE IF NOT EXISTS posts(id INT PRIMARY KEY AUTO_INCREMENT,user_id INT,topic VARCHAR(128),body TEXT,created DOUBLE,moderation TEXT,removed INT DEFAULT 0);
-CREATE TABLE IF NOT EXISTS comments(id INT PRIMARY KEY AUTO_INCREMENT,post_id INT,user_id INT,body TEXT,created DOUBLE,parent_id INT DEFAULT 0,removed INT DEFAULT 0);
-CREATE TABLE IF NOT EXISTS offers(id INT PRIMARY KEY AUTO_INCREMENT,product_id INT,buyer_id INT,amount INT,status VARCHAR(48) DEFAULT 'pending',created DOUBLE,accepted_at DOUBLE);
-CREATE TABLE IF NOT EXISTS nominations(id INT PRIMARY KEY AUTO_INCREMENT,user_id INT,room_id INT,reason TEXT,status VARCHAR(32) DEFAULT 'pending',created DOUBLE);
-CREATE TABLE IF NOT EXISTS wants(id INT PRIMARY KEY AUTO_INCREMENT,user_id INT,keyword VARCHAR(128),budget INT,description TEXT,status VARCHAR(32) DEFAULT 'open',created DOUBLE);
-CREATE TABLE IF NOT EXISTS notifications(id INT PRIMARY KEY AUTO_INCREMENT,user_id INT,kind VARCHAR(48),order_id INT,ticket_id INT,body TEXT,read_at DOUBLE,created DOUBLE,post_id INT,product_id INT);
+CREATE TABLE IF NOT EXISTS ai_settings(id BIGINT PRIMARY KEY,enabled BIGINT DEFAULT 1,daily_limit BIGINT DEFAULT 30,staff_daily_limit BIGINT DEFAULT 100,updated_by BIGINT DEFAULT 0,updated_at DOUBLE DEFAULT 0);
+CREATE TABLE IF NOT EXISTS ai_usage(user_id BIGINT,day VARCHAR(16),count BIGINT DEFAULT 0,last_at DOUBLE DEFAULT 0,PRIMARY KEY(user_id,day));
+CREATE TABLE IF NOT EXISTS ai_office_jobs(id VARCHAR(64) PRIMARY KEY,actor BIGINT NOT NULL,payload TEXT NOT NULL,state VARCHAR(16) NOT NULL DEFAULT 'pending',created DOUBLE NOT NULL,expires DOUBLE NOT NULL,result TEXT);
+CREATE TABLE IF NOT EXISTS password_credentials(user_id BIGINT NOT NULL PRIMARY KEY,salt TEXT NOT NULL,digest TEXT NOT NULL,rounds BIGINT NOT NULL,recovery_digest TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS auth_attempts(phone VARCHAR(32) NOT NULL PRIMARY KEY,attempts BIGINT NOT NULL,reset_at DOUBLE NOT NULL);
+CREATE TABLE IF NOT EXISTS uploads(id VARCHAR(64) NOT NULL PRIMARY KEY,user_id BIGINT,path TEXT,digest TEXT,angle VARCHAR(16),private BIGINT DEFAULT 0);
+CREATE TABLE IF NOT EXISTS user_avatar_uploads(upload_id VARCHAR(64) NOT NULL PRIMARY KEY,user_id BIGINT NOT NULL,path TEXT NOT NULL,digest TEXT NOT NULL,created_at DOUBLE NOT NULL,INDEX user_avatar_uploads_owner(user_id));
+CREATE TABLE IF NOT EXISTS products(id BIGINT PRIMARY KEY AUTO_INCREMENT,seller_id BIGINT,title VARCHAR(255),category VARCHAR(32),price BIGINT,delivery_fee BIGINT,delivery VARCHAR(32),region VARCHAR(32),status VARCHAR(32) DEFAULT 'available',data TEXT,created DOUBLE,promoted_until DOUBLE DEFAULT 0,delisted_by BIGINT DEFAULT 0);
+CREATE TABLE IF NOT EXISTS reactions(user_id BIGINT,product_id BIGINT,kind VARCHAR(16),PRIMARY KEY(user_id,product_id,kind));
+CREATE TABLE IF NOT EXISTS orders(id BIGINT PRIMARY KEY AUTO_INCREMENT,buyer_id BIGINT,seller_id BIGINT,items TEXT,subtotal BIGINT,delivery_fee BIGINT,total BIGINT,delivery VARCHAR(32),address TEXT,appointment DOUBLE,status VARCHAR(48),created DOUBLE,paid_at DOUBLE,delivered_at DOUBLE,handover_at DOUBLE,completed_at DOUBLE,request_key VARCHAR(64),schedule_confirmed BIGINT DEFAULT 0,want_id BIGINT,UNIQUE(buyer_id,request_key));
+CREATE TABLE IF NOT EXISTS order_changes(id BIGINT PRIMARY KEY AUTO_INCREMENT,order_id BIGINT,proposer BIGINT,appointment DOUBLE,address TEXT,status VARCHAR(32) DEFAULT 'pending',created DOUBLE);
+CREATE TABLE IF NOT EXISTS order_notes(id BIGINT PRIMARY KEY AUTO_INCREMENT,order_id BIGINT,user_id BIGINT,body TEXT,created DOUBLE);
+CREATE TABLE IF NOT EXISTS ledger(id BIGINT PRIMARY KEY AUTO_INCREMENT,order_id BIGINT,kind VARCHAR(48),amount BIGINT,created DOUBLE,UNIQUE(order_id,kind));
+CREATE TABLE IF NOT EXISTS tickets(id BIGINT PRIMARY KEY AUTO_INCREMENT,user_id BIGINT,order_id BIGINT,product_id BIGINT,`type` VARCHAR(48),subject VARCHAR(255),body TEXT,status VARCHAR(32) DEFAULT 'open',assignee BIGINT,outcome VARCHAR(48),reason TEXT,created DOUBLE);
+CREATE TABLE IF NOT EXISTS ticket_messages(id BIGINT PRIMARY KEY AUTO_INCREMENT,ticket_id BIGINT,user_id BIGINT,body TEXT,internal BIGINT DEFAULT 0,created DOUBLE);
+CREATE TABLE IF NOT EXISTS audit(id BIGINT PRIMARY KEY AUTO_INCREMENT,actor BIGINT,target BIGINT,`type` VARCHAR(48),delta BIGINT,reason TEXT,ticket_id BIGINT,created DOUBLE);
+CREATE TABLE IF NOT EXISTS reviews(id BIGINT PRIMARY KEY AUTO_INCREMENT,order_id BIGINT,user_id BIGINT,rating BIGINT,body TEXT,created DOUBLE,UNIQUE(order_id,user_id));
+CREATE TABLE IF NOT EXISTS rooms(id BIGINT PRIMARY KEY AUTO_INCREMENT,kind VARCHAR(32),name VARCHAR(128),college VARCHAR(64) DEFAULT '',sequence BIGINT DEFAULT 1,pair VARCHAR(128) UNIQUE,support BIGINT DEFAULT 0,assignee BIGINT DEFAULT 0,ticket_id BIGINT DEFAULT 0,support_status VARCHAR(16) DEFAULT 'open',support_closed_at DOUBLE DEFAULT 0,support_closed_by VARCHAR(16) DEFAULT '');
+CREATE TABLE IF NOT EXISTS members(room_id BIGINT,user_id BIGINT,muted BIGINT DEFAULT 0,role VARCHAR(32) DEFAULT 'member',last_read_id BIGINT DEFAULT 0,PRIMARY KEY(room_id,user_id));
+CREATE TABLE IF NOT EXISTS messages(id BIGINT PRIMARY KEY AUTO_INCREMENT,room_id BIGINT,user_id BIGINT,body TEXT,created DOUBLE,request_key VARCHAR(64),removed BIGINT DEFAULT 0,moderation TEXT,UNIQUE(user_id,room_id,request_key));
+CREATE TABLE IF NOT EXISTS message_hides(user_id BIGINT,message_id BIGINT,created DOUBLE,PRIMARY KEY(user_id,message_id));
+CREATE TABLE IF NOT EXISTS blocks(user_id BIGINT,target BIGINT,PRIMARY KEY(user_id,target));
+CREATE TABLE IF NOT EXISTS friendships(id BIGINT PRIMARY KEY AUTO_INCREMENT,requester BIGINT NOT NULL,target BIGINT NOT NULL,message VARCHAR(255) DEFAULT '',want_id BIGINT DEFAULT 0,status VARCHAR(32) DEFAULT 'pending',created DOUBLE,decided DOUBLE,UNIQUE(requester,target));
+CREATE TABLE IF NOT EXISTS room_pins(user_id BIGINT,room_id BIGINT,pinned_at DOUBLE,PRIMARY KEY(user_id,room_id));
+CREATE TABLE IF NOT EXISTS posts(id BIGINT PRIMARY KEY AUTO_INCREMENT,user_id BIGINT,topic VARCHAR(128),body TEXT,created DOUBLE,moderation TEXT,removed BIGINT DEFAULT 0);
+CREATE TABLE IF NOT EXISTS comments(id BIGINT PRIMARY KEY AUTO_INCREMENT,post_id BIGINT,user_id BIGINT,body TEXT,created DOUBLE,parent_id BIGINT DEFAULT 0,removed BIGINT DEFAULT 0);
+CREATE TABLE IF NOT EXISTS offers(id BIGINT PRIMARY KEY AUTO_INCREMENT,product_id BIGINT,buyer_id BIGINT,amount BIGINT,status VARCHAR(48) DEFAULT 'pending',created DOUBLE,accepted_at DOUBLE);
+CREATE TABLE IF NOT EXISTS nominations(id BIGINT PRIMARY KEY AUTO_INCREMENT,user_id BIGINT,room_id BIGINT,reason TEXT,status VARCHAR(32) DEFAULT 'pending',created DOUBLE);
+CREATE TABLE IF NOT EXISTS wants(id BIGINT PRIMARY KEY AUTO_INCREMENT,user_id BIGINT,keyword VARCHAR(128),budget BIGINT,description TEXT,status VARCHAR(32) DEFAULT 'open',created DOUBLE);
+CREATE TABLE IF NOT EXISTS notifications(id BIGINT PRIMARY KEY AUTO_INCREMENT,user_id BIGINT,kind VARCHAR(48),order_id BIGINT,ticket_id BIGINT,body TEXT,read_at DOUBLE,created DOUBLE,post_id BIGINT,product_id BIGINT);
 '''
 
 # MySQL 模式下的 SQL 方言改写（仅作用于进来的 SQL 文本）。

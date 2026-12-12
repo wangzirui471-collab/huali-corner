@@ -18,6 +18,7 @@ import { card } from '../components/product-card.js';
 import { userAvatar } from '../components/user-avatar.js';
 import { userProfileSummary, userProfileForm, userAvatarForm } from '../components/user-profile.js';
 import { needLogin } from '../auth/login.js';
+import { isStaff, isAdmin } from '../core/roles.js';
 
 // 公开主页。看别人的时候是只读的；看自己的时候，资料与头像就在这里——
 // 「我的」页改版后不再放表单，编辑资料回到它归属的地方：主页。
@@ -64,7 +65,7 @@ export async function profile(id){
           <div class="uc-nav-group">
             <button type="button" class="uc-nav-link" data-action="uc-security">${icon('shield')}<span>账号与安全</span><small>密码 / 注销</small></button>
           </div>
-          <a class="uc-nav-back" href="#me">${icon('arrow')}返回我的</a>
+          <a class="uc-nav-back" href="/me">${icon('arrow')}返回我的</a>
         </nav>
         <div class="uc-main user-center" data-user-center data-user-owner="${u.id}">
           <header class="uc-head">
@@ -106,7 +107,7 @@ export async function profile(id){
         ? `<button class="btn primary" data-action="add-friend" data-id="${u.id}" data-name="${e(u.nickname)}">对方申请了你，点此处理</button>`
         : `<button class="btn primary" data-action="add-friend" data-id="${u.id}" data-name="${e(u.nickname)}">加好友</button>`;
 
-  shell(`${heading('NICE TO MEET YOU','同学的转角','看看这位同学的公开信息和在售好物。')}
+  shell(`${heading('同学主页','同学的转角','看看这位同学的公开信息和在售好物。')}
   <section class="panel profile-card">
     ${userAvatar(u,'large')}
     <div><h2>${e(u.nickname)}${u.trusted?'<span class="trusted-pill">诚信客户</span>':''}</h2><p>${e(u.college)} · ${e(u.major)} · ${e(u.education)}</p><p>${e(u.bio||'让闲置遇到真正需要它的人。')}</p><span class="tag">信誉 ${u.score}/100 · 不是交易担保</span></div>
@@ -246,6 +247,8 @@ export async function mine(){
       ${state.config.trial?tile('','shield','账号与安全',0,'data-action="change-password"'):''}
       ${tile('','ai','桌宠设置',0,'data-action="pet-settings"')}
       ${tile('support','message','帮助与客服',0)}
+      ${isStaff(state.me)?tile('staff','message','客服工作台',0,'','',false):''}
+      ${isAdmin(state.me)?tile('admin','shield','管理员工作台',0,'','',false):''}
       ${tile('credit','chart','信誉与申诉',0)}
       ${tile('','close','退出登录',0,'data-action="logout"','danger')}
       ${tile('','trash','注销账号',0,'data-action="deactivate"','danger')}

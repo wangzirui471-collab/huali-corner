@@ -4,7 +4,7 @@
 // 业务规则不变：金额整数分、状态名、演示图标注、审核提示、管理下架入口都保持原样。
 
 import { $, e, icon } from '../core/dom.js';
-import { money } from '../core/format.js';
+import { money, activeAgo } from '../core/format.js';
 import { state, statusNames } from '../core/state.js';
 import { api } from '../core/http.js';
 import { shell } from '../core/shell.js';
@@ -52,24 +52,37 @@ async function recommendations(p){
 
 export async function product(id){
   const p = await api('/product?id='+id);
+  const priceText = p.price === 0 ? '免费送' : '¥' + money(p.price);
+  document.title = `【${priceText}】${p.title} - 转角校园二手`;
   const thumbs = (p.photos || []).filter(x => x && x.url);
   const extras = await recommendations(p);
   const available = p.status === 'available';
+  const sold = p.status === 'sold';
+  const isSeller = Boolean(state.me && state.me.id === p.seller_id);
+  const isDemoSprite = demoPhoto(p) !== null;
+  const activity = activeAgo(p.refreshed_at || p.created);
+  const verifiedBadge = (p.seller_verified || p.campus_verified)
+    ? '<span class="campus-badge is-verified" data-campus-badge>校园认证</span>'
+    : '<span class="campus-badge" data-campus-badge>校内认证试点</span>';
+  const zoomData = !isDemoSprite && thumbs.length ? ` data-action="zoom-photo" data-title="${e(p.title)}" data-photos="${e(JSON.stringify(thumbs.map(x => x.url)))}" data-current-index="0"` : '';
   const angleName = x => ({front:'正面', side:'侧面', top:'顶部', extra:'细节'}[x.angle] || '细节');
+  const contactBtnLabel = available
+    ? (p.has_contact ? '想要 · 获取联系方式' : '想要 · 联系卖家')
+    : (sold ? '已出 · 停止联系' : '已下架 · 暂不可联系');
   shell(`<button class="back" data-go="home">← 返回逛逛</button>
 <div class="detail-grid">
   <section>
-    <div class="detail-photo">${productPicture(p, true)}${p.simulation ? `<span class="photo-tag">${demoTag(p)} · 非真实商品实拍</span>` : ''}</div>
-    <div class="thumbnails">${thumbs.map(x => `<button data-action="photo" data-url="${e(x.url)}" aria-label="${p.simulation ? demoTag(p) : angleName(x)}">${demoPhoto(p) !== null ? productPicture(p) : `<img src="${e(x.url)}" alt="${angleName(x)}">`}</button>`).join('')}</div>
+    <div class="detail-photo${zoomData ? ' is-zoomable' : ''}"${zoomData}>${productPicture(p, true)}${p.simulation ? `<span class="photo-tag">${demoTag(p)} · 非真实商品实拍</span>` : ''}${sold ? '<span class="sold-stamp" aria-label="已出">已出</span>' : (!available ? `<span class="sold-tag">${e(statusNames[p.status] || '')}</span>` : '')}${zoomData ? `<span class="zoom-hint">${icon('search')}点击高清放大</span>` : ''}</div>
+    <div class="thumbnails">${thumbs.map((x, idx) => `<button data-action="photo" data-index="${idx}" data-url="${e(x.url)}" aria-label="${p.simulation ? demoTag(p) : angleName(x)}">${isDemoSprite ? productPicture(p) : `<img src="${e(x.url)}" alt="${angleName(x)}">`}</button>`).join('')}</div>
   </section>
   <section class="detail-info">
-    <span class="tag">${e(statusNames[p.status])} · 广州校区</span>
+    <div class="detail-status-row"><span class="tag${sold ? ' danger' : ''}">${e(sold ? '已出' : statusNames[p.status])} · ${e(state.config?.campus || '广州校区')}</span>${activity ? `<span class="active-pill detail-active">${e(activity)}</span>` : ''}</div>
     <h1>${e(p.title)}</h1>
     <p class="muted">${e(editionLine(p))}</p>
     <div class="detail-price">${priceLabel(p)}</div>
-    <button class="seller-box" data-go="profile/${p.seller_id}"><span class="avatar large">${e(p.nickname[0])}</span><span><b>${e(p.nickname)}${p.seller_trusted ? '<span class="trusted-tag">诚信客户</span>' : ''}</b><small>${e(p.seller_college)} · 信誉 ${p.score}/100</small></span>${icon('arrow')}</button>
+    <button class="seller-box" data-go="profile/${p.seller_id}"><span class="avatar large">${e(p.nickname[0])}</span><span><b>${e(p.nickname)}${verifiedBadge}${p.seller_trusted ? '<span class="trusted-tag">诚信卖家</span>' : ''}</b><small>${e(p.seller_college)} · 信誉 ${p.score}/100${activity ? ' · ' + e(activity) : ''}</small></span>${icon('arrow')}</button>
     <div class="facts">
-      <div><span>交付地点</span><b>${e(p.region)}</b></div>
+      <div><span>自提 / 交付区域</span><b class="fact-region">${icon('pin')}${e(p.region)}</b></div>
       <div><span>购买时间</span><b>${e(p.bought || '未确认')}</b></div>
       <div><span>成色</span><b>${e(p.condition || '见实拍与介绍')}</b></div>
       ${p.category === 'books' ? `<div><span>笔记</span><b>${e(p.notes)}</b></div><div><span>缺页</span><b>${e(p.missing)}</b></div><div><span>附件</span><b>${e(p.accessories)}</b></div>` : ''}
@@ -80,19 +93,32 @@ export async function product(id){
     <div class="notice">${icon('check')} 交付时请核对版次、笔记、缺页和附件。三视图不等于正版鉴定；本平台不承诺包赔。</div>
     ${p.under_review ? `<div class="notice review">${icon('clock')}<span><b>该商品正在人工复核</b><p>复核期间可以正常浏览，但建议先联系客服确认后再下单；若确认违规将被下架。</p></span></div>` : ''}
     ${p.original_price ? `<div class="estimate">同类闲置常见成交 ¥${money(Math.round(p.original_price*.15))}—${money(Math.round(p.original_price*.5))}<small>按原价折旧粗略估算，只作比价参考，不代表平台定价或成交保证。</small></div>` : ''}
+    ${isSeller && available ? `<div class="detail-actions seller-quick-bar"><button class="btn primary" data-action="polish" data-id="${p.id}">${icon('refresh')}一键擦亮</button><button class="btn secondary" data-action="mark-sold" data-id="${p.id}">${icon('check')}标记已出</button><button class="btn secondary" data-action="delist" data-id="${p.id}">${icon('down')}下架</button></div>` : ''}
     <div class="detail-actions">
       <button class="btn secondary" data-action="favorite" data-id="${p.id}" data-on="${!p.favorited}">${icon('heart')}${p.favorited ? '已收藏' : '收藏'}</button>
       <button class="btn secondary" data-action="like" data-id="${p.id}" data-on="${!p.liked}">赞 ${p.likes}</button>
-      <button class="btn secondary" data-action="share">${icon('share')}转发</button>
-      <button class="btn secondary" data-action="add-cart" data-id="${p.id}" ${available ? '' : 'disabled'}>加入清单</button>
+      <button class="btn secondary" data-action="share">${icon('share')}复制链接分享</button>
+      <button class="btn secondary" data-action="add-cart" data-id="${p.id}" ${available && !isSeller ? '' : 'disabled'}>加入清单</button>
     </div>
-    <button class="btn primary full buy-now" data-action="buy-now" data-id="${p.id}" ${available ? '' : 'disabled'}>${available ? '立即下单' : '已' + e(statusNames[p.status] || '')}</button>
+    ${!isSeller ? `<button class="btn primary full buy-now${available ? '' : ' is-sold-disabled'}" data-action="unlock-contact" data-id="${p.id}" ${available ? '' : 'disabled'}>${icon('message')}${contactBtnLabel}</button>` : ''}
     <div class="detail-actions">
-      <button class="btn secondary" data-action="chat" data-id="${p.seller_id}">想要 · 私聊</button>
-      <button class="btn secondary" data-action="offer" data-id="${p.id}">我来出价</button>
+      <button class="btn ${isSeller ? 'secondary' : 'primary'} ${available ? '' : 'is-sold-disabled'}" data-action="buy-now" data-id="${p.id}" ${available && !isSeller ? '' : 'disabled'}>${available ? (isSeller ? '自己发布的商品' : '立即下单') : (sold ? '该好物已出' : '已' + e(statusNames[p.status] || ''))}</button>
+      <button class="btn secondary${available ? '' : ' is-sold-disabled'}" data-action="chat" data-id="${p.seller_id}" ${available && !isSeller ? '' : 'disabled'}>站内私聊</button>
+      <button class="btn secondary${available ? '' : ' is-sold-disabled'}" data-action="offer" data-id="${p.id}" ${available && !isSeller ? '' : 'disabled'}>我来出价</button>
       ${moderationButton(p, state.me)}
       <button class="text-button" data-action="report" data-id="${p.id}">举报商品</button>
     </div>
   </section>
-</div>${extras}`, 'product');
+</div>${extras}
+<div class="product-mobile-bar" role="region" aria-label="快捷交易操作">
+  ${isSeller && available ? `
+    <button type="button" class="btn secondary mob-bar-cart" data-action="mark-sold" data-id="${p.id}">标记已出</button>
+    <button type="button" class="btn primary mob-bar-buy" data-action="polish" data-id="${p.id}">一键擦亮</button>
+  ` : `
+    <button type="button" class="mob-bar-ico" data-action="chat" data-id="${p.seller_id}" ${available && !isSeller ? '' : 'disabled'}>${icon('message')}<span>私聊</span></button>
+    <button type="button" class="mob-bar-ico${p.favorited ? ' selected' : ''}" data-action="favorite" data-id="${p.id}" data-on="${!p.favorited}">${icon('heart')}<span>${p.favorited ? '已藏' : '收藏'}</span></button>
+    <button type="button" class="btn secondary mob-bar-cart" data-action="unlock-contact" data-id="${p.id}" ${available && !isSeller ? '' : 'disabled'}>${available ? '联系方式' : '已出'}</button>
+    <button type="button" class="btn primary mob-bar-buy" data-action="buy-now" data-id="${p.id}" ${available && !isSeller ? '' : 'disabled'}>${available ? '立即下单' : (sold ? '已出' : '已' + e(statusNames[p.status] || ''))}</button>
+  `}
+</div>`, 'product');
 }

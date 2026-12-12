@@ -300,13 +300,13 @@ async function roomAction(kind, id, ...args){
     const list = $('#wx-list');
     if (list){
       // 复用 chats() 里的渲染路径：
-      const activeId = Number(location.hash.split('/').pop()) || null;
+      const activeId = Number((location.pathname.split('/').pop() || location.hash.split('/').pop())) || null;
       const notices = state.notices || {unread: 0, items: []};
       renderRoomList(rooms, notices, activeId);
     }
     // 屏蔽 toggle 后可能影响当前聊天窗的头部按钮与底部提示条——
     // 如果当前打开的就是这个房间，整页重画一次。
-    const cur = Number(location.hash.split('/').pop());
+    const cur = Number((location.pathname.split('/').pop() || location.hash.split('/').pop()));
     if (cur === id) go('messages/' + id);
   }catch(err){
     toast(err.message || '操作失败');

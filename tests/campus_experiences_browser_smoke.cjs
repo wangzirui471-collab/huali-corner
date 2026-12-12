@@ -38,7 +38,7 @@ async function openTopic(page, topic) {
   const active = carousel.locator('.mint-slide:not([hidden])');
   const art = topic === 'tour' ? 'gate' : topic;
   for (let step = 0; step < 4 && await active.getAttribute('data-art') !== art; step++) {
-    await carousel.getByRole('button',{name:'下一张'}).click();
+    await carousel.press('ArrowRight');
   }
   await active.locator(`[data-campus-open="${topic}"]`).click();
   return page.locator('dialog.campus-dialog[open]');
@@ -62,15 +62,18 @@ async function checkCarousel(browser, origin) {
       await page.clock.runFor(2500);
       assert.equal(await slide.getAttribute('data-art'),art);
     }
-    await page.getByRole('button',{name:'暂停轮播'}).dispatchEvent('click');
+    const carousel = page.locator('.mint-carousel');
+    await carousel.dispatchEvent('pointerenter',{pointerType:'mouse'});
     await page.clock.runFor(5000);
     assert.equal(await slide.getAttribute('data-art'),'gate');
-    await page.getByRole('button',{name:'播放轮播'}).dispatchEvent('click');
+    await carousel.dispatchEvent('pointerleave',{pointerType:'mouse'});
     await page.clock.runFor(2500);
     assert.equal(await slide.getAttribute('data-art'),'books');
     await slide.locator('[data-campus-open]').focus();
     await page.clock.runFor(2500);
     assert.equal(await slide.getAttribute('data-art'),'books','阅读或操作当前专题时应暂停');
+    await carousel.press('ArrowRight');
+    assert.equal(await slide.getAttribute('data-art'),'dorm');
   } finally {
     await page.close();
   }
@@ -250,9 +253,9 @@ async function checkSideCards(page, width) {
   await screenshot(side,`side-cards-${width}`);
   for (const [channel] of cards) {
     await side.locator(`[data-go="home/${channel}"]`).click();
-    await page.waitForURL('**/#/home/' + channel);
+    await page.waitForURL(url => url.pathname === '/home/' + channel || ['#home/','#/home/'].some(prefix => url.hash === prefix + channel));
     await page.goBack();
-    await page.waitForURL(url => ['#home','#/home'].includes(url.hash));
+    await page.waitForURL(url => url.pathname === '/home' || ['#home','#/home'].includes(url.hash));
   }
 }
 

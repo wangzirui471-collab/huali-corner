@@ -1,0 +1,7 @@
+# 阿里云 2核2G 服务器安全与防误提交规则
+.env
+*.sql
+*.sqlite3
+*.zip
+java-jar-optional/jars/*.jar
+java-jar-optional/jars/backups/

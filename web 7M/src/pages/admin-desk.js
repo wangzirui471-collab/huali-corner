@@ -98,7 +98,7 @@ function maskAccount(value) {
 
 function deskShell(section, title, desc, body) {
   return shell(
-    `${heading('ADMIN DESK', title, desc)}<div class="desk">${deskNav(section)}<div class="desk-main">${body}</div></div>`,
+    `${heading('平台管理台', title, desc)}<div class="desk">${deskNav(section)}<div class="desk-main">${body}</div></div>`,
     'admin'
   );
 }
@@ -452,7 +452,7 @@ function aiSection(data) {
 export async function adminDesk(raw = '') {
   if (!needLogin()) return;
   if (!['admin', 'developer', 'owner'].includes(state.me.role)) {
-    shell(heading('ACCESS DENIED', '这里只对平台管理员或开发者开放',
+    shell(heading('权限提示', '这里只对平台管理员或开发者开放',
       '客服的日常工作在「客服工作台」，恢复上架、人员授权、词库维护由管理员负责。') +
       `<section class="panel"><p>如果你是客服，请点顶栏的「客服工作台」。</p>
        <div class="error-actions">

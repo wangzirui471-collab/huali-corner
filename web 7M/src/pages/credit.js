@@ -40,7 +40,7 @@ export async function credit(){
       ${me.stars > t.star ? '<span class="credit-step-check">' + icon('check') + '</span>' : ''}
     </li>`;
 
-  shell(`${heading('TRUST & APPEAL', '信誉与申诉', '信誉分决定你能不能发布，星级决定同学怎么看你。')}
+  shell(`${heading('信誉与申诉', '信誉与申诉', '信誉分决定你能不能发布，星级决定同学怎么看你。')}
 
 <section class="credit-hero ${low ? 'is-low' : ''}">
   <div class="credit-hero-top">

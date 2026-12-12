@@ -1,15 +1,12 @@
 /* ==========================================================================
-   逛逛页 · 2026-11 视觉重构（参考图：白底 + 墨绿 + 陶土橙）
-   结构：主视觉双卡 → 频道条 → 转角发现 → 商品流 → 发布 CTA。
-   改动范围只到逛逛：所有规则都挂在 .home-page / .market-header-home /
-   .market-main-home 之下，其他页面沿用 market.css 的默认样式。
-
-   配色只在下面这一个令牌块里定义。要换回品牌黄，改这里的 8 个值即可，
-   不用碰任何一条选择器（.home-page 与 .market-header-home 是并列的两棵
-   子树，所以令牌要在两处都声明一次）。
+   全站统一视觉令牌与页头（暖白 + 深墨绿 + 陶土橙）
+   将首页优化后的质感同步至社区、论坛、我的、消息、发布、详情、客服等所有页面。
    ========================================================================== */
 
+:root,
+.market-app,
 .home-page,
+.market-header,
 .market-header-home {
   --ho-ink: #1e3a33;          /* 主墨色（深墨绿）：标题、主按钮 */
   --ho-ink-2: #3f5c53;        /* 次级文字 */
@@ -21,86 +18,134 @@
   --ho-mint-2: #eef5ef;       /* 悬停底色 */
   --ho-accent: #eb754d;       /* 陶土橙：CTA、选中下划线 */
   --ho-accent-2: #d95f37;     /* 橙色悬停 */
-  --ho-price: #dd3f2b;        /* 价格红（中国习惯：涨/价用红） */
+  --ho-price: #dd3f2b;        /* 价格红 */
+
+  --ink: #1e3a33;
+  --ink-2: #3f5c53;
+  --muted: #7d8f87;
+  --faint: #a3b3ab;
+  --canvas: #faf9f6;
+  --line: #e6e9e1;
+  --line-2: #dce2d8;
+  --brand: #1e3a33;
+  --brand-hi: #2b5049;
+  --brand-lo: #162c26;
+  --brand-soft: #eef5ef;
+  --brand-ink: #1e3a33;
+  --orange: #eb754d;
+  --orange-dark: #d95f37;
+  --price: #dd3f2b;
+
+  --f-ink: #1e3a33;
+  --f-ink-2: #3f5c53;
+  --f-muted: #7d8f87;
+  --f-faint: #a3b3ab;
+  --f-line: #e6e9e1;
+  --f-line-strong: #d5ded7;
+  --f-bg: #faf9f6;
+  --f-accent: #eb754d;
+  --f-accent-ink: #d95f37;
+  --f-accent-soft: #fdf1eb;
+  --f-action: #1e3a33;
 }
 
-/* 画布：body 拿不到 .home-page 上的自定义属性，这里写一次字面值。 */
-html:has(.home-page),
-body:has(.home-page) { background: #faf9f6; }
+/* 画布：全站统一暖白底色。 */
+html,
+body,
+.market-app,
+.market-app:has(.forum-surface),
+.market-app:has(.me-page),
+.market-app:has(.wx-app) { background: #faf9f6; }
 
-/* --- 1. 头部（仅逛逛） ---------------------------------------------------- */
-.market-header-home { background: rgba(255, 255, 255, .94); border-bottom: 1px solid var(--ho-line); }
-.market-header-home .header-inner { gap: 18px; padding: 13px 28px; }
-.market-header-home .brand { gap: 10px; font-size: 21px; color: var(--ho-ink); letter-spacing: -.4px; }
-.market-header-home .brand-mark { width: 44px; height: 44px; border-radius: 13px; box-shadow: 0 6px 16px rgba(30, 58, 51, .13); }
-.market-header-home .brand small { margin-top: 3px; font-size: 9.5px; font-weight: 500; letter-spacing: .8px; color: var(--ho-mute); }
-/* 校区信息在导航行右侧已有一处（.home-nav-hint），头部这枚收起，避免两处重复。 */
-.market-header-home .campus-switch { display: none; }
+/* --- 1. 头部（全站同步） -------------------------------------------------- */
+.market-header,
+.market-header-home,
+.market-app:has(.forum-surface) .market-header,
+.market-app:has(.wx-app) .market-header,
+.market-app:has(.me-page) .market-header {
+  background: rgba(255, 255, 255, .94);
+  border-bottom: 1px solid var(--ho-line);
+  box-shadow: none;
+}
+.market-header .header-inner { gap: 18px; padding: 13px 28px; }
+.market-header .brand { gap: 10px; font-size: 21px; color: var(--ho-ink); letter-spacing: -.4px; }
+.market-header .brand-mark { width: 44px; height: 44px; border-radius: 13px; box-shadow: 0 6px 16px rgba(30, 58, 51, .13); }
+.market-header .brand small { margin-top: 3px; font-size: 9.5px; font-weight: 500; letter-spacing: .8px; color: var(--ho-mute); }
+/* 常驻校园归属与认证试点标识 */
+.market-header .campus-switch {
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px;
+  border: 1px solid #d5e5da; border-radius: 12px;
+  background: var(--ho-mint-2); color: var(--ho-ink); flex-shrink: 0;
+}
+.market-header .campus-switch .icon { width: 17px; height: 17px; color: #27674e; }
+.market-header .campus-switch span { display: flex; flex-direction: column; align-items: flex-start; font-size: 12px; font-weight: 700; line-height: 1.2; }
+.market-header .campus-switch small { margin-top: 2px; font-size: 10px; font-weight: 500; color: var(--ho-ink-2); }
 
-.market-header-home .market-search {
+.market-header .market-search,
+.market-app:has(.forum-surface) .market-search {
   max-width: 620px; height: 46px; padding-left: 18px;
   background: #f7f7f2; border: 1.5px solid #ecece4;
 }
-.market-header-home .market-search:focus-within {
+.market-header .market-search:focus-within {
   background: #fff; border-color: #c9d9cd; box-shadow: 0 0 0 4px rgba(79, 122, 104, .1);
 }
-.market-header-home .market-search > .icon { color: var(--ho-faint); }
-.market-header-home .market-search input { color: var(--ho-ink); }
-.market-header-home .market-search input::placeholder { color: var(--ho-faint); }
-.market-header-home .market-search button {
+.market-header .market-search > .icon { color: var(--ho-faint); }
+.market-header .market-search input { color: var(--ho-ink); }
+.market-header .market-search input::placeholder { color: var(--ho-faint); }
+.market-header .market-search button,
+.market-app:has(.forum-surface) .market-search button {
   padding: 10px 22px; border-radius: var(--r-pill);
   background: var(--ho-accent); color: #fff; font-weight: 700;
   box-shadow: 0 8px 16px -10px rgba(235, 117, 77, .95);
 }
-.market-header-home .market-search button:hover { background: var(--ho-accent-2); }
+.market-header .market-search button:hover,
+.market-app:has(.forum-surface) .market-search button:hover { background: var(--ho-accent-2); }
 
-/* 小转 AI：品牌的暗夜霓虹那套留着给其他页面，逛逛页换成浅薄荷，
-   和白色页头、墨绿主色同族，不再和搜索按钮抢视线。 */
-.market-header-home .header-ai {
-  height: 44px; padding: 0 15px; border: 1px solid #dfe9e0; border-radius: var(--r-pill);
-  background: var(--ho-mint-2); color: var(--ho-ink); box-shadow: none; animation: none;
-}
-.market-header-home .header-ai .icon,
-.market-header-home .header-ai .ai-tag { color: var(--ho-accent); }
-.market-header-home .header-ai::before { display: none; }
-.market-header-home .header-ai:hover { background: #e4efe6; border-color: #cfdcd2; box-shadow: none; }
+/* 小转 AI：全站统一沿用暗夜流光胶囊样式，不再在首页覆盖为浅薄荷。 */
 
-.market-header-home .header-message { color: var(--ho-ink-2); }
-.market-header-home .header-message:hover { background: var(--ho-mint-2); color: var(--ho-ink); }
-.market-header-home .cart-button { border: 1px solid var(--ho-line); color: var(--ho-ink-2); }
-.market-header-home .cart-button:hover { border-color: #d5ded7; background: #fff; }
-.market-header-home .account-button {
+.market-header .header-message { color: var(--ho-ink-2); }
+.market-header .header-message:hover { background: var(--ho-mint-2); color: var(--ho-ink); }
+.market-header .cart-button { border: 1px solid var(--ho-line); color: var(--ho-ink-2); }
+.market-header .cart-button:hover { border-color: #d5ded7; background: #fff; }
+.market-header .account-button,
+.market-app:has(.forum-surface) .account-button,
+.market-app:has(.me-page) .account-button,
+.market-app:has(.wx-app) .account-button {
   background: var(--ho-ink); color: #fff; box-shadow: 0 10px 20px -12px rgba(30, 58, 51, .9);
 }
-.market-header-home .account-button:hover { background: #2b5049; }
+.market-header .account-button:hover { background: #2b5049; }
 
-.market-header-home .desktop-navigation { background: #fff; border-bottom: 1px solid var(--ho-line); }
-.market-header-home .desktop-navigation > div { padding: 5px 28px 7px; gap: 2px; }
-.market-header-home .desktop-navigation .nav-item {
+.market-header .desktop-navigation { background: #fff; border-bottom: 1px solid var(--ho-line); }
+.market-header .desktop-navigation > div { padding: 5px 28px 7px; gap: 2px; }
+.market-header .desktop-navigation .nav-item {
   position: relative; border-radius: 9px; font-weight: 600; color: var(--ho-ink-2);
 }
-.market-header-home .desktop-navigation .nav-item:hover { background: var(--ho-mint-2); color: var(--ho-ink); }
-.market-header-home .desktop-navigation .nav-item.active {
+.market-header .desktop-navigation .nav-item:hover { background: var(--ho-mint-2); color: var(--ho-ink); }
+.market-header .desktop-navigation .nav-item.active,
+.market-app:has(.forum-surface) .desktop-navigation .nav-item.active {
   background: transparent; color: var(--ho-ink); font-weight: 800;
 }
-.market-header-home .desktop-navigation .nav-item.active::after {
+.market-header .desktop-navigation .nav-item.active::after {
   content: ''; position: absolute; left: 50%; bottom: 3px;
   width: 18px; height: 2.5px; margin-left: -9px; border-radius: 2px; background: var(--ho-accent);
 }
-.market-header-home .desktop-navigation .nav-service { color: var(--ho-mute); }
-.market-header-home .desktop-navigation .nav-service:hover { color: var(--ho-ink); }
-.market-header-home .desktop-navigation .btn {
+.market-header .desktop-navigation .nav-service { color: var(--ho-mute); }
+.market-header .desktop-navigation .nav-service:hover { color: var(--ho-ink); }
+.market-header .desktop-navigation .btn,
+.market-app:has(.forum-surface) .desktop-navigation .btn {
   margin-left: auto; padding: 10px 20px; border-radius: var(--r-pill);
   background: var(--ho-ink); color: #fff; box-shadow: 0 10px 20px -12px rgba(30, 58, 51, .85);
 }
-.market-header-home .desktop-navigation .btn:hover { background: #2b5049; }
+.market-header .desktop-navigation .btn:hover { background: #2b5049; }
 /* 导航行右侧那行「广州校区 · …」和下面的提示条说的是同一件事，两处都放就成了噪音；
    校区信息改由提示条左侧承担（见 .simulation-bar::before）。 */
 .home-nav-hint { display: none; }
 
-/* 模拟交易提示条：紧跟页头，只有逛逛街能选到（相邻兄弟选择器）。
-   左侧补一句校区说明，对应参考图顶栏那行；窄屏只留居中的试用提示。 */
-.market-header-home + .simulation-bar {
+/* 模拟交易提示条：全站统一浅灰绿底条。 */
+.market-header + .simulation-bar,
+.market-app:has(.forum-surface) .simulation-bar,
+.market-app:has(.me-page) .simulation-bar,
+.market-app:has(.wx-app) .simulation-bar {
   position: relative; background: #f4f6f1; border-bottom: 1px solid var(--ho-line);
   color: #7f8f86; padding: 7px 15px; font-size: 11.5px; letter-spacing: .1px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -110,6 +155,27 @@ body:has(.home-page) { background: #faf9f6; }
   position: absolute; left: 28px; top: 50%; transform: translateY(-50%);
   font-size: 11px; color: var(--ho-mute);
 }
+
+/* 全站通用按钮、卡片与页面区块同步为墨绿 + 陶土橙风格 */
+.market-main .btn.primary {
+  background: var(--ho-ink); color: #fff; border-radius: var(--r-pill);
+  box-shadow: 0 10px 20px -14px rgba(30, 58, 51, .8);
+}
+.market-main .btn.primary:hover { background: #2b5049; }
+.market-main .btn.secondary {
+  border-color: var(--ho-line); color: var(--ho-ink-2); background: #fff; border-radius: var(--r-pill);
+}
+.market-main .btn.secondary:hover { border-color: #cfdcd2; background: var(--ho-mint-2); color: var(--ho-ink); }
+.market-main .panel {
+  background: #fff; border: 1px solid var(--ho-line); border-radius: 18px;
+  box-shadow: 0 8px 24px -20px rgba(30, 58, 51, .28);
+}
+.market-main .page-heading .eyebrow { color: var(--ho-accent); font-weight: 700; }
+.market-main .page-heading h1 { color: var(--ho-ink); }
+.site-footer { border-top: 1px solid var(--ho-line); color: var(--ho-mute); }
+.mobile-nav { background: rgba(255, 255, 255, .96); border-top: 1px solid var(--ho-line); }
+.mobile-nav .nav-item.active { color: var(--ho-ink); }
+.mobile-publish .icon { background: var(--ho-accent); box-shadow: 0 6px 16px -6px rgba(235, 117, 77, .85); }
 
 /* --- 2. 主体容器 ---------------------------------------------------------- */
 .market-main-home { padding: 20px 28px 56px; }
@@ -357,4 +423,352 @@ body:has(.home-page) { background: #faf9f6; }
 }
 @media (prefers-reduced-motion: reduce) {
   .home-page *, .market-header-home * { transition: none !important; animation: none !important; }
+}
+
+/* --- 10. 校园热搜、预算快捷筛选、加载骨架屏与详情页手机悬浮栏 ----------------- */
+.home-quick-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: 10px 18px; margin: -12px 0 22px; padding: 0 2px;
+}
+.quick-group {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 7px; min-width: 0;
+}
+.quick-label {
+  font-size: 11.5px; font-weight: 700; color: var(--ho-mute); white-space: nowrap; margin-right: 2px;
+}
+.quick-pill {
+  padding: 5px 12px; border-radius: var(--r-pill); border: 1px solid var(--ho-line);
+  background: #fff; font-size: 12px; font-weight: 600; color: var(--ho-ink-2); white-space: nowrap;
+  transition: background .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease);
+}
+.quick-pill:hover { background: var(--ho-mint-2); border-color: #cfdcd2; color: var(--ho-ink); }
+.quick-pill.active {
+  background: var(--ho-ink); border-color: var(--ho-ink); color: #fff; font-weight: 700;
+}
+.quick-pill.quick-clear {
+  border-color: #f0cbc0; background: #fdf3ef; color: var(--ho-accent-2);
+}
+.quick-pill.quick-clear:hover { background: #fbe5dc; border-color: #e6b3a3; }
+
+.home-sr-loading {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.home-skeleton-card { display: flex; flex-direction: column; gap: 10px; }
+.sk-photo, .sk-line, .sk-price {
+  border-radius: 12px;
+  background: linear-gradient(90deg, #eff0ea 25%, #f7f7f2 50%, #eff0ea 75%);
+  background-size: 200% 100%;
+  animation: home-sk-shimmer 1.35s ease-in-out infinite;
+}
+.sk-photo { aspect-ratio: 1; border-radius: 16px; }
+.sk-line { height: 14px; border-radius: 7px; }
+.sk-line.lg { width: 88%; }
+.sk-line.sm { width: 58%; height: 11px; }
+.sk-price { width: 38%; height: 20px; border-radius: 8px; margin-top: 2px; }
+@keyframes home-sk-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.product-mobile-bar { display: none; }
+
+@media (max-width: 850px) {
+  .home-quick-bar { gap: 8px; margin: -6px 0 16px; }
+  .quick-group { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 2px; scrollbar-width: none; }
+  .quick-group::-webkit-scrollbar { display: none; }
+  .market-main:has(.product-mobile-bar) { padding-bottom: calc(146px + env(safe-area-inset-bottom)); }
+  .product-mobile-bar {
+    position: fixed; left: 0; right: 0; bottom: calc(58px + env(safe-area-inset-bottom)); z-index: 28;
+    display: flex; align-items: center; gap: 8px;
+    padding: 9px 14px; background: rgba(255, 255, 255, .96); backdrop-filter: blur(12px);
+    border-top: 1px solid var(--ho-line); box-shadow: 0 -8px 24px -16px rgba(30, 58, 51, .35);
+  }
+  .mob-bar-ico {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    min-width: 44px; padding: 3px 4px; font-size: 10px; font-weight: 600; color: var(--ho-ink-2);
+  }
+  .mob-bar-ico .icon { width: 18px; height: 18px; }
+  .mob-bar-ico.selected { color: var(--ho-accent); }
+  .mob-bar-cart { flex: 1; padding: 10px 10px; font-size: 12.5px; }
+  .mob-bar-buy { flex: 1.2; padding: 10px 12px; font-size: 13px; }
+}
+@media (max-width: 580px) {
+  .sk-photo { border-radius: 12px; }
+}
+
+/* 顶部校园归属徽标窄屏自适应 */
+@media (max-width: 1024px) {
+  .market-header-home .campus-switch small { display: none; }
+}
+@media (max-width: 720px) {
+  .market-header-home .campus-switch { display: none; }
+}
+
+/* 配图定位、已出印章与认证/自提/活跃标签 */
+.card-photo,
+.detail-photo,
+.listing-photo,
+.order-thumb {
+  position: relative;
+}
+.sold-stamp {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(250, 249, 246, 0.54);
+  backdrop-filter: blur(1.5px);
+  color: #44403c;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+  z-index: 3;
+}
+.listing-photo .sold-stamp,
+.order-thumb .sold-stamp {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+.product-card.is-sold .card-photo img,
+.product-card.is-sold .card-photo .photo-sprite {
+  filter: grayscale(0.35);
+  opacity: 0.82;
+}
+.campus-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #3f6251;
+  background: #edf4ef;
+  border: 1px solid #d4e6da;
+  white-space: nowrap;
+}
+.campus-badge.is-verified {
+  color: #065f46;
+  background: #d1fae5;
+  border-color: #6ee7b7;
+}
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+.zone-pill,
+.active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.zone-pill {
+  color: #166534;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  font-weight: 600;
+}
+.zone-pill .icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+.active-pill {
+  color: #0369a1;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+}
+.detail-status-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.fact-region {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #166534;
+}
+.fact-region .icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+/* 详情页大图放大与全屏看图灯箱 */
+.detail-photo.is-zoomable {
+  cursor: zoom-in;
+}
+.zoom-hint {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(24, 24, 27, 0.66);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.3;
+  pointer-events: none;
+  z-index: 2;
+}
+.zoom-hint .icon {
+  width: 13px;
+  height: 13px;
+}
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  background: rgba(12, 14, 13, 0.94);
+  color: #fafaf9;
+  user-select: none;
+}
+.lb-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  font-size: 13.5px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent);
+}
+.lb-count {
+  font-weight: 700;
+  min-width: 52px;
+}
+.lb-tip {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12.5px;
+  text-align: center;
+}
+.lb-close {
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+.lb-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 12px;
+  touch-action: none;
+}
+.lb-img {
+  max-width: 96vw;
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: 8px;
+  transform-origin: center center;
+  transition: transform 0.08s ease-out;
+  touch-action: none;
+}
+.lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+  z-index: 2;
+}
+.lb-nav.prev { left: 16px; }
+.lb-nav.next { right: 16px; }
+
+/* 解锁联系方式弹窗、卖家快捷栏与已出禁用态 */
+.contact-unlock-box {
+  margin: 14px 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: #f4f7f4;
+  border: 1px solid #dbe6df;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.contact-unlock-box small {
+  color: #57635c;
+  font-size: 12px;
+}
+.contact-wechat-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #166534;
+  word-break: break-all;
+}
+.seller-quick-bar {
+  margin-bottom: 10px;
+}
+.is-sold-disabled,
+.btn.is-sold-disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  filter: grayscale(0.4);
+}
+
+/* 发布页自动压缩提示与草稿恢复条 */
+.upload-compress-tip {
+  display: block;
+  margin-top: 6px;
+  color: #15803d;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.draft-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: #eef6f0;
+  border: 1px solid #cce3d2;
+  color: #1e4630;
+  font-size: 13.5px;
+}
+@media (max-width: 640px) {
+  .lb-tip { display: none; }
+  .lb-nav { width: 38px; height: 38px; font-size: 24px; }
+  .lb-nav.prev { left: 8px; }
+  .lb-nav.next { right: 8px; }
+  .draft-banner { padding: 11px 13px; font-size: 13px; }
 }

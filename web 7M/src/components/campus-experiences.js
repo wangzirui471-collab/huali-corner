@@ -2,6 +2,9 @@
 import {campusMapSize, campusMapPoints, referenceMaps, referencePhotos} from './campus-reference.js';
 import {chapterSource, chapters} from './calculus-preview.js';
 export const tradePhoto = new URL('../../assets/home-mint/campus-handover.webp', import.meta.url).href;
+const tradeMeetPhoto = new URL('../../assets/home-mint/campus-hd/trade-step-meet.jpg', import.meta.url).href;
+const tradeCheckPhoto = new URL('../../assets/home-mint/campus-hd/trade-step-check.jpg', import.meta.url).href;
+const tradeHandoverPhoto = new URL('../../assets/home-mint/campus-hd/trade-step-handover.jpg', import.meta.url).href;
 
 const topics = {
   tour: {label: '校园地图导览', title: '沿着原图逛华立', note: '广州增城校区', route: 'home/living', cta: '逛宿舍生活'},
@@ -29,15 +32,15 @@ const galleryGroups = [['official','官网图集'],['learning','学习空间'],[
 const steps = [
   {
     label: '约见', title: '约个见面的地方', detail: '先在站内沟通时间和公开地点。',
-    photo: new URL('../../assets/home-mint/campus-hd/library-plaza.jpg', import.meta.url).href,
+    photo: tradeMeetPhoto,
   },
   {
     label: '验书', title: '两人当面验书', detail: '核对教材版次、笔记和缺页情况。',
-    photo: new URL('../../assets/home-mint/market-books.webp', import.meta.url).href,
+    photo: tradeCheckPhoto,
   },
   {
     label: '交接', title: '确认后完成交接', detail: '双方核对实物和约定，当面把书交给下一位同学。',
-    photo: tradePhoto,
+    photo: tradeHandoverPhoto,
   },
   {
     label: '确认', title: '回到站内确认收货', detail: '拿到书后，在订单里确认收货，完成模拟交易。',
@@ -337,6 +340,9 @@ function bindTrade(dialog) {
     caption.textContent = `${title} · ${detail}`;
     choices.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
   }
+  if (typeof Image === 'function') {
+    steps.forEach(({photo}) => { const img = new Image(); img.src = photo; });
+  }
   /** 清除播放定时，关闭和切页可重复调用。 */
   function pause() {
     clearInterval(timer);
@@ -379,7 +385,7 @@ export function bindCampusExperiences(root) {
     dialog.setAttribute('aria-label', topic.title);
     const mapTopic = key === 'dorm' || key === 'tour';
     const content = mapTopic ? dormContent() : key === 'books' ? bookContent() : tradeContent();
-    dialog.innerHTML = `<header><div><small>${topic.note}</small><h2>${topic.title}</h2></div><button class="campus-close" type="button" aria-label="关闭专题" autofocus>×</button></header>${content}<footer>${location.hash.replace(/^#\/?/,'') === topic.route ? '' : `<button type="button" data-go="${topic.route}" class="campus-topic-cta">${topic.cta} ↗</button>`}</footer>`;
+    dialog.innerHTML = `<header><div><small>${topic.note}</small><h2>${topic.title}</h2></div><button class="campus-close" type="button" aria-label="关闭专题" autofocus>×</button></header>${content}<footer>${location.pathname.replace(/^\/+/,'') === topic.route ? '' : `<button type="button" data-go="${topic.route}" class="campus-topic-cta">${topic.cta} ↗</button>`}</footer>`;
     root.append(dialog);
     const dispose = mapTopic ? bindDorm(dialog) : key === 'books' ? bindBook(dialog) : bindTrade(dialog);
     const observer = new MutationObserver(() => {if (!dialog.isConnected) cleanup();});
