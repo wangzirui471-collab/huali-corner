@@ -242,6 +242,15 @@ export async function mine(){
       </div>
     </section>
 
+    ${(isAdmin(state.me) || isStaff(state.me)) ? `<section class="me-banner me-console-entry">
+      <span class="me-banner-icon">${icon('shield')}</span>
+      <div><b>独立运营管理后台</b><small>与学生前台完全分离的沉浸式大屏控制台，支持经营看盘、风控雷达与客服工单</small></div>
+      <div class="me-console-btns">
+        ${isAdmin(state.me)?`<button class="btn primary sm" data-go="admin/dashboard">进入管理后台</button>`:''}
+        ${isStaff(state.me)?`<button class="btn secondary sm" data-go="staff">客服治理台</button>`:''}
+      </div>
+    </section>` : ''}
+
     <section class="me-banner">
       <span class="me-banner-icon">${icon('plus')}</span>
       <div><b>有闲置要出？</b><small>拍三张照片，一分钟挂上转角</small></div>

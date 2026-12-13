@@ -177,14 +177,57 @@ export function promptDialog(message, defaultValue = '', opts = {}){
   });
 }
 
+function consoleShell(content, active, isDark){
+  const adminOk = isAdmin(state.me);
+  const staffOk = isStaff(state.me);
+  const roleLabel = active === 'admin' ? '平台管理后台' : '客服治理后台';
+  return `<div class="market-app console-app">
+    <header class="console-header" data-market-header>
+      <div class="console-header-inner">
+        <div class="console-brand-group">
+          <button class="console-brand" data-go="${adminOk?'admin/dashboard':'staff'}">
+            <img class="brand-mark" src="${asset('/assets/logo-mark-96.webp')}" width="36" height="36" decoding="async" alt="华立转角">
+            <span><strong>华立转角 · 运营控制台</strong><small>独立管理平台 · ${roleLabel}</small></span>
+          </button>
+          <nav class="console-switch" aria-label="后台工作区切换">
+            ${adminOk?`<button class="console-switch-btn${active==='admin'?' active':''}" data-go="admin/dashboard">${icon('chart')}<span>平台管理后台</span></button>`:''}
+            ${staffOk?`<button class="console-switch-btn${active==='staff'?' active':''}" data-go="staff">${icon('shield')}<span>客服治理后台</span></button>`:''}
+          </nav>
+        </div>
+        <div class="console-actions">
+          ${state.config?.ai?`<button type="button" class="console-tool-btn" data-action="ai-pet-open" aria-label="打开工作助手">${icon('ai')}<span>工作助手</span></button>`:''}
+          <button type="button" class="theme-toggle-btn" data-action="toggle-theme" aria-pressed="${isDark}" aria-label="${isDark?'切换浅色模式':'切换夜间深色模式'}"><span class="theme-label">${isDark?'日间':'夜间'}</span></button>
+          <button type="button" class="console-store-btn" data-go="home">${icon('home')}<span>返回前台</span></button>
+          <button class="console-user-btn" data-go="me" aria-label="个人中心">${state.me?`${userAvatar(state.me,'small')}<span>${e(state.me.nickname)}</span>`:'未登录'}</button>
+        </div>
+      </div>
+    </header>
+    <div class="simulation-bar console-status-bar">独立运营管理台 · 数据与学生前台实时同步 · 所有处置均留审计日志</div>
+    <main class="market-main console-main">${content}</main>
+  </div>`;
+}
+
 export function shell(content, active='home'){
   const isDark = currentTheme() === 'dark';
-  $('#app').innerHTML = `<div class="market-app"><header class="market-header ${active==='home'?'market-header-home':''}" data-market-header><div class="header-inner"><button class="brand" data-go="home"><img class="brand-mark" src="${asset('/assets/logo-mark-96.webp')}" width="46" height="46" decoding="async" alt="华立转角"><span class="brand-text">华立转角<small>校园里的二手好物集</small></span></button><button class="campus-switch" data-go="community" title="广州华立学院校内认证试点">${icon('shield')}<span>广州华立学院 · ${e(state.config?.campus || '广州校区')}<small>校内试点 · ${e(state.config?.pilot || '计算机工程学院')}</small></span></button><form id="search-form" class="market-search" role="search">${icon('search')}<input type="search" name="q" aria-label="搜索商品" placeholder="搜教材、球拍、耳机、宿舍好物" value="${e(state.filter.q)}"><button type="submit">搜索</button></form>${state.config?.ai?`<button type="button" class="header-ai" data-action="ai-pet-open" aria-label="问问小转AI">${icon('ai')}<span>小转<i class="ai-tag">AI</i></span></button>`:''}<div class="header-actions"><button type="button" class="theme-toggle-btn" data-action="toggle-theme" aria-pressed="${isDark}" aria-label="${isDark?'切换浅色模式':'切换夜间深色模式'}" title="${isDark?'切换浅色模式':'切换夜间深色模式'}"><span class="theme-label">${isDark?'日间':'夜间'}</span></button><button class="header-message" data-go="messages" aria-label="查看消息">${icon('message')}<i class="nav-badge on-icon" data-nav-badge="messages" hidden></i></button><button class="cart-button" data-go="cart" aria-label="取货清单">${icon('bag')}<span>取货清单${state.cart.length?' · '+state.cart.length:''}</span></button><button class="account-button${state.me?' has-avatar':''}" aria-label="${state.me?'我的':'登录 / 注册'}" ${state.me?'data-go="me"':'data-action="login"'}>${state.me?`${userAvatar(state.me,'small')}<span class="account-name header-account-name">${e(state.me.nickname)}</span>`:'登录 / 注册'}</button></div></div><nav class="desktop-navigation"><div>${navItem('home','逛逛','home',active)}${navItem('community','社区','community',active)+navItem('forum','论坛','book',active)}${navItem('me','我的','user',active)}<button class="nav-service" data-go="support">帮助与客服</button>${isStaff(state.me)?`<button class="nav-service ${active==='staff'?'active':''}" data-go="staff">客服工作台</button>`:''}${isAdmin(state.me)?`<button class="nav-service ${active==='admin'?'active':''}" data-go="admin">管理员工作台</button>`:''}<button class="btn primary" data-go="publish">${icon('plus')}发布闲置</button>${active==='home'?'<span class="home-nav-hint">广州校区 · 校园闲置模拟交易 · 请线下核对商品信息</span>':''}</div></nav></header><div class="simulation-bar">本地模拟交易试用 · 不扣真实款项 · 示例商品均已标注</div><main class="market-main ${active==='home'?'market-main-home':''}">${content}</main><footer class="site-footer"><span class="footer-brand"><img class="footer-lockup" src="${asset('/assets/logo-lockup.svg')}" width="132" height="42" loading="lazy" decoding="async" alt="华立转角"><span>闲置有去处，同学有照应。<small class="footer-note">校内公共区域当面核对实物 · 严禁留存宿舍门牌号与银行卡密码。</small></span></span><div class="footer-links"><button type="button" data-action="open-privacy">隐私保护与交易规范</button><button data-go="support">客服 08:00—20:00 · 帮助与售后</button></div></footer></div><nav class="mobile-nav">${navItem('home','逛逛','home',active)}${navItem('community','社区','community',active)}<button class="mobile-publish ${active==='publish'?'active':''}" data-go="publish" aria-label="发布闲置">${icon('plus')}<span>发布</span></button>${navItem('forum','论坛','book',active)}${navItem('messages','消息','message',active)}</nav></div>`;
+  const isConsole = active === 'admin' || active === 'staff';
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.dataset.surface = isConsole ? 'console' : 'storefront';
+  }
+  if (isConsole) {
+    $('#app').innerHTML = consoleShell(content, active, isDark);
+  } else {
+    const adminOk = isAdmin(state.me);
+    const staffOk = isStaff(state.me);
+    const consoleEntry = (adminOk || staffOk)
+      ? `<button type="button" class="header-console-btn" data-go="${adminOk?'admin/dashboard':'staff'}" title="进入独立运营后台">${icon('shield')}<span>运营后台</span></button>`
+      : '';
+    $('#app').innerHTML = `<div class="market-app"><header class="market-header ${active==='home'?'market-header-home':''}" data-market-header><div class="header-inner"><button class="brand" data-go="home"><img class="brand-mark" src="${asset('/assets/logo-mark-96.webp')}" width="46" height="46" decoding="async" alt="华立转角"><span class="brand-text">华立转角<small>校园里的二手好物集</small></span></button><button class="campus-switch" data-go="community" title="广州华立学院校内认证试点">${icon('shield')}<span>广州华立学院 · ${e(state.config?.campus || '广州校区')}<small>校内试点 · ${e(state.config?.pilot || '计算机工程学院')}</small></span></button><form id="search-form" class="market-search" role="search">${icon('search')}<input type="search" name="q" aria-label="搜索商品" placeholder="搜教材、球拍、耳机、宿舍好物" value="${e(state.filter.q)}"><button type="submit">搜索</button></form>${state.config?.ai?`<button type="button" class="header-ai" data-action="ai-pet-open" aria-label="问问小转AI">${icon('ai')}<span>小转<i class="ai-tag">AI</i></span></button>`:''}<div class="header-actions">${consoleEntry}<button type="button" class="theme-toggle-btn" data-action="toggle-theme" aria-pressed="${isDark}" aria-label="${isDark?'切换浅色模式':'切换夜间深色模式'}" title="${isDark?'切换浅色模式':'切换夜间深色模式'}"><span class="theme-label">${isDark?'日间':'夜间'}</span></button><button class="header-message" data-go="messages" aria-label="查看消息">${icon('message')}<i class="nav-badge on-icon" data-nav-badge="messages" hidden></i></button><button class="cart-button" data-go="cart" aria-label="取货清单">${icon('bag')}<span>取货清单${state.cart.length?' · '+state.cart.length:''}</span></button><button class="account-button${state.me?' has-avatar':''}" aria-label="${state.me?'我的':'登录 / 注册'}" ${state.me?'data-go="me"':'data-action="login"'}>${state.me?`${userAvatar(state.me,'small')}<span class="account-name header-account-name">${e(state.me.nickname)}</span>`:'登录 / 注册'}</button></div></div><nav class="desktop-navigation"><div>${navItem('home','逛逛','home',active)}${navItem('eco','校园生态','tag',active)}${navItem('community','社区','community',active)+navItem('forum','论坛','book',active)}${navItem('me','我的','user',active)}<button class="nav-service" data-go="support">帮助与客服</button><button class="btn primary nav-publish-btn" data-go="publish">${icon('plus')}发布闲置</button>${active==='home'?'<span class="home-nav-hint">广州校区 · 校园闲置模拟交易 · 请线下核对商品信息</span>':''}</div></nav></header><div class="simulation-bar">本地模拟交易试用 · 不扣真实款项 · 示例商品均已标注</div><main class="market-main ${active==='home'?'market-main-home':''}">${content}</main><footer class="site-footer"><span class="footer-brand"><img class="footer-lockup" src="${asset('/assets/logo-lockup.svg')}" width="132" height="42" loading="lazy" decoding="async" alt="华立转角"><span>闲置有去处，同学有照应。<small class="footer-note">校内公共区域当面核对实物 · 严禁留存宿舍门牌号与银行卡密码。</small></span></span><div class="footer-links"><button type="button" data-action="open-privacy">隐私保护与交易规范</button><button data-go="support">客服 08:00—20:00 · 帮助与售后</button></div></footer></div><nav class="mobile-nav">${navItem('home','逛逛','home',active)}${navItem('community','社区','community',active)}<button class="mobile-publish ${active==='publish'?'active':''}" data-go="publish" aria-label="发布闲置">${icon('plus')}<span>发布</span></button>${navItem('forum','论坛','book',active)}${navItem('messages','消息','message',active)}</nav></div>`;
+  }
   applyTheme(isDark ? 'dark' : 'light');
   // 顶部是 sticky 的，高度随断点变化，CSS 的 --header-h 只能运行时量出来。
-  const _mh = document.querySelector('.market-header');
+  const _mh = document.querySelector('[data-market-header]');
   if (_mh) document.documentElement.style.setProperty('--header-h', _mh.offsetHeight+'px');
-  if (state.config.trial) $('.simulation-bar').textContent = '计算机工程学院试用 · 手机号未验证 · 订单和付款均为模拟';
+  if (state.config.trial && !isConsole) $('.simulation-bar').textContent = '计算机工程学院试用 · 手机号未验证 · 订单和付款均为模拟';
   if (window.HUALI_STATIC_DEMO){
     $('.simulation-bar').textContent = '公开演示 · 虚构商品与社区样例 · 不收集个人信息 · 不进行真实交易';
     const postForm = $('#post-form');

@@ -18,7 +18,7 @@
   --ho-mint-2: #edf6f0;       /* 轻悬停底色 */
   --ho-accent: #1d6f49;       /* 品牌翠绿强调 */
   --ho-accent-2: #155738;     /* 翠绿深态 */
-  --ho-warm: #e46a42;         /* 陶土暖橙指示 */
+  --ho-warm: #b84a27;         /* 陶土赤褐指示（浅底对比度 >= 4.9） */
   --ho-price: #d64028;        /* 价格暖红 */
   --ho-shadow-sm: 0 2px 10px -4px rgba(18, 45, 34, .08);
   --ho-shadow-md: 0 10px 28px -14px rgba(18, 45, 34, .16);
@@ -2669,4 +2669,258 @@ html[data-theme="dark"] .role-avatar[data-tone="support"] {
 html[data-theme="dark"] .role-avatar[data-tone="mute"] {
   background: #3a1f21;
   color: #ffaaa2;
+}
+
+/* ==========================================================================
+   旗舰视觉跃升与前后台彻底分离：独立专业运营控制台 + 吸睛前台质感
+   ========================================================================== */
+
+/* 1. 全站细腻滚动条与页面入场柔和质感 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: rgba(24, 74, 54, .18);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover { background: rgba(24, 74, 54, .34); background-clip: padding-box; }
+html[data-theme="dark"] ::-webkit-scrollbar-thumb { background: rgba(152, 206, 178, .22); background-clip: padding-box; }
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: rgba(152, 206, 178, .38); background-clip: padding-box; }
+
+@keyframes surfaceFadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.market-main > * {
+  animation: surfaceFadeIn .22s cubic-bezier(.22, 1, .36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .market-main > * { animation: none !important; }
+}
+
+/* 2. 前台顶栏主按钮光影升级 + 管理员低调专属入口 */
+.market-header .desktop-navigation .nav-publish-btn {
+  background-color: #165738;
+  background-image: linear-gradient(135deg, #1b6b46 0%, #144d33 100%);
+  box-shadow: 0 10px 22px -10px rgba(24, 102, 66, .75);
+  transition: transform .18s ease, box-shadow .2s ease, filter .2s ease;
+}
+.market-header .desktop-navigation .nav-publish-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 14px 26px -10px rgba(24, 102, 66, .88);
+  filter: brightness(1.06);
+}
+.header-console-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  min-height: 34px; padding: 5px 11px; border-radius: 999px;
+  border: 1px solid rgba(29, 111, 73, .28);
+  background: linear-gradient(135deg, #eaf6ef 0%, #f4faf6 100%);
+  color: #165437; font-size: 12px; font-weight: 700; white-space: nowrap;
+  transition: transform .16s ease, background .18s ease, border-color .18s ease;
+}
+.header-console-btn .icon { width: 14px; height: 14px; }
+.header-console-btn:hover {
+  background: #dcf1e5; border-color: rgba(29, 111, 73, .5); transform: translateY(-1px);
+}
+html[data-theme="dark"] .header-console-btn {
+  background: linear-gradient(135deg, #193629 0%, #152820 100%);
+  border-color: rgba(94, 224, 160, .34);
+  color: #82eeb7;
+}
+html[data-theme="dark"] .header-console-btn:hover {
+  background: #214836; color: #b2f7d4;
+}
+
+/* 个人中心独立后台入口卡 */
+.me-console-entry {
+  background: linear-gradient(125deg, #ebf7f0 0%, #f4f9ff 100%) !important;
+  border: 1px solid rgba(29, 111, 73, .24) !important;
+}
+.me-console-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+html[data-theme="dark"] .me-console-entry {
+  background: linear-gradient(125deg, #152b21 0%, #15212d 100%) !important;
+  border-color: rgba(94, 224, 160, .28) !important;
+}
+
+/* 3. 8 大频道彩色轻点缀（让首屏一眼吸睛、色彩和谐高级） */
+.mint-browse .home-channel .icon {
+  width: 26px; height: 26px; padding: 5px; border-radius: 9px;
+  opacity: 1; flex: none; transition: transform .22s ease;
+}
+.mint-browse .home-channel:hover .icon { transform: scale(1.08); }
+.mint-browse .home-channel:nth-child(1) .icon { background: #e1f4ea; color: #166e46; }
+.mint-browse .home-channel:nth-child(2) .icon { background: #e6effd; color: #2457b8; }
+.mint-browse .home-channel:nth-child(3) .icon { background: #fef1df; color: #b45a0c; }
+.mint-browse .home-channel:nth-child(4) .icon { background: #e3f4fb; color: #0e6f94; }
+.mint-browse .home-channel:nth-child(5) .icon { background: #fdebe7; color: #c44225; }
+.mint-browse .home-channel:nth-child(6) .icon { background: #e3f7eb; color: #147a4b; }
+.mint-browse .home-channel:nth-child(7) .icon { background: #fdf3dc; color: #a16707; }
+.mint-browse .home-channel:nth-child(8) .icon { background: #ede9fe; color: #5b32b8; }
+
+html[data-theme="dark"] .mint-browse .home-channel:nth-child(1) .icon { background: #193b2b; color: #6ce4a8; }
+html[data-theme="dark"] .mint-browse .home-channel:nth-child(2) .icon { background: #182b47; color: #84bfff; }
+html[data-theme="dark"] .mint-browse .home-channel:nth-child(3) .icon { background: #362512; color: #f7be72; }
+html[data-theme="dark"] .mint-browse .home-channel:nth-child(4) .icon { background: #14323f; color: #75d8f7; }
+html[data-theme="dark"] .mint-browse .home-channel:nth-child(5) .icon { background: #3b1e1a; color: #ff9d8a; }
+html[data-theme="dark"] .mint-browse .home-channel:nth-child(6) .icon { background: #173a29; color: #76eab0; }
+html[data-theme="dark"] .mint-browse .home-channel:nth-child(7) .icon { background: #342812; color: #f6ce74; }
+html[data-theme="dark"] .mint-browse .home-channel:nth-child(8) .icon { background: #291d42; color: #cab2ff; }
+
+/* 4. 商品卡片舒适度与微动效打磨 */
+.home-page .favorite-button {
+  transition: transform .22s cubic-bezier(.34, 1.56, .64, 1), background .18s ease, color .18s ease;
+}
+.home-page .favorite-button:hover { transform: scale(1.14); }
+.home-page .favorite-button.selected {
+  color: #e4573d;
+  background: rgba(228, 87, 61, .11);
+}
+html[data-theme="dark"] .home-page .favorite-button.selected {
+  color: #ff8e78;
+  background: rgba(255, 142, 120, .16);
+}
+.home-page .card-tags { gap: 6px; margin-top: 8px; }
+.home-page .mini-tag.zone-pill {
+  padding: 2px 8px; border-radius: 999px;
+  background: #edf7f1; border: 1px solid #cce7d7; color: #165e3c; font-weight: 600;
+}
+html[data-theme="dark"] .home-page .mini-tag.zone-pill {
+  background: #173125; border: 1px solid rgba(108, 224, 166, .24); color: #9be8bf;
+}
+
+/* 首页底部号召横幅艺术感增强 */
+.home-cta {
+  background: linear-gradient(115deg, #dff1e7 0%, #eaf6ef 48%, #f6efe4 100%);
+  border: 1px solid rgba(29, 111, 73, .16);
+  box-shadow: 0 18px 42px -28px rgba(18, 52, 38, .35);
+}
+html[data-theme="dark"] .home-cta {
+  background: linear-gradient(115deg, #162a21 0%, #15211c 55%, #231e16 100%);
+  border-color: rgba(108, 224, 166, .18);
+  box-shadow: 0 22px 46px -28px rgba(0, 0, 0, .72);
+}
+
+/* 5. 独立沉浸式运营管理后台外壳（.console-app） */
+body[data-surface="console"] .ai-pet:not(.is-open) {
+  display: none !important;
+}
+.console-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--ho-canvas);
+}
+.console-header {
+  position: sticky; top: 0; z-index: 40;
+  background-color: #122c23;
+  background-image: linear-gradient(90deg, #0f261e 0%, #15352a 55%, #112a21 100%);
+  border-bottom: 1px solid rgba(164, 224, 194, .16);
+  box-shadow: 0 10px 28px -18px rgba(6, 20, 15, .7);
+  color: #f0f8f4;
+}
+html[data-theme="dark"] .console-header {
+  background-color: #0d1713;
+  background-image: linear-gradient(90deg, #0b1310 0%, #111f19 55%, #0c1612 100%);
+  border-bottom-color: rgba(164, 224, 194, .14);
+}
+.console-header-inner {
+  max-width: 1440px; margin: 0 auto; padding: 11px 28px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+}
+.console-brand-group {
+  display: flex; align-items: center; gap: 20px; flex-wrap: wrap; min-width: 0;
+}
+.console-brand {
+  display: inline-flex; align-items: center; gap: 10px; text-align: left; color: #f4fbf7;
+}
+.console-brand .brand-mark {
+  width: 36px; height: 36px; border-radius: 11px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .3);
+}
+.console-brand strong { display: block; font-size: 16px; font-weight: 800; letter-spacing: -.01em; color: #ffffff; }
+.console-brand small { display: block; font-size: 11px; color: #9fd0b8; margin-top: 1px; }
+
+.console-switch {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px;
+  border-radius: 999px; background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(255, 255, 255, .12);
+}
+.console-switch-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 650;
+  color: #c5e3d4; transition: background .18s ease, color .18s ease;
+}
+.console-switch-btn .icon { width: 15px; height: 15px; }
+.console-switch-btn:hover { background: rgba(255, 255, 255, .1); color: #ffffff; }
+.console-switch-btn.active {
+  background: #238356; color: #ffffff;
+  box-shadow: 0 6px 16px -8px rgba(35, 131, 86, .95);
+}
+
+.console-actions {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.console-tool-btn,
+.console-store-btn,
+.console-user-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 34px; padding: 5px 12px; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .08); color: #edf8f2;
+  font-size: 12.5px; font-weight: 650; white-space: nowrap;
+  transition: background .18s ease, border-color .18s ease, transform .15s ease;
+}
+.console-tool-btn .icon,
+.console-store-btn .icon { width: 14px; height: 14px; }
+.console-tool-btn:hover,
+.console-user-btn:hover { background: rgba(255, 255, 255, .16); }
+.console-store-btn {
+  background: #1b4f39;
+  border-color: rgba(114, 230, 172, .42);
+  color: #e6fbf0;
+}
+.console-store-btn:hover {
+  background: #23664a;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+.console-header .theme-toggle-btn {
+  background: rgba(255, 255, 255, .1);
+  border-color: rgba(255, 255, 255, .18);
+  color: #edf8f2;
+}
+.console-header .theme-toggle-btn:hover { background: rgba(255, 255, 255, .18); }
+
+.console-status-bar {
+  background: var(--ho-surface-2);
+  color: var(--ho-mute);
+  border-bottom: 1px solid var(--ho-line);
+  padding: 5px 16px; font-size: 11.5px; text-align: center;
+}
+html[data-theme="dark"] .console-status-bar {
+  background: #121a16;
+  color: #9cb5a8;
+  border-bottom-color: rgba(196, 224, 209, .1);
+}
+.console-main {
+  max-width: 1440px; width: 100%; margin: 0 auto; padding: 24px 28px 56px; flex: 1;
+}
+.console-main .desk {
+  gap: 22px;
+}
+.console-main .desk-nav {
+  width: 210px; position: sticky; top: 84px;
+  border-radius: 18px; padding: 14px 10px;
+  box-shadow: var(--ho-shadow-sm);
+}
+
+@media (max-width: 850px) {
+  .header-console-btn span { display: none; }
+  .header-console-btn { padding: 5px 8px; }
+  .console-header-inner { padding: 10px 14px; gap: 10px; }
+  .console-brand small { display: none; }
+  .console-main { padding: 16px 14px 40px; }
+  .console-main .desk-nav { width: 100%; position: static; }
+  .mint-browse .home-channel .icon { width: 22px; height: 22px; padding: 4px; border-radius: 7px; }
 }
