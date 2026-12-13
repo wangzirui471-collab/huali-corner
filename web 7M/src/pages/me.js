@@ -33,7 +33,7 @@ export async function profile(id){
     api('/profile?id='+id),
     own
       ? (window.HUALI_STATIC_DEMO?Promise.resolve(null):api('/user/profile'))
-      : api('/friend/state?user_id=' + id).catch(() => ({state: 'none'}))
+      : (state.me ? api('/friend/state?user_id=' + id).catch(() => ({state: 'none'})) : Promise.resolve({state: 'none'}))
   ]);
   const u=r.user;
   // 自己的主页读 /user/profile：只有它带 profile_version，改昵称、换头像都靠

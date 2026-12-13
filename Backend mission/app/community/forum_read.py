@@ -12,4 +12,4 @@ def posts_query(topic='', limit=20, offset=0, filters=None, hide_removed_comment
     count=f'(SELECT COUNT(*) FROM comments c WHERE c.post_id=p.id{visible}) replies'
     order='replies DESC,p.id DESC' if q.get('sort')=='hot' else 'p.id DESC'
     sql=f"SELECT p.*,u.nickname,u.college,{count} FROM posts p JOIN users u ON u.id=p.user_id WHERE {' AND '.join(clauses)} ORDER BY {order} LIMIT ? OFFSET ?"
-    return sql,tuple(args+[max(1,min(int(limit or 20),50)),max(0,int(offset or 0))])
+    return sql,tuple(args+[max(1,min(int(limit or 20),50)),max(0,min(int(offset or 0),1000000))])

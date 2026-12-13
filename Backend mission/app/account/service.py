@@ -69,10 +69,12 @@ class AccountService(ValidationMixin):
             return phone.lower()
         self.require(isinstance(phone,str) and self._PHONE_RE.fullmatch(phone),'请输入11位手机号或邮箱')
         return phone
+    _WEAK_PASSWORDS = frozenset({'123456','1234567','12345678','123456789','000000','111111','666666','888888','password','qwerty','abcdef','abc123'})
     def _password(self,password):
-        # 下限取 6：原先是 12，对校园试用来讲太苛刻（用户反馈记不住）。
-        # 6 是常见的最低门槛，再往下就没有意义了——上限 128 保持不变。
+        # 拦截过短、纯空白、含空字节以及最常见极弱口令，防止随手设空密码或被秒破。
         self.require(isinstance(password,str) and 6<=len(password)<=128,'密码需为6至128个字符，不要使用其他网站的密码')
+        self.require('\x00' not in password and bool(password.strip()),'密码不能全为空格或包含非法控制字符')
+        self.require(password.strip().lower() not in self._WEAK_PASSWORDS,'密码过于简单，请换一个更安全的密码（至少6位且避免123456等弱口令）')
         return password
     @staticmethod
     def _derive(password,salt,rounds=ROUNDS):

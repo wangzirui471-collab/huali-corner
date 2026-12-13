@@ -63,7 +63,7 @@ export async function product(id){
   const sold = p.status === 'sold';
   const isSeller = Boolean(state.me && state.me.id === p.seller_id);
   const isDemoSprite = demoPhoto(p) !== null;
-  const activity = activeAgo(p.refreshed_at || p.created);
+  const activity = activeAgo(p.refreshed_at || p.created, { recentOnly: true });
   const verifiedBadge = (p.seller_verified || p.campus_verified)
     ? '<span class="campus-badge is-verified" data-campus-badge>校园认证</span>'
     : '<span class="campus-badge" data-campus-badge>校内认证试点</span>';
@@ -107,7 +107,8 @@ export async function product(id){
     <div class="detail-social-row">
       <button class="detail-chip-btn${p.favorited ? ' is-active' : ''}" data-action="favorite" data-id="${p.id}" data-on="${!p.favorited}">${icon('heart')}<span>${p.favorited ? '已收藏' : '收藏'}</span></button>
       <button class="detail-chip-btn${p.liked ? ' is-active' : ''}" data-action="like" data-id="${p.id}" data-on="${!p.liked}"><span>赞 ${p.likes}</span></button>
-      <button class="detail-chip-btn" data-action="share">${icon('share')}<span>分享</span></button>
+      <button class="detail-chip-btn" data-action="share-poster" data-title="${e(p.title)}" data-price="${e(priceText)}" data-region="${e(p.region)}" data-condition="${e(p.condition || '正常使用')}" data-photo="${e(!isDemoSprite && thumbs[0] ? thumbs[0].url : '')}">${icon('camera')}<span>生成海报</span></button>
+      <button class="detail-chip-btn" data-action="share">${icon('share')}<span>复制链接</span></button>
       ${!isSeller ? `<button class="detail-chip-btn" data-action="chat" data-id="${p.seller_id}" ${available ? '' : 'disabled'}>${icon('message')}<span>私聊</span></button>` : ''}
     </div>
     <div class="detail-sub-tools">

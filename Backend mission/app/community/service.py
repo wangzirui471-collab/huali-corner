@@ -568,6 +568,8 @@ class CommunityService(ValidationMixin):
         # 帖子是公开的引流入口，尺度按最严的来：联系方式也算高危。
         report=scan_text(body)
         self.require(not report['blocked'],'帖子不能发布：'+message_for(report),422)
+        recent_dup=self.row('SELECT 1 FROM posts WHERE user_id=? AND body=? AND created>?',(u,body,time.time()-30))
+        self.require(not recent_dup,'请勿短时间内重复发送相同内容的帖子',429)
         mark=flag_of(report)
         with self.tx() as c:
             pid=c.execute('INSERT INTO posts(user_id,topic,body,created,moderation) VALUES(?,?,?,?,?)',
@@ -613,6 +615,8 @@ class CommunityService(ValidationMixin):
         # 评论不落审核标记（没有「待审」这个环节，只有删），但高危照样拦。
         report=scan_text(body)
         self.require(not report['blocked'],'回复不能发布：'+message_for(report),422)
+        recent_dup=self.row('SELECT 1 FROM comments WHERE post_id=? AND user_id=? AND body=? AND created>?',(p,u,body,time.time()-30))
+        self.require(not recent_dup,'请勿短时间内重复发送相同回复',429)
         with self.tx() as c:
             c.execute('INSERT INTO comments(post_id,user_id,body,created,parent_id) VALUES(?,?,?,?,?)',(p,u,body,time.time(),parent_id))
             me=self.profile(u)['nickname']

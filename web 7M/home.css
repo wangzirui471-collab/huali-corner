@@ -978,13 +978,29 @@ body,
 .recent-chip .recent-title { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-chip b { color: #1d6b47; font-variant-numeric: tabular-nums; }
 
-/* 5. 手机端首屏结构重塑：压低顶部与筛选冗余留白，第一眼就能看到商品卡片 */
+/* 5. 手机端与平板全站顶栏收紧（彻底解决非首页 255px 巨型顶栏与窄屏低对比度） */
+@media (max-width: 850px) {
+  .market-header .header-inner {
+    flex-wrap: wrap;
+    padding: 7px 12px 7px;
+    row-gap: 6px;
+    gap: 6px;
+  }
+  .market-header .campus-switch { display: none; }
+  .market-header .brand { order: 1; }
+  .market-header .brand-text small { display: none; }
+  .market-header .brand-mark { width: 34px; height: 34px; }
+  .market-header .header-ai { order: 2; height: 36px; padding: 0 10px; font-size: 12px; }
+  .market-header .header-actions { order: 3; margin-left: auto; gap: 5px; }
+  .market-header .market-search { order: 4; flex: 1 0 100%; max-width: none; height: 38px; }
+  .market-header .cart-button span { display: none; }
+  .market-header .cart-button .icon { display: block; }
+  .market-header .desktop-navigation { display: none; }
+  .market-header + .simulation-bar { padding: 3px 10px; font-size: 11px; }
+  .home-page .book-meta,
+  .product-card .book-meta { color: #36453e; opacity: 1; }
+}
 @media (max-width: 760px) {
-  .market-header-home .header-inner { padding: 7px 12px 7px; row-gap: 6px; gap: 6px; }
-  .market-header-home .brand-text small { display: none; }
-  .market-header-home .brand-mark { width: 34px; height: 34px; }
-  .market-header-home .market-search { height: 38px; }
-  .market-header-home + .simulation-bar { padding: 3px 10px; font-size: 11px; }
   .market-main-home { padding: 8px 12px 36px; }
   .home-channels { margin-bottom: 8px; gap: 5px; }
   .home-channel { min-height: 36px; padding: 6px 4px; font-size: 12px; }
@@ -995,27 +1011,56 @@ body,
   .detail-primary-cta { grid-template-columns: 1fr; }
 }
 
-/* 6. 夜间深色模式（熄灯宿舍护眼体验） */
+/* 分享海报弹窗与取货清单失效态 */
+.poster-preview-wrap {
+  margin: 12px 0;
+  padding: 10px;
+  border-radius: 14px;
+  background: #eff3ef;
+  text-align: center;
+}
+.poster-preview-wrap img {
+  max-width: 100%;
+  max-height: 54vh;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
+}
+.cart-item.is-invalid {
+  opacity: .62;
+  filter: grayscale(.5);
+}
+.invalid-cart-banner {
+  background: #fff4e5;
+  border-color: #f2cf9e;
+  color: #7c4700;
+}
+
+/* 6. 夜间深色模式（全站主容器、社区、详情、聊天与弹窗全覆盖，根治白底白字隐身） */
 html[data-theme="dark"],
-html[data-theme="dark"] body {
+html[data-theme="dark"] body,
+html[data-theme="dark"] .market-app,
+html[data-theme="dark"] .market-main,
+html[data-theme="dark"] .market-main-home {
   background: #121715;
   color: #e4ece7;
 }
 html[data-theme="dark"] .market-header,
 html[data-theme="dark"] .market-header-home,
+html[data-theme="dark"] .desktop-navigation,
 html[data-theme="dark"] .mobile-nav,
 html[data-theme="dark"] .product-mobile-bar {
-  background: rgba(20, 26, 23, .96);
+  background: rgba(20, 26, 23, .97);
   border-color: #27332d;
   color: #e4ece7;
 }
 html[data-theme="dark"] .market-header-home + .simulation-bar,
 html[data-theme="dark"] .simulation-bar {
   background: #18201c;
-  color: #9fb2a7;
+  color: #a9bbb0;
   border-color: #25312b;
 }
 html[data-theme="dark"] .market-search,
+html[data-theme="dark"] .campus-switch,
 html[data-theme="dark"] .panel,
 html[data-theme="dark"] .product-card,
 html[data-theme="dark"] .mint-browse .product-card,
@@ -1025,20 +1070,51 @@ html[data-theme="dark"] .modal,
 html[data-theme="dark"] .recent-rail,
 html[data-theme="dark"] .recent-chip,
 html[data-theme="dark"] .detail-chip-btn,
+html[data-theme="dark"] .detail-photo,
+html[data-theme="dark"] .card-photo,
 html[data-theme="dark"] .seller-box,
 html[data-theme="dark"] .facts > div,
 html[data-theme="dark"] .notice,
+html[data-theme="dark"] .estimate,
+html[data-theme="dark"] .contact-unlock-box,
+html[data-theme="dark"] .community-hero,
+html[data-theme="dark"] .composer-card,
+html[data-theme="dark"] .post-card,
+html[data-theme="dark"] .group-card,
+html[data-theme="dark"] .side-forum-card,
+html[data-theme="dark"] .poster-preview-wrap,
+html[data-theme="dark"] .draft-banner,
+html[data-theme="dark"] .wx-shell,
+html[data-theme="dark"] .wx-list,
+html[data-theme="dark"] .wx-chat,
+html[data-theme="dark"] .wx-head,
 html[data-theme="dark"] .site-footer {
   background: #1a221e;
   border-color: #2b3831;
   color: #e4ece7;
+}
+html[data-theme="dark"] .btn.secondary,
+html[data-theme="dark"] .community-cta.ghost,
+html[data-theme="dark"] .mint-topic-link,
+html[data-theme="dark"] .cart-button,
+html[data-theme="dark"] .account-button,
+html[data-theme="dark"] .header-message,
+html[data-theme="dark"] .home-feed-tools .feed-filter,
+html[data-theme="dark"] .back {
+  background: #24302a;
+  border-color: #36473e;
+  color: #e6f0ea;
+}
+html[data-theme="dark"] .btn.secondary:hover,
+html[data-theme="dark"] .community-cta.ghost:hover {
+  background: #2d3c35;
 }
 html[data-theme="dark"] input,
 html[data-theme="dark"] textarea,
 html[data-theme="dark"] select {
   background: #131a17;
   border-color: #2f3e36;
-  color: #e8f0eb;
+  color: #edf5f0;
 }
 html[data-theme="dark"] .brand-text,
 html[data-theme="dark"] h1,
@@ -1046,55 +1122,78 @@ html[data-theme="dark"] h2,
 html[data-theme="dark"] h3,
 html[data-theme="dark"] .card-title,
 html[data-theme="dark"] .privacy-block h3,
-html[data-theme="dark"] .recent-rail-head {
+html[data-theme="dark"] .recent-rail-head,
+html[data-theme="dark"] .home-feed-tools > button.active,
+html[data-theme="dark"] .nav-item,
+html[data-theme="dark"] .nav-item.active,
+html[data-theme="dark"] .community-hero-copy h1,
+html[data-theme="dark"] .community-hero-copy p,
+html[data-theme="dark"] .post-card p,
+html[data-theme="dark"] .description,
+html[data-theme="dark"] .facts b {
   color: #edf4f0;
 }
 html[data-theme="dark"] .brand-text small,
+html[data-theme="dark"] .campus-switch small,
 html[data-theme="dark"] .nav-service,
 html[data-theme="dark"] .quick-label,
 html[data-theme="dark"] .home-feed-sub,
 html[data-theme="dark"] .home-feed-tools > button,
+html[data-theme="dark"] .home-feed-end p,
 html[data-theme="dark"] .book-meta,
+html[data-theme="dark"] .home-page .book-meta,
 html[data-theme="dark"] .muted,
+html[data-theme="dark"] .eyebrow,
+html[data-theme="dark"] .community-eyebrow,
+html[data-theme="dark"] .facts span,
 html[data-theme="dark"] .privacy-block p,
 html[data-theme="dark"] .privacy-block li,
 html[data-theme="dark"] .detail-sub-tools .text-button,
 html[data-theme="dark"] .footer-note {
-  color: #a6b9ae;
+  color: #b4c7bc;
 }
 html[data-theme="dark"] .mini-tag,
 html[data-theme="dark"] .mini-tag.ghost,
+html[data-theme="dark"] .home-page .mini-tag,
+html[data-theme="dark"] .home-page .mini-tag.ghost,
+html[data-theme="dark"] .home-page .mini-tag.zone-pill,
 html[data-theme="dark"] .quick-pill,
 html[data-theme="dark"] .theme-toggle-btn,
-html[data-theme="dark"] .footer-links button {
-  background: #222d28;
-  border-color: #32423a;
-  color: #cfe0d6;
+html[data-theme="dark"] .footer-links button,
+html[data-theme="dark"] .tag,
+html[data-theme="dark"] .avatar {
+  background: #24302a;
+  border-color: #36473e;
+  color: #dcebe2;
 }
 html[data-theme="dark"] .mint-browse .price-line,
 html[data-theme="dark"] .mint-browse .price-line b,
+html[data-theme="dark"] .detail-price,
+html[data-theme="dark"] .price-line b,
 html[data-theme="dark"] .recent-chip b,
+html[data-theme="dark"] .contact-wechat-val,
 html[data-theme="dark"] .inline-policy-link {
-  color: #6bd49c;
+  color: #74dfa6;
 }
 html[data-theme="dark"] .mint-browse .home-channel[aria-pressed="true"],
 html[data-theme="dark"] .quick-pill.active,
-html[data-theme="dark"] .detail-chip-btn.is-active {
+html[data-theme="dark"] .detail-chip-btn.is-active,
+html[data-theme="dark"] .mini-tag.active-pill {
   background: #214a36;
   border-color: #347052;
-  color: #dff7e9;
+  color: #e6faee;
 }
 html[data-theme="dark"] .header-ai {
   background: #1f3c2d;
   border-color: #2f5c45;
-  color: #b9ebd0;
+  color: #c5f2da;
 }
 html[data-theme="dark"] .header-ai span,
-html[data-theme="dark"] .header-ai .ai-tag { color: #b9ebd0; }
+html[data-theme="dark"] .header-ai .ai-tag { color: #c5f2da; }
 html[data-theme="dark"] .mint-side > button { background: #1d2b26; color: #e4ece7; }
 html[data-theme="dark"] .mint-side > button + button { background: #2c261c; color: #f2e8d5; }
-html[data-theme="dark"] .mint-side span:not(.mint-side-photo) { color: #b7c8bf; }
+html[data-theme="dark"] .mint-side span:not(.mint-side-photo) { color: #c2d3ca; }
 html[data-theme="dark"] .home-cta { background: #19241f; border-color: #2b3a32; }
 html[data-theme="dark"] .home-cta-copy strong { color: #eef5f1; }
 html[data-theme="dark"] .home-cta-copy p,
-html[data-theme="dark"] .home-cta-copy small { color: #a7bab0; }
+html[data-theme="dark"] .home-cta-copy small { color: #b4c7bc; }

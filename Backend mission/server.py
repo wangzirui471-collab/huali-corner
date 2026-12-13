@@ -124,8 +124,9 @@ class Handler(BaseHTTPRequestHandler):
                     try:client_ip=str(ipaddress.ip_address(forwarded))
                     except ValueError:pass
                 self.server.limit(client_ip,p)
-            if p=='/api/health' and method=='GET':
-                m.row('SELECT 1');return self.respond({'ok':True,'trial':m.trial})
+            if p=='/api/health':
+                m.require(req_method=='GET','请求方式不支持',405)
+                m.row('SELECT 1');return self.respond({'ok':True,'trial':m.trial},head_only=head_only)
             if p=='/api/config':
                 directory=COLLEGES_JSON
                 colleges=json.loads(directory.read_text(encoding='utf-8'))['colleges'] if directory.exists() else []
@@ -359,12 +360,14 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/backup' and method=='POST':return self.respond({'ok':True,'file':Path(m.backup(u)).name})
             raise DomainError('接口不存在',404)
         except DomainError as e:self.respond({'error':str(e)},e.status)
-        except (ValueError,TypeError,KeyError) as e:self.respond({'error':'输入格式或字段不完整'},400)
+        except (ValueError,TypeError,KeyError,OverflowError) as e:self.respond({'error':'输入格式或字段不完整'},400)
         except Exception:
             traceback.print_exc();self.respond({'error':'服务暂时异常，请重试'},500)
 
 class Server(ThreadingHTTPServer):
     daemon_threads=True
+    # 将内核连接等待队列上限从默认 5 提升至 128，避免群发链接瞬间涌入导致连接被拒。
+    request_queue_size=128
     def __init__(self,*args,**kwargs):
         # 并发上限。原先是 32，超了直接 shutdown_request —— 本机够用，但走公网隧道时
         # 首页冷启动会同时打开三四十条连接（每个 ES 模块一条），被拒的连接在

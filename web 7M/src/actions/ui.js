@@ -9,6 +9,7 @@ import { toggleTheme, clearSearchHistory, clearRecentItems } from '../core/theme
 import { selectField } from '../components/forms.js';
 import { openPhotoLightbox } from '../components/lightbox.js';
 import { openPrivacyPolicy } from '../components/privacy-policy.js';
+import { openSharePoster } from '../components/share-poster.js';
 
 async function copyText(text){
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function'){
@@ -80,6 +81,17 @@ export const clicks = {
       const idx = Number(b.dataset.currentIndex || 0);
       openPhotoLightbox(urls, idx, b.dataset.title || '');
     } catch {}
+  },
+
+  async 'share-poster'(b){
+    await openSharePoster({
+      title: b.dataset.title || '',
+      priceText: b.dataset.price || '',
+      region: b.dataset.region || '',
+      condition: b.dataset.condition || '',
+      photoUrl: b.dataset.photo || '',
+      url: location.href
+    });
   },
 
   async share(){

@@ -15,6 +15,12 @@ class CatalogService(ValidationMixin):
     def add_upload(self,u,content,angle,private=False):
         self.require(angle in ['front','side','top','extra','proof'],'图片角度不正确')
         self.require(0<len(content)<=5*1024*1024,'单张图片需小于5MB')
+        # 防止恶意脚本只循环上传孤儿图片却不发布，打爆服务器硬盘。
+        owned=self.rows('SELECT id FROM uploads WHERE user_id=? AND private=?',(u,int(private)))
+        if len(owned)>=40:
+            used_text=' '.join(r['data'] or '' for r in self.rows('SELECT data FROM products WHERE seller_id=?',(u,)))
+            orphans=[r['id'] for r in owned if ('/media/'+r['id']) not in used_text]
+            self.require(len(orphans)<40,'暂存未发布的图片过多，请先完成商品发布或稍后再试',429)
         try:
             with Image.open(io.BytesIO(content)) as im:
                 self.require(im.width*im.height<=20000000,'图片尺寸过大')

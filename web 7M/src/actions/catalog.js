@@ -189,6 +189,26 @@ export const clicks = {
     toast('已擦亮！商品活跃度与排序已刷新');
     await render();
   },
+  'polish-all': async () => {
+    const ps = await api('/my-products?status=available');
+    if (!ps.length){ toast('暂无可擦亮的在售商品'); return; }
+    let ok = 0, skipped = 0;
+    for (const p of ps){
+      try { await api('/product/polish', {id: p.id}); ok += 1; }
+      catch { skipped += 1; }
+    }
+    toast(ok ? `已批量擦亮 ${ok} 件商品${skipped ? `（${skipped} 件 24 小时内已擦亮）` : ''}` : '全部在售商品 24 小时内都已擦亮过啦');
+    if (ok) await render();
+  },
+  'clean-invalid-cart': async () => {
+    const ps = await Promise.all(state.cart.map(id => api('/product?id=' + id).catch(() => null)));
+    const validIds = ps.filter(p => p && p.status === 'available').map(p => p.id);
+    const removed = state.cart.length - validIds.length;
+    state.cart = validIds;
+    saveCart();
+    toast(removed ? `已清理 ${removed} 件失效商品` : '清单里没有失效商品');
+    await render();
+  },
   'mark-sold': async (b, id) => {
     if (!await confirmDialog('确认标记为「已出」？已出商品会保留记录并加盖「已出」印章，不再接受新联系和下单。', {title:'标记商品已出', okText:'确认标记已出'})) return;
     await api('/product/mark-sold', {id});

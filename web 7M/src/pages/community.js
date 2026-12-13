@@ -60,7 +60,7 @@ export async function community(){
     <div class="community-hub">
       <section class="community-hero">
         <div class="community-hero-copy">
-          <span class="community-eyebrow">CAMPUS COMMUNITY</span>
+          <span class="community-eyebrow">华立校园 · 交流广场</span>
           <h1>校园社区</h1>
           <p>自由交流，分享日常，也聊聊校园生活。</p>
         </div>
