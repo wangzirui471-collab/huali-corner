@@ -62,11 +62,17 @@ function renderCard(p, browse){
   const statusTag = p.status === 'sold'
     ? '<span class="sold-stamp" aria-label="已出">已出</span>'
     : (p.status !== 'available' ? `<span class="sold-tag">${e(statusNames[p.status])}</span>` : '');
-  const specialTag = p.same_region
-    ? '<span class="mini-tag near-pill">就在附近</span>'
-    : (p.bundle_tag
-      ? '<span class="mini-tag bundle-pill">打包特惠</span>'
-      : (p.grade_term ? `<span class="mini-tag term-pill">${e(p.grade_term)}</span>` : ''));
+  const specialTag = p.price_dropped_amount > 0
+    ? `<span class="mini-tag drop-pill">直降 ¥${money(p.price_dropped_amount)}</span>`
+    : (p.same_region
+      ? '<span class="mini-tag near-pill">就在附近</span>'
+      : (p.swap_enabled
+        ? '<span class="mini-tag swap-pill">支持换物</span>'
+        : (p.bundle_tag
+          ? '<span class="mini-tag bundle-pill">打包特惠</span>'
+          : (p.grade_term
+            ? `<span class="mini-tag term-pill">${e(p.grade_term)}</span>`
+            : (p.stale ? '<span class="mini-tag stale-pill">较久未刷新</span>' : '')))));
   const secondPill = specialTag || (activity
     ? `<span class="mini-tag active-pill">${e(activity)}</span>`
     : `<span class="mini-tag">${e(shipLabel(p))}</span>`);

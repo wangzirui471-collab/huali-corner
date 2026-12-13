@@ -138,7 +138,11 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/auth/recover' and method=='POST':return self.respond(m.recover_password(data.get('phone'),data.get('recovery_code'),data.get('new_password')))
             if p=='/api/campaign' and method=='GET':return self.respond(m.get_campaign())
             if p=='/api/products' and method=='GET':return self.respond(m.products(self.optional_user(),query))
-            if p=='/api/product' and method=='GET':return self.respond(m.product(int(query['id']),self.optional_user()))
+            if p=='/api/product' and method=='GET':
+                viewer=self.optional_user();pid=int(query['id']);prod=m.product(pid,viewer)
+                if viewer!=prod.get('seller_id'):
+                    prod['views']=m.bump_product_view(pid)
+                return self.respond(prod)
             if p=='/api/product/qa' and method=='GET':return self.respond(m.product_qa(int(query['id'])))
             if p=='/api/profile' and method=='GET':
                 client_ip=self.client_address[0]
@@ -241,6 +245,16 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/product/status' and method=='POST':return self.respond(m.set_product_status(u,int(data['id']),data['action']))
             if p=='/api/product/polish' and method=='POST':return self.respond(m.polish_product(u,int(data['id'])))
             if p=='/api/product/mark-sold' and method=='POST':return self.respond(m.mark_product_sold(u,int(data['id'])))
+            if p=='/api/product/reopen-sold' and method=='POST':return self.respond(m.reopen_sold_product(u,int(data['id'])))
+            if p=='/api/product/edit' and method=='POST':return self.respond(m.edit_product(u,int(data['id']),data))
+            if p=='/api/product/waitlist' and method=='POST':return self.respond(m.join_waitlist(u,int(data['id']),bool(data.get('on',True))))
+            if p=='/api/blocks' and method=='GET':return self.respond(m.blocked_users(u))
+            if p=='/api/my-wants' and method=='GET':return self.respond(m.my_wants(u))
+            if p=='/api/want/close' and method=='POST':return self.respond(m.close_want(u,int(data['id'])))
+            if p=='/api/notify/prefs':
+                return self.respond(m.get_notify_prefs(u) if method=='GET' else m.save_notify_prefs(u,data))
+            if p=='/api/admin/no-show/decide' and method=='POST':return self.respond(m.decide_no_show(u,int(data['ticket_id']),bool(data.get('confirmed',True)),data.get('reason','')))
+            if p=='/api/admin/search-gaps/clear' and method=='POST':return self.respond(m.clear_search_gap(u,data.get('keyword','')))
             if p=='/api/product/price' and method=='POST':return self.respond(m.update_product_price(u,int(data['id']),data.get('price')))
             if p=='/api/product/qa' and method=='POST':return self.respond(m.ask_product_qa(u,int(data['id']),data.get('question','')))
             if p=='/api/product/qa/answer' and method=='POST':return self.respond(m.answer_product_qa(u,int(data['id']),data.get('qa_id',''),data.get('answer','')))
@@ -316,7 +330,7 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/review' and method=='POST':return self.respond(m.review(u,int(data['order_id']),data['rating'],data['body']))
             if p=='/api/rooms':return self.respond(m.rooms(u))
             if p=='/api/rooms/join' and method=='POST':return self.respond(m.join_room(u,data['kind']))
-            if p=='/api/rooms/private' and method=='POST':return self.respond(m.private_room(u,int(data['peer'])))
+            if p=='/api/rooms/private' and method=='POST':return self.respond(m.private_room(u,int(data['peer']),int(data.get('product_id') or 0)))
             # 好友系统：与 Cloudflare 版同一套规则（申请 → 同意 → 才能私聊）。
             if p=='/api/friends' and method=='GET':return self.respond(m.friends(u))
             if p=='/api/friend/state':return self.respond(m.friend_state(u,int(query.get('user_id') or query['id'])))

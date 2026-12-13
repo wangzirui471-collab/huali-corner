@@ -22,6 +22,8 @@ export const useSiteStore = defineStore('site', () => ({
   bundleOnly: ref(false),
   verifiedOnly: ref(false),
   preferMyZone: ref(false),
+  droppedOnly: ref(false),
+  swapOnly: ref(false),
   homeLimit: ref(40),
   homeView: shallowRef(null),
   postsFeed: ref([]),

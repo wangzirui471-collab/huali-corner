@@ -75,6 +75,11 @@ export async function product(id){
     rep.avg_reply_min ? `平均 ${rep.avg_reply_min} 分钟内回复` : '',
     Number(rep.no_show_count || 0) > 0 ? `近30天爽约 ${rep.no_show_count} 次` : '',
   ].filter(Boolean).join(' · ');
+  const recentReviews = Array.isArray(rep.recent_reviews) ? rep.recent_reviews : [];
+  const reviewSection = recentReviews.length ? `<section class="panel seller-reviews-box" aria-label="买家历史好评">
+    <div class="section-heading"><h2>卖家真实买家评价 <small>${recentReviews.length} 条</small></h2><span class="muted">来自已完成订单的同学真实反馈</span></div>
+    <div class="review-cards">${recentReviews.slice(0, 4).map(rv => `<div class="review-card"><div class="review-head"><b>${e(rv.nickname || '同学')}</b><span class="review-stars">${'★'.repeat(Math.max(1, Math.min(5, Number(rv.rating)||5)))}</span><small>${date(rv.created)}</small></div><p>${e(rv.body)}</p></div>`).join('')}</div>
+  </section>` : '';
   const qaList = Array.isArray(p.qa) ? p.qa : [];
   const qaSection = `<section class="panel qa-section" aria-label="商品公开问答">
     <div class="section-heading"><h2>商品公开问答 <small>${qaList.length} 条</small></h2><span class="muted">问过的问题公开展示，大家不用反复私聊</span></div>
@@ -101,7 +106,7 @@ export async function product(id){
     <div class="thumbnails">${thumbs.map((x, idx) => `<button data-action="photo" data-index="${idx}" data-url="${e(x.url)}" aria-label="${p.simulation ? demoTag(p) : angleName(x)}">${isDemoSprite ? productPicture(p) : `<img src="${e(x.url)}" width="72" height="72" loading="lazy" decoding="async" alt="${angleName(x)}">`}</button>`).join('')}</div>
   </section>
   <section class="detail-info">
-    <div class="detail-status-row"><span class="tag${sold ? ' danger' : ''}">${e(sold ? '已出' : statusNames[p.status])} · ${e(state.config?.campus || '广州校区')}</span>${activity ? `<span class="active-pill detail-active">${e(activity)}</span>` : ''}</div>
+    <div class="detail-status-row"><span class="tag${sold ? ' danger' : ''}">${e(sold ? '已出' : statusNames[p.status])} · ${e(state.config?.campus || '广州校区')}</span>${activity ? `<span class="active-pill detail-active">${e(activity)}</span>` : ''}${p.multi_angle ? '<span class="mini-tag near-pill">多图实拍</span>' : ''}<span class="detail-heat muted">已有 ${Math.max(1, Number(p.views || 0))} 人浏览 · ${Number(p.favorites || 0)} 人收藏</span></div>
     <h1>${e(p.title)}</h1>
     <p class="muted">${e(editionLine(p))}</p>
     <div class="detail-price">${priceLabel(p)}</div>
@@ -115,25 +120,30 @@ export async function product(id){
       <div><span>成色</span><b>${e(p.condition || '见实拍与介绍')}</b></div>
       ${p.grade_term ? `<div><span>适用学期</span><b>${e(p.grade_term)}</b></div>` : ''}
       ${p.bundle_tag ? `<div><span>打包/清仓</span><b>${e(p.bundle_note || '支持同卖家多件打包带走')}</b></div>` : ''}
+      ${p.swap_enabled ? `<div><span>以物换物</span><b>${e(p.swap_want ? '可交换：' + p.swap_want : '支持校园以物换物，欢迎私聊商量')}</b></div>` : ''}
       ${p.category === 'books' ? `<div><span>笔记</span><b>${e(p.notes)}</b></div><div><span>缺页</span><b>${e(p.missing)}</b></div><div><span>附件</span><b>${e(p.accessories)}</b></div>` : ''}
     </div>
     <h3>卖家介绍</h3>
     <p class="description">${e(p.description)}</p>
     ${mismatchNotice(p)}
+    ${p.stale ? `<div class="notice warn">${icon('clock')}<span><b>该商品已超过 30 天未刷新</b><p>建议预约前先点击下方公开提问或私聊，确认卖家是否还在校、物品是否仍在。</p></span></div>` : ''}
     <div class="notice">${icon('check')} 交付时请核对版次、笔记、缺页和附件。三视图不等于正版鉴定；本平台不承诺包赔。</div>
     ${p.under_review ? `<div class="notice review">${icon('clock')}<span><b>该商品正在人工复核</b><p>复核期间可以正常浏览，但建议先联系客服确认后再下单；若确认违规将被下架。</p></span></div>` : ''}
     ${p.original_price ? `<div class="estimate">同类闲置常见成交 ¥${money(Math.round(p.original_price*.15))}—${money(Math.round(p.original_price*.5))}<small>按原价折旧粗略估算，只作比价参考，不代表平台定价或成交保证。</small></div>` : ''}
-    ${isSeller && available ? `<div class="detail-actions seller-quick-bar"><button class="btn primary" data-action="polish" data-id="${p.id}">${icon('refresh')}一键擦亮</button><button class="btn secondary" data-action="quick-price" data-id="${p.id}" data-price="${(p.price/100).toFixed(2)}">快速调价</button><button class="btn secondary" data-action="mark-sold" data-id="${p.id}">${icon('check')}标记已出</button><button class="btn secondary" data-action="delist" data-id="${p.id}">${icon('down')}下架</button></div>` : ''}
+    ${isSeller && available ? `<div class="detail-actions seller-quick-bar"><button class="btn primary" data-action="polish" data-id="${p.id}">${icon('refresh')}一键擦亮</button><button class="btn secondary" data-action="edit-product" data-id="${p.id}">编辑商品</button><button class="btn secondary" data-action="quick-price" data-id="${p.id}" data-price="${(p.price/100).toFixed(2)}">快速调价</button><button class="btn secondary" data-action="mark-sold" data-id="${p.id}">${icon('check')}标记已出</button><button class="btn secondary" data-action="delist" data-id="${p.id}">${icon('down')}下架</button></div>` : ''}
+    ${isSeller && sold && p.manual_sold ? `<div class="detail-actions seller-quick-bar"><button class="btn primary" data-action="reopen-sold" data-id="${p.id}">${icon('refresh')}撤销已出 · 恢复在售</button></div>` : ''}
     ${!isSeller ? `<div class="detail-primary-cta">
       <button class="btn primary buy-now${available ? '' : ' is-sold-disabled'}" data-action="unlock-contact" data-id="${p.id}" ${available ? '' : 'disabled'}>${icon('message')}${e(contactBtnLabel)}</button>
-      <button class="btn secondary buy-order-btn${available ? '' : ' is-sold-disabled'}" data-action="buy-now" data-id="${p.id}" ${available ? '' : 'disabled'}>${available ? '立即下单' : e(closedBuyLabel)}</button>
+      ${p.status === 'reserved'
+        ? `<button class="btn secondary buy-order-btn" data-action="join-waitlist" data-id="${p.id}" data-on="${!p.waitlisted}">${p.waitlisted ? `已排队候补（${p.waitlist_count || 1}人）` : `排队候补 · 释放通知我${p.waitlist_count ? `（${p.waitlist_count}人）` : ''}`}</button>`
+        : `<button class="btn secondary buy-order-btn${available ? '' : ' is-sold-disabled'}" data-action="buy-now" data-id="${p.id}" ${available ? '' : 'disabled'}>${available ? '预约面交锁单' : e(closedBuyLabel)}</button>`}
     </div>` : `<div class="detail-primary-cta"><button class="btn secondary full" disabled>自己发布的商品</button></div>`}
     <div class="detail-social-row">
       <button class="detail-chip-btn${p.favorited ? ' is-active' : ''}" data-action="favorite" data-id="${p.id}" data-on="${!p.favorited}">${icon('heart')}<span>${p.favorited ? '已收藏' : '收藏'}</span></button>
       <button class="detail-chip-btn${p.liked ? ' is-active' : ''}" data-action="like" data-id="${p.id}" data-on="${!p.liked}"><span>赞 ${p.likes}</span></button>
       <button class="detail-chip-btn" data-action="share-poster" data-title="${e(p.title)}" data-price="${e(priceText)}" data-region="${e(p.region)}" data-condition="${e(p.condition || '正常使用')}" data-photo="${e(!isDemoSprite && thumbs[0] ? thumbs[0].url : '')}">${icon('camera')}<span>生成海报</span></button>
       <button class="detail-chip-btn" data-action="share">${icon('share')}<span>复制链接</span></button>
-      ${!isSeller ? `<button class="detail-chip-btn" data-action="chat" data-id="${p.seller_id}" ${available ? '' : 'disabled'}>${icon('message')}<span>私聊</span></button>` : ''}
+      ${!isSeller ? `<button class="detail-chip-btn" data-action="chat" data-id="${p.seller_id}" data-product="${p.id}" ${available ? '' : 'disabled'}>${icon('message')}<span>免加好友咨询</span></button>` : ''}
     </div>
     <div class="detail-sub-tools">
       ${!isSeller ? `<button class="text-button" data-action="add-cart" data-id="${p.id}" ${available ? '' : 'disabled'}>加入取货清单</button><button class="text-button" data-action="offer" data-id="${p.id}" ${available ? '' : 'disabled'}>我来出价</button>` : ''}
@@ -142,6 +152,7 @@ export async function product(id){
     </div>
   </section>
 </div>
+${reviewSection}
 ${qaSection}
 <div data-product-recommendations></div>
 <div class="product-mobile-bar" role="region" aria-label="快捷交易操作">
@@ -149,10 +160,12 @@ ${qaSection}
     <button type="button" class="btn secondary mob-bar-cart" data-action="mark-sold" data-id="${p.id}">标记已出</button>
     <button type="button" class="btn primary mob-bar-buy" data-action="polish" data-id="${p.id}">一键擦亮</button>
   ` : `
-    <button type="button" class="mob-bar-ico" data-action="chat" data-id="${p.seller_id}" ${available && !isSeller ? '' : 'disabled'}>${icon('message')}<span>私聊</span></button>
+    <button type="button" class="mob-bar-ico" data-action="chat" data-id="${p.seller_id}" data-product="${p.id}" ${available && !isSeller ? '' : 'disabled'}>${icon('message')}<span>咨询</span></button>
     <button type="button" class="mob-bar-ico${p.favorited ? ' selected' : ''}" data-action="favorite" data-id="${p.id}" data-on="${!p.favorited}">${icon('heart')}<span>${p.favorited ? '已藏' : '收藏'}</span></button>
     <button type="button" class="btn secondary mob-bar-cart" data-action="unlock-contact" data-id="${p.id}" ${available && !isSeller ? '' : 'disabled'}>${available ? '联系方式' : e(closedMobileLabel)}</button>
-    <button type="button" class="btn primary mob-bar-buy" data-action="buy-now" data-id="${p.id}" ${available && !isSeller ? '' : 'disabled'}>${available ? '立即下单' : e(closedMobileLabel)}</button>
+    ${p.status === 'reserved' && !isSeller
+      ? `<button type="button" class="btn primary mob-bar-buy" data-action="join-waitlist" data-id="${p.id}" data-on="${!p.waitlisted}">${p.waitlisted ? '已候补' : '排队候补'}</button>`
+      : `<button type="button" class="btn primary mob-bar-buy" data-action="buy-now" data-id="${p.id}" ${available && !isSeller ? '' : 'disabled'}>${available ? '预约锁单' : e(closedMobileLabel)}</button>`}
   `}
 </div>`, 'product');
   // 推荐位异步后补，避免拖慢商品详情主内容首屏渲染。

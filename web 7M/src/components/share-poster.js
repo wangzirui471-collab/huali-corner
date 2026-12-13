@@ -168,3 +168,107 @@ export async function openSharePoster({ title, priceText, region, condition, pho
     </div>
   </div>`);
 }
+
+/** 一键生成「毕业清仓小铺」九宫格清单长图海报（带主页直达标准二维码）。 */
+export async function openBundleShopPoster({ nickname, college, items, profileUrl }){
+  const list = (items || []).slice(0, 9);
+  if (!list.length) { toast('暂时没有在售商品可生成清仓清单'); return; }
+  const cols = 3;
+  const rows = Math.ceil(list.length / cols);
+  const W = 780;
+  const cellW = 224, cellH = 266, gap = 18;
+  const gridTop = 176;
+  const H = gridTop + rows * (cellH + gap) + 196;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) { toast('当前浏览器不支持生成清仓海报'); return; }
+
+  ctx.fillStyle = '#f6f8f5';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#1b6643';
+  ctx.fillRect(0, 0, W, 146);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 34px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText(`${String(nickname || '同学').slice(0, 12)}的校园清仓小铺`, 42, 66);
+  ctx.fillStyle = '#d3efe0';
+  ctx.font = '22px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
+  ctx.fillText(`${college || '华立学院'} · 共 ${list.length} 件在售好物 · 支持同卖家打包带走`, 42, 108);
+
+  const loaded = await Promise.all(list.map(it => loadImage(it.photos?.[0]?.url || '')));
+  list.forEach((it, idx) => {
+    const r = Math.floor(idx / cols), c = idx % cols;
+    const x = 36 + c * (cellW + gap);
+    const y = gridTop + r * (cellH + gap);
+    ctx.save();
+    drawRoundedRect(ctx, x, y, cellW, cellH, 16);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = '#dde7e0';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    drawRoundedRect(ctx, x + 10, y + 10, cellW - 20, 158, 12);
+    ctx.clip();
+    ctx.fillStyle = '#edf3ee';
+    ctx.fillRect(x + 10, y + 10, cellW - 20, 158);
+    const img = loaded[idx];
+    if (img && img.naturalWidth > 0) {
+      const sc = Math.max((cellW - 20) / img.naturalWidth, 158 / img.naturalHeight);
+      const dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+      ctx.drawImage(img, x + 10 + (cellW - 20 - dw) / 2, y + 10 + (158 - dh) / 2, dw, dh);
+    } else {
+      ctx.fillStyle = '#62766c';
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillText('校园实拍闲置', x + 46, y + 96);
+    }
+    ctx.restore();
+
+    ctx.fillStyle = '#186340';
+    ctx.font = 'bold 26px system-ui, "PingFang SC", sans-serif';
+    const priceStr = Number(it.price) === 0 ? '免费送' : '¥' + (Number(it.price) / 100).toFixed(2).replace(/\.00$/, '');
+    ctx.fillText(priceStr, x + 14, y + 202);
+    ctx.fillStyle = '#1e2e26';
+    ctx.font = '20px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
+    const lines = wrapLines(ctx, it.title || '闲置好物', cellW - 28, 2);
+    lines.forEach((ln, li) => ctx.fillText(ln, x + 14, y + 230 + li * 24));
+  });
+
+  const footY = gridTop + rows * (cellH + gap) + 20;
+  const qrSize = 132;
+  const qrX = W - 42 - qrSize;
+  const qrY = footY + 6;
+  ctx.save();
+  drawRoundedRect(ctx, qrX - 6, qrY - 6, qrSize + 12, qrSize + 12, 12);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#d3e2d8';
+  ctx.stroke();
+  try { drawQrToCanvas(ctx, String(profileUrl || location.href), qrX, qrY, qrSize); } catch {}
+  ctx.restore();
+
+  ctx.fillStyle = '#192922';
+  ctx.font = 'bold 26px system-ui, "PingFang SC", sans-serif';
+  ctx.fillText('微信扫码直达小铺主页打包带走', 42, footY + 54);
+  ctx.fillStyle = '#50645a';
+  ctx.font = '20px system-ui, "PingFang SC", sans-serif';
+  ctx.fillText('转角 · 广州华立校园二手 · 公共区域当面验货交接', 42, footY + 94);
+  ctx.fillStyle = '#1b6643';
+  ctx.font = '18px ui-monospace, Consolas, monospace';
+  ctx.fillText(String(profileUrl || location.href).slice(0, 44), 42, footY + 128);
+
+  const dataUrl = canvas.toDataURL('image/png');
+  const fileName = `华立转角-清仓小铺-${String(nickname || '同学').slice(0, 10)}.png`;
+  modal(`<div class="poster-modal">
+    <span class="eyebrow">毕业清仓九宫格长图</span>
+    <h2>长按或点击保存清仓清单图</h2>
+    <p class="muted">已汇总 ${list.length} 件在售好物与主页扫码二维码，发专业群和朋友圈一眼看全。</p>
+    <div class="poster-preview-wrap"><img src="${dataUrl}" alt="清仓小铺清单长图"></div>
+    <div class="dialog-actions">
+      <a class="btn primary full" href="${dataUrl}" download="${e(fileName)}">保存清仓清单长图</a>
+    </div>
+  </div>`);
+}

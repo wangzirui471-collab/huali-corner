@@ -179,6 +179,49 @@ export const clicks = {
     });
     toast(approved ? '已通过该同学的在校生身份认证' : '已驳回该认证申请');
     await render();
+  },
+
+  'preview-verify-proof': async b => {
+    const pid = b.dataset.proof || '';
+    if (!pid) return;
+    const res = await fetch('/media/' + encodeURIComponent(pid), {
+      headers: state.token ? { Authorization: 'Bearer ' + state.token } : {}
+    });
+    if (!res.ok) throw new Error('无法读取该私密凭证图片');
+    const url = URL.createObjectURL(await res.blob());
+    state.mediaURLs.add(url);
+    modal(`<h2>在校生认证私密凭证</h2><p class="muted">仅用于核验身份，请勿外传。</p><div class="poster-preview-wrap"><img src="${url}" alt="在校生认证凭证图"></div>`);
+  },
+
+  'no-show-decide': async (b, id) => {
+    const confirmed = b.dataset.confirmed === '1';
+    await api('/admin/no-show/decide', {
+      ticket_id: id,
+      confirmed,
+      reason: confirmed ? '经核实确属无故放鸽子爽约，已记入近 30 天爽约记录' : '证据不足或双方已改约，不计入爽约'
+    });
+    toast(confirmed ? '已核实爽约并记入对方近 30 天爽约记录' : '已驳回该爽约报备');
+    await render();
+  },
+
+  'gap-to-campaign': b => {
+    const kw = b.dataset.keyword || '';
+    const form = document.getElementById('campaign-settings-form');
+    if (!form || !kw) return;
+    if (form.enabled) form.enabled.checked = true;
+    if (form.badge) form.badge.value = '全校征集';
+    if (form.title) form.title.value = `同学们都在找「${kw}」，有闲置快来出！`;
+    if (form.subtitle) form.subtitle.value = `近期多位同学搜索「${kw}」暂无现货，上架即享优先曝光与求购直推`;
+    if (form.keyword) form.keyword.value = kw;
+    form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast(`已为「${kw}」填好征集专题草稿，点保存即可首页生效`);
+  },
+
+  'clear-search-gap': async b => {
+    const kw = b.dataset.keyword || '';
+    await api('/admin/search-gaps/clear', { keyword: kw });
+    toast(kw ? `已移除热词「${kw}」` : '已清空全部缺口热词');
+    await render();
   }
 };
 

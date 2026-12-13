@@ -457,11 +457,12 @@ function growthSection(data) {
   const camp = data.campaign || {};
   const gaps = Array.isArray(data.search_gaps) ? data.search_gaps : [];
   const queue = Array.isArray(data.verify_queue) ? data.verify_queue : [];
+  const noShowQueue = Array.isArray(data.no_show_queue) ? data.no_show_queue : [];
   const kpis = [
     ['活跃用户', ov.total_users || 0, `已认证在校生 ${ov.verified_users || 0} 人`, 'ok', 'user', ''],
     ['近7天上架', w7.new_products || 0, `当前在售 ${ov.available_products || 0} 件 · 已出 ${ov.sold_products || 0} 件`, 'info', 'tag', ''],
     ['近7天互动', (w7.contact_unlocks || 0) + (w7.qa_questions || 0), `解锁联系 ${w7.contact_unlocks || 0} 次 · 公开提问 ${w7.qa_questions || 0} 条`, 'violet', 'message', ''],
-    ['待审核认证', ov.pending_verifies || 0, `待处理爽约报备 ${ov.pending_no_shows || 0} 条 · 求购 ${ov.open_wants || 0} 条`, ov.pending_verifies ? 'warn' : 'ok', 'shield', ''],
+    ['待审认证 / 爽约', (ov.pending_verifies || 0) + (ov.pending_no_shows || 0), `认证 ${ov.pending_verifies || 0} · 爽约 ${ov.pending_no_shows || 0} · 求购 ${ov.open_wants || 0}`, (ov.pending_verifies || ov.pending_no_shows) ? 'warn' : 'ok', 'shield', ''],
   ];
   const verifyRows = queue.length
     ? queue.map(item => `<div class="desk-row">
@@ -472,13 +473,27 @@ function growthSection(data) {
           <small>申请时间：${date(item.created)}</small>
         </div>
         <div class="desk-row-actions">
+          ${item.detail?.proof_upload_id ? `<button type="button" class="btn ghost sm" data-action="preview-verify-proof" data-proof="${e(item.detail.proof_upload_id)}">查看证件图</button>` : ''}
           <button type="button" class="btn primary sm" data-action="verify-campus-decide" data-id="${item.id}" data-approved="1">通过认证</button>
           <button type="button" class="btn secondary sm" data-action="verify-campus-decide" data-id="${item.id}" data-approved="0">驳回</button>
         </div>
       </div>`).join('')
     : deskEmpty('当前没有待审核的在校生身份认证申请');
+  const noShowRows = noShowQueue.length
+    ? noShowQueue.map(item => `<div class="desk-row">
+        <div class="desk-row-main">
+          <b>${e(item.subject)}（报备人：${e(item.nickname)}）</b>
+          <small>说明：${e(item.body || '')}</small>
+          <small>报备时间：${date(item.created)}</small>
+        </div>
+        <div class="desk-row-actions">
+          <button type="button" class="btn danger sm" data-action="no-show-decide" data-id="${item.id}" data-confirmed="1">核实爽约</button>
+          <button type="button" class="btn secondary sm" data-action="no-show-decide" data-id="${item.id}" data-confirmed="0">驳回</button>
+        </div>
+      </div>`).join('')
+    : deskEmpty('当前没有待处理的放鸽子爽约报备');
   const gapRows = gaps.length
-    ? `<div class="gap-tag-list">${gaps.map(g => `<span class="gap-tag"><b>${e(g.keyword)}</b><em>${g.count} 次搜不到</em></span>`).join('')}</div>`
+    ? `<div class="gap-tag-list">${gaps.map(g => `<span class="gap-tag"><b>${e(g.keyword)}</b><em>${g.count} 次</em><button type="button" class="text-button" data-action="gap-to-campaign" data-keyword="${e(g.keyword)}">建征集专题</button><button type="button" class="text-button" data-action="clear-search-gap" data-keyword="${e(g.keyword)}" aria-label="清除热词">×</button></span>`).join('')}</div>`
     : deskEmpty('近期暂无搜不到货的缺口热词', '当同学搜索关键词返回 0 件商品时，会自动汇总到这里');
   return `<div class="kpi-grid">${kpis.map(kpiCard).join('')}</div>
     <section class="desk-panel">
@@ -501,7 +516,11 @@ function growthSection(data) {
       ${verifyRows}
     </section>
     <section class="desk-panel">
-      ${panelHead('供需缺口热词榜（同学们想买但还没人卖）')}
+      ${panelHead(`待核实放鸽子爽约报备（${noShowQueue.length}）`)}
+      ${noShowRows}
+    </section>
+    <section class="desk-panel">
+      ${panelHead('供需缺口热词榜（同学们想买但还没人卖）', gaps.length ? '<button type="button" class="btn ghost sm" data-action="clear-search-gap" data-keyword="">清空全部热词</button>' : '')}
       ${gapRows}
     </section>`;
 }

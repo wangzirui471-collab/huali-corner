@@ -116,12 +116,16 @@ export async function profile(id){
     Number(rep.no_show_count || 0) > 0 ? `近30天爽约 ${rep.no_show_count} 次` : ''
   ].filter(Boolean).join(' · ');
 
+  const recentReviews = Array.isArray(rep.recent_reviews) ? rep.recent_reviews : [];
+  const reviewHtml = recentReviews.length ? `<section class="panel seller-reviews-box"><div class="section-heading"><h2>买家真实评价 <small>${recentReviews.length} 条</small></h2></div><div class="review-cards">${recentReviews.slice(0, 6).map(rv => `<div class="review-card"><div class="review-head"><b>${e(rv.nickname || '同学')}</b><span class="review-stars">${'★'.repeat(Math.max(1, Math.min(5, Number(rv.rating)||5)))}</span><small>${date(rv.created)}</small></div><p>${e(rv.body)}</p></div>`).join('')}</div></section>` : '';
+
   shell(`${heading('同学主页','同学的转角','看看这位同学的公开信息和在售好物。')}
   <section class="panel profile-card">
     ${userAvatar(u,'large')}
     <div><h2>${e(u.nickname)}${u.campus_verified?'<span class="campus-badge is-verified">已认证在校生</span>':''}${u.warm_senior?'<span class="campus-badge is-warm">暖心学长</span>':''}${u.trusted?'<span class="trusted-pill">诚信客户</span>':''}</h2><p>${e(u.college)}${u.major?' · '+e(u.major):''}${u.education?' · '+e(u.education):''}</p><p>${e(u.bio||'让闲置遇到真正需要它的人。')}</p><div class="profile-rep-line"><span class="tag">信誉 ${u.score}/100</span><small>${e(repLine)}</small></div></div>
-    <div class="profile-card-actions">${connectBtn}<button type="button" class="btn ${u.following?'secondary':'primary'}" data-action="toggle-follow" data-id="${u.id}" data-on="${!u.following}">${u.following?'已关注':'+ 关注'}</button>${state.me?`<button type="button" class="btn ghost sm" data-action="block-user" data-id="${u.id}">拉黑此人</button>`:''}</div>
+    <div class="profile-card-actions">${connectBtn}<button type="button" class="btn ${u.following?'secondary':'primary'}" data-action="toggle-follow" data-id="${u.id}" data-on="${!u.following}">${u.following?'已关注':'+ 关注'}</button>${r.products.some(p=>p.status==='available')?`<button type="button" class="btn secondary sm" data-action="shop-poster" data-id="${u.id}">${icon('camera')}清仓长图</button>`:''}${state.me?`<button type="button" class="btn ghost sm" data-action="block-user" data-id="${u.id}">拉黑此人</button>`:''}</div>
   </section>
+  ${reviewHtml}
   <h2>在售商品</h2>
   <div class="product-grid">${products}</div>`,'me');
 }
@@ -255,6 +259,9 @@ export async function mine(){
       ${tile('profile/'+state.me.id,'user','公开主页',0)}
       ${tile('','check',state.me.campus_verified?'已认证在校生':'在校生认证',0,'data-action="campus-verify"','',false)}
       ${tile('','heart','我关注的卖家',0,'data-action="my-follows"','',false)}
+      ${tile('','search','我的求购',0,'data-action="my-wants"','',false)}
+      ${tile('','close','黑名单管理',0,'data-action="my-blocks"','',false)}
+      ${tile('','bell','提醒设置',0,'data-action="notify-prefs"','',false)}
       ${state.config.trial?tile('','shield','账号与安全',0,'data-action="change-password"'):''}
       ${tile('','ai','桌宠设置',0,'data-action="pet-settings"')}
       ${tile('support','message','帮助与客服',0)}

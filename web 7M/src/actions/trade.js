@@ -101,28 +101,33 @@ export const submits = {
   },
 
   'checkout-form': async ({ d }) => {
+    const chosen = String(d.checkout_ids || '')
+      .split(',')
+      .map(Number)
+      .filter(n => Number.isFinite(n) && n > 0);
+    const targetIds = chosen.length ? chosen : state.cart;
     const payload = {
-      product_ids:state.cart,
-      delivery:d.delivery,
-      address:d.address,
-      appointment:new Date(d.appointment).getTime()/1000,
+      product_ids: targetIds,
+      delivery: d.delivery,
+      address: d.address,
+      appointment: new Date(d.appointment).getTime() / 1000,
       // 同一笔订单重复提交时用它做幂等，避免生成两张单。
-      key:null
+      key: null
     };
     // 从「求购撮合」进来的订单带上求购编号，后端据此记 5% 撮合服务费。
-    if (state.pendingWant) payload.want_id = state.pendingWant.want;
-    const fingerprint = JSON.stringify({...payload, buyer:state.me?.id});
+    if (state.pendingWant && targetIds.includes(state.pendingWant.product)) payload.want_id = state.pendingWant.want;
+    const fingerprint = JSON.stringify({ ...payload, buyer: state.me?.id });
     if (!pendingCheckout || pendingCheckout.fingerprint !== fingerprint) {
-      pendingCheckout = {fingerprint, key:uid()};
+      pendingCheckout = { fingerprint, key: uid() };
     }
     payload.key = pendingCheckout.key;
     await api('/checkout', payload);
     pendingCheckout = null;
-    state.cart = [];
-    state.pendingWant = null;
+    state.cart = state.cart.filter(id => !targetIds.includes(id));
+    if (state.pendingWant && targetIds.includes(state.pendingWant.product)) state.pendingWant = null;
     saveCart();
     go('orders');
-    toast('订单已生成，当前仅模拟付款');
+    toast('已为你锁定商品并生成面交预约单！');
   },
 
   'reschedule-form': async ({ form, d }) => {

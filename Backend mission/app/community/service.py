@@ -111,9 +111,11 @@ class CommunityService(ValidationMixin):
             # 新加入的成员只算「加入之后」的未读：把已读位点拨到当前最新消息。
             c.execute('UPDATE members SET last_read_id=COALESCE((SELECT MAX(id) FROM messages WHERE room_id=?),0) WHERE room_id=? AND user_id=? AND last_read_id=0',(rid,rid,u))
             return dict(c.execute('SELECT * FROM rooms WHERE id=?',(rid,)).fetchone())
-    def private_room(self,u,peer):
+    def private_room(self,u,peer,product_id=0):
         peer=int(peer);self.profile(peer);self.require(peer!=u,'不能给自己发私信')
         self.require(not self.row('SELECT 1 FROM blocks WHERE (user_id=? AND target=?) OR (user_id=? AND target=?)',(u,peer,peer,u)),'对方暂不接受消息')
+        if product_id:
+            self.grant_trade_chat_pass(u,peer,product_id)
         pair=':'.join(map(str,sorted([u,peer])))
         with self.tx() as c:
             c.execute("INSERT OR IGNORE INTO rooms(kind,name,pair) VALUES('private',?,?)",(self.profile(peer)['nickname'],pair))
@@ -402,7 +404,8 @@ class CommunityService(ValidationMixin):
             # 客服会话豁免——顾客与客服无需互为好友，否则两边都发不出消息，
             # 客服功能直接不可用。
             if not room['support']:
-                self.require(self.is_friend(u,peer),'先加对方为好友才能聊天',403)
+                if not self.is_friend(u,peer):
+                    self.require(self.check_trade_chat_pass(u,peer,r),'先加对方为好友才能聊天',403)
             self.require(not self.row('SELECT 1 FROM blocks WHERE (user_id=? AND target=?) OR (user_id=? AND target=?)',(u,peer,peer,u)),'该会话已被屏蔽',403)
         # 聊天是反引流的主战场之一：群里一句「加微信」能带走一整群的人。
         # 私聊用另一套尺度——联系方式放行，站外平台/站外收款/违禁品照拦，

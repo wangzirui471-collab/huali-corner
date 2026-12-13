@@ -35,7 +35,7 @@ class TradeService(ValidationMixin):
             items=[]
             for p in products:
                 price=p['price'];offer=c.execute("SELECT amount FROM offers WHERE product_id=? AND buyer_id=? AND status='accepted' ORDER BY id DESC LIMIT 1",(p['id'],u)).fetchone()
-                if offer:price=offer['amount']
+                if offer:price=min(price,offer['amount'])
                 data=json.loads(p['data']);items.append({'id':p['id'],'title':p['title'],'price':price,'region':p['region'],'edition':data.get('edition',''),'notes':data.get('notes',''),'missing':data.get('missing',''),'accessories':data.get('accessories',''),'photo':data['photos'][0]['url']})
             subtotal=sum(p['price'] for p in items);fee=max(p['delivery_fee'] for p in products) if delivery=='delivery' else 0
             oid=c.execute('INSERT INTO orders(buyer_id,seller_id,items,subtotal,delivery_fee,total,delivery,address,appointment,status,created,request_key,want_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(u,seller,json.dumps(items,ensure_ascii=False),subtotal,fee,subtotal+fee,delivery,address,appointment,'awaiting_payment',time.time(),key,want['id'] if want is not None else None)).lastrowid
@@ -116,6 +116,8 @@ class TradeService(ValidationMixin):
                 c.execute("UPDATE products SET status='available' WHERE id=? AND status='reserved'",(pid,));restored.append(pid)
             else:
                 c.execute("UPDATE products SET status='removed',promoted_until=0 WHERE id=? AND status='reserved'",(pid,))
+        if restored:
+            self.notify_waitlist_on_release(c,restored)
         return restored
 
     @staticmethod

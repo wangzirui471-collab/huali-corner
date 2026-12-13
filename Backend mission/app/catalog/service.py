@@ -43,14 +43,21 @@ class CatalogService(ValidationMixin):
         price=self.cents(d.get('price'));fee=self.cents(d.get('delivery_fee',0),'送货费')
         delivery=d.get('delivery','pickup');self.require(delivery in ['pickup','delivery','both'],'请选择交付方式')
         region=self.text(d.get('region'),80,'自提/送货区域')
-        ids=d.get('photos',[]);self.require(isinstance(ids,list) and 3<=len(ids)<=9 and len(set(ids))==len(ids),'需要三张不同角度实拍图，最多九张')
+        ids=d.get('photos',[]);light_mode=bool(d.get('light_mode'))
+        min_photos=1 if light_mode else 3
+        self.require(isinstance(ids,list) and min_photos<=len(ids)<=9 and len(set(ids))==len(ids),'轻量发布至少需要一张实拍图，最多九张' if light_mode else '需要三张不同角度实拍图，最多九张')
         photos=[self.row('SELECT * FROM uploads WHERE id=?',(i,)) for i in ids]
         self.require(all(p and p['user_id']==u and not p['private'] for p in photos),'只能使用本人上传的公开商品图')
-        self.require({'front','side','top'}.issubset({p['angle'] for p in photos}),'请补齐正面、侧面和顶部照片')
+        angles={p['angle'] for p in photos}
+        if light_mode:
+            self.require('front' in angles,'请至少上传一张正面实拍图')
+        else:
+            self.require({'front','side','top'}.issubset(angles),'请补齐正面、侧面和顶部照片')
         self.require(len({p['digest'] for p in photos})==len(photos),'重复图片不能凑数')
         if d['category']=='books':
             for k,label in [('edition','版次'),('publisher','出版社'),('notes','笔记情况'),('missing','缺页情况'),('accessories','附件情况')]:self.text(d.get(k),100,label)
         clean={k:d.get(k,'') for k in ['edition','publisher','notes','missing','accessories','bought','condition','author','isbn','course','major','college']}
+        clean['multi_angle']={'front','side','top'}.issubset(angles)
         grade_term=str(d.get('grade_term') or '').strip()[:20]
         if grade_term:clean['grade_term']=grade_term
         bundle_tag=bool(d.get('bundle_tag'))
@@ -58,6 +65,11 @@ class CatalogService(ValidationMixin):
         if bundle_tag or bundle_note:
             clean['bundle_tag']=True
             clean['bundle_note']=bundle_note
+        swap_enabled=bool(d.get('swap_enabled'))
+        swap_want=str(d.get('swap_want') or '').strip()[:60]
+        if swap_enabled or swap_want:
+            clean['swap_enabled']=True
+            clean['swap_want']=swap_want
         wechat=str(d.get('contact_wechat') or '').strip()
         if wechat:
             self.require(WECHAT_RE.fullmatch(wechat),'微信号格式不正确（仅支持字母、数字及 _.-@，2~40 个字符）')
@@ -102,8 +114,15 @@ class CatalogService(ValidationMixin):
         if moderation and (u==r['seller_id'] or (u and self.profile(u)['role'] in ['support','admin'])):
             r['moderation']=moderation
         r['likes']=self.row("SELECT COUNT(*) n FROM reactions WHERE product_id=? AND kind='like'",(p,))['n']
+        r['favorites']=self.row("SELECT COUNT(*) n FROM reactions WHERE product_id=? AND kind='favorite'",(p,))['n']
         r['liked']=bool(u and self.row("SELECT 1 FROM reactions WHERE product_id=? AND user_id=? AND kind='like'",(p,u)))
         r['favorited']=bool(u and self.row("SELECT 1 FROM reactions WHERE product_id=? AND user_id=? AND kind='favorite'",(p,u)))
+        r['views']=self.get_product_views(p)
+        last_active=max(float(r.get('refreshed_at') or 0),float(r.get('created') or 0))
+        r['stale']=bool(r['status']=='available' and (time.time()-last_active)>30*86400)
+        wl=self.waitlist_status(u,p)
+        r['waitlist_count']=wl['count']
+        r['waitlisted']=wl['waitlisted']
         r['qa']=r.get('qa') if isinstance(r.get('qa'),list) else []
         rep=self.seller_reputation(r['seller_id'])
         r['reputation']=rep
@@ -155,19 +174,31 @@ class CatalogService(ValidationMixin):
             base=[p for p in base if int(p['seller_id']) in verified_ids]
         if str(f.get('bundle') or '')=='1':
             base=[p for p in base if bool(p.get('bundle_tag'))]
+        if str(f.get('swap') or '')=='1':
+            base=[p for p in base if bool(p.get('swap_enabled'))]
+        now=time.time()
+        if str(f.get('dropped') or '')=='1':
+            base=[p for p in base if float(p.get('price_dropped_at') or 0)>(now-7*86400) and int(p.get('original_price') or 0)>int(p.get('price') or 0)]
         grade_term=str(f.get('grade_term') or '').strip()
         if grade_term:
             base=[p for p in base if str(p.get('grade_term') or '')==grade_term]
         raw_q=str(f.get('q') or '').strip()
         q=raw_q.lower().split()
         if q:
-            base=[p for p in base if all(w in ' '.join(str(p.get(k,'')) for k in ['title','description','isbn','publisher','major','edition','grade_term','course','bundle_note','region']).lower() for w in q)]
+            base=[p for p in base if all(w in ' '.join(str(p.get(k,'')) for k in ['title','description','isbn','publisher','major','edition','grade_term','course','bundle_note','swap_want','region']).lower() for w in q)]
             if not base and page==1:
                 self.record_search_gap(raw_q)
         prefer_region=str(f.get('prefer_region') or '').strip()
-        now=time.time()
+        for p in base:
+            last_act=max(float(p.get('refreshed_at') or 0),float(p.get('created') or 0))
+            p['stale']=bool(p['status']=='available' and (now-last_act)>30*86400)
+            orig=int(p.get('original_price') or 0);curp=int(p.get('price') or 0)
+            p['price_dropped_amount']=(orig-curp) if (float(p.get('price_dropped_at') or 0)>(now-7*86400) and orig>curp) else 0
         if f.get('sort')=='price':base.sort(key=lambda p:p['price']+(p['delivery_fee'] if p['delivery']=='delivery' else 0))
         else:base.sort(key=lambda p:max(float(p.get('refreshed_at') or 0),float(p.get('created') or 0)),reverse=True)
+        # 超过 30 天未活跃的僵尸闲置温和下沉，不抢活跃好物位置
+        if not f.get('seller'):
+            base.sort(key=lambda p:1 if p.get('stale') else 0)
         if prefer_region:
             for p in base:
                 p['same_region']=prefer_region in str(p.get('region') or '')

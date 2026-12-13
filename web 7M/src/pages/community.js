@@ -58,21 +58,32 @@ export function postCard(p) {
 // 在「社区」和「论坛」各出现一次。社区只负责自由交流：发帖、动态、社群入口，
 // 并在首屏给出「去论坛求购」的明确入口，功能不丢、只是不再重复。
 export async function community(){
-  const posts = await api('/posts?limit=20');
+  const [posts, lostPosts] = await Promise.all([
+    api('/posts?limit=20'),
+    api('/posts?topic=' + encodeURIComponent('寻物启事') + '&limit=5').catch(() => [])
+  ]);
   state.postsFeed = posts;
+  const nowSec = Date.now() / 1000;
+  const recentLost = (lostPosts || []).filter(p => nowSec - Number(p.created || 0) <= 48 * 3600);
+  const lostWall = recentLost.length ? `<section class="lost-found-wall" aria-label="48小时公益寻物启事置顶墙">
+    <div class="lost-wall-head"><b>📢 48小时公益寻物 / 失物招领墙</b><small>捡到校园卡、耳机或钥匙？点下方评论帮同学早点找回</small></div>
+    <div class="lost-wall-list">${recentLost.map(p => `<div class="lost-wall-item"><b>${e(p.nickname)}</b><p>${e(p.body.slice(0, 88))}${p.body.length>88?'…':''}</p><small>${date(p.created)}</small></div>`).join('')}</div>
+  </section>` : '';
   shell(`
     <div class="community-hub">
       <section class="community-hero">
         <div class="community-hero-copy">
-          <span class="community-eyebrow">华立校园 · 交流广场</span>
-          <h1>校园社区</h1>
-          <p>自由交流，分享日常，也聊聊校园生活。</p>
+          <span class="community-eyebrow">华立校园广场 · 社区与论坛统一入口</span>
+          <h1>校园广场</h1>
+          <p>求购、寻物启事、拼车拼单、考研资料、代拿快递、交换人生一站互通。</p>
         </div>
         <div class="community-hero-actions">
-          <a class="community-cta primary" href="/forum/wants">${icon('search')}去论坛求购</a>
-          <a class="community-cta ghost" href="/forum">${icon('book')}逛论坛</a>
+          <a class="community-cta primary" href="/forum/wants">${icon('search')}校园求购</a>
+          <a class="community-cta ghost" href="/forum/errand">${icon('truck')}代拿快递</a>
+          <a class="community-cta ghost" href="/forum/exchange">${icon('refresh')}交换人生</a>
         </div>
       </section>
+      ${lostWall}
 
       <div class="community-grid">
         <section class="community-main">

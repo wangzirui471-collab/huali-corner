@@ -21,5 +21,12 @@ module.exports = {
     verifyHandoverCode: '/api/order/verify-code',
     reportNoShow: '/api/order/no-show',
     searchMessages: '/api/messages/search',
+    reopenSold: '/api/product/reopen-sold',
+    editProduct: '/api/product/edit',
+    productWaitlist: '/api/product/waitlist',
+    blocks: '/api/blocks',
+    myWants: '/api/my-wants',
+    closeWant: '/api/want/close',
+    notifyPrefs: '/api/notify/prefs',
   },
 };

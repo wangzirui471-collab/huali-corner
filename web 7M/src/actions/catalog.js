@@ -7,11 +7,12 @@ import { state, saveCart } from '../core/state.js';
 import { api } from '../core/http.js';
 import { go, render } from '../core/nav.js';
 import { modal, closeModal, confirmDialog } from '../core/shell.js';
-import { field } from '../components/forms.js';
+import { field, selectField } from '../components/forms.js';
 import { needLogin } from '../auth/login.js';
 import { compressImage } from '../core/image-compress.js';
 import { clearPublishDraft, rememberLastWechat } from '../pages/publish.js';
 import { pushSearchHistory, readMyZone, saveMyZone } from '../core/theme.js';
+import { openBundleShopPoster } from '../components/share-poster.js';
 
 export const clicks = {
   // 发布页「AI 帮我写」：按标题/分类/成色生成商品介绍，填进介绍框。
@@ -96,6 +97,7 @@ export const clicks = {
       return;
     }
     state.preferMyZone = !state.preferMyZone;
+    if (state.preferMyZone) state.zone = '';
     state.freeShelf = false;
     go(routePath().startsWith('home') ? routePath() : 'home');
   },
@@ -110,9 +112,48 @@ export const clicks = {
   'save-my-zone': b => {
     const val = saveMyZone(b.dataset.value || '');
     state.preferMyZone = Boolean(val);
+    if (val) state.zone = '';
     closeModal();
     toast(val ? `已设为 ${val==='教学综合区'?val:val+'区'}，同片区商品将优先置顶` : '已清除片区偏好');
     go(routePath().startsWith('home') ? routePath() : 'home');
+  },
+  'dismiss-welcome': () => {
+    try { localStorage.setItem('hc-guide-dismissed', '1'); } catch {}
+    $('#welcome-guide-bar')?.remove();
+  },
+  'toggle-dropped-only': () => {
+    state.droppedOnly = !state.droppedOnly;
+    state.freeShelf = false;
+    go(routePath().startsWith('home') ? routePath() : 'home');
+  },
+  'toggle-swap-only': () => {
+    state.swapOnly = !state.swapOnly;
+    state.freeShelf = false;
+    go(routePath().startsWith('home') ? routePath() : 'home');
+  },
+  'search-to-want': b => {
+    if (!needLogin()) return;
+    const kw = b.dataset.keyword || '';
+    modal(`<h2>一键发布校园求购单</h2>
+      <p class="muted">只要有同学新上架匹配「${e(kw)}」且在预算内的好物，系统会第一时间发通知提醒你！</p>
+      <form id="want-form">
+        ${field('求购物品名称 *', 'keyword', 'text', kw, 'required maxlength="40"')}
+        ${field('心理预算上限（元）*', 'budget', 'number', '30', 'required min="0.01" max="10000" step="0.01"')}
+        <label class="field"><span>补充要求（选填）</span><textarea name="description" maxlength="1000" placeholder="写明成色、版本或方便面交的片区…"></textarea></label>
+        <button class="btn primary full">发布求购单</button>
+      </form>`);
+  },
+  'fill-textbook-bundle': () => {
+    const form = $('#publish-form'); if (!form) return;
+    const bookRadio = form.querySelector('input[name="category"][value="books"]');
+    if (bookRadio) bookRadio.checked = true;
+    if (form.title && !form.title.value.trim()) form.title.value = '计科专业整学期必修教材打包（含重点笔记）';
+    if (form.description && !form.description.value.trim()) form.description.value = '本学期专业核心必修教材全套打包转让，含考试重点划记和复习提纲，成色良好无缺页，整套打包带走更划算！';
+    if (form.bundle_tag) form.bundle_tag.checked = true;
+    if (form.bundle_note) form.bundle_note.value = '整套专业教材一起带走更优惠，支持宿舍楼下自提';
+    if (form.grade_term && !form.grade_term.value) form.grade_term.value = '大二上';
+    form.dispatchEvent(new Event('change', { bubbles: true }));
+    toast('已套用专业教材打包模板，请核对书名与价格');
   },
   'toggle-verified-only': () => {
     state.verifiedOnly = !state.verifiedOnly;
@@ -159,6 +200,7 @@ export const clicks = {
   'zone-filter': b => {
     const zone = b.dataset.value || '';
     state.zone = state.zone === zone ? '' : zone;
+    if (state.zone) state.preferMyZone = false;
     state.freeShelf = false;
     state.homeLimit = 40;
     go(routePath() === 'home/free' ? 'home' : (routePath().startsWith('home') ? routePath() : 'home'));
@@ -177,6 +219,8 @@ export const clicks = {
     state.bundleOnly = false;
     state.verifiedOnly = false;
     state.preferMyZone = false;
+    state.droppedOnly = false;
+    state.swapOnly = false;
     state.homeLimit = 40;
     go(routePath().startsWith('home') ? routePath() : 'home');
   },
@@ -291,10 +335,58 @@ export const clicks = {
     await render();
   },
   'mark-sold': async (b, id) => {
-    if (!await confirmDialog('确认标记为「已出」？已出商品会保留记录并加盖「已出」印章，不再接受新联系和下单。', {title:'标记商品已出', okText:'确认标记已出'})) return;
+    if (!await confirmDialog('确认标记为「已出」？已出商品会保留记录并加盖「已出」印章，如后续需要也可一键撤销恢复在售。', {title:'标记商品已出', okText:'确认标记已出'})) return;
     await api('/product/mark-sold', {id});
     toast('已标记为「已出」');
     await render();
+  },
+  'reopen-sold': async (b, id) => {
+    if (!await confirmDialog('确认撤销「已出」印章并重新恢复在售？商品活跃时间也会同步刷新。', {title:'恢复在售', okText:'确认恢复'})) return;
+    await api('/product/reopen-sold', {id});
+    toast('已恢复在售状态！');
+    await render();
+  },
+  'edit-product': async (b, id) => {
+    const p = await api('/product?id=' + id);
+    modal(`<h2>编辑在售商品</h2>
+      <p class="muted">修改立即生效；若下调售价，会自动通知所有收藏和点赞过这件商品的同学。</p>
+      <form id="edit-product-form" data-id="${id}">
+        ${field('商品标题 *', 'title', 'text', p.title || '', 'required maxlength="80"')}
+        <div class="form-grid">
+          ${selectField('分类', 'category', [['books','二手书'],['living','宿舍生活'],['sports','运动闲置'],['electronics','电子产品']])}
+          ${field('售价（元）*', 'price', 'number', ((p.price || 0) / 100).toFixed(2), 'required min="0" max="10000" step="0.01"')}
+          ${selectField('交付方式', 'delivery', [['both','自提 / 送货均可'],['pickup','仅自提'],['delivery','仅送货']])}
+          ${field('送货费（元）', 'delivery_fee', 'number', ((p.delivery_fee || 0) / 100).toFixed(2), 'min="0" max="10000" step="0.01"')}
+        </div>
+        ${field('自提 / 交付公共区域 *', 'region', 'text', p.region || '', 'required maxlength="80"')}
+        ${field('成色说明', 'condition', 'text', p.condition || '', 'maxlength="40"')}
+        <label class="field"><span>商品介绍 *</span><textarea name="description" required maxlength="3000" rows="4">${e(p.description || '')}</textarea></label>
+        <div class="bundle-box">
+          <label class="bundle-check"><input type="checkbox" name="bundle_tag" value="1"${p.bundle_tag ? ' checked' : ''}><span>毕业清仓 / 多件打包特惠</span></label>
+          <input name="bundle_note" type="text" maxlength="80" value="${e(p.bundle_note || '')}" placeholder="打包优惠说明（选填）">
+          <label class="bundle-check"><input type="checkbox" name="swap_enabled" value="1"${p.swap_enabled ? ' checked' : ''}><span>支持校园以物换物</span></label>
+          <input name="swap_want" type="text" maxlength="60" value="${e(p.swap_want || '')}" placeholder="想换什么（选填）">
+        </div>
+        <button class="btn primary full">保存修改</button>
+      </form>`);
+    const f = $('#edit-product-form');
+    if (f?.category) f.category.value = p.category || 'living';
+    if (f?.delivery) f.delivery.value = p.delivery || 'both';
+  },
+  'join-waitlist': async (b, id) => {
+    if (!needLogin()) return;
+    const on = b.dataset.on === 'true';
+    const r = await api('/product/waitlist', { id, on });
+    toast(r.waitlisted ? '已加入排队候补！若当前订单取消或超时，系统会第一时间通知你' : '已退出排队候补');
+    await render();
+  },
+  'shop-poster': async (b, id) => {
+    const sid = id || state.me?.id;
+    if (!sid) return;
+    const prof = await api('/profile?id=' + sid);
+    const items = (prof.products || []).filter(p => p.status === 'available');
+    const url = `${location.origin}/profile/${sid}`;
+    await openBundleShopPoster({ nickname: prof.user?.nickname, college: prof.user?.college, items, profileUrl: url });
   },
   'quick-price': (b, id) => {
     const curYuan = b.dataset.price || '0';
@@ -336,17 +428,17 @@ export const clicks = {
           <button type="button" class="btn primary full" data-action="copy-contact" data-wechat="${e(res.wechat)}" data-title="${e(title)}">一键复制微信号并带入商品名</button>
         </div>
         <div class="notice">请在校园公共场所当面验货交接，尽量在站内下单保留交易记录。</div>
-        <button type="button" class="btn secondary full" data-action="chat" data-id="${p.seller_id}">也可以直接站内私聊卖家</button>`);
+        <button type="button" class="btn secondary full" data-action="chat" data-id="${p.seller_id}" data-product="${p.id}">也可以免加好友直接站内咨询卖家</button>`);
     } else {
       const noteText = `你好，我想买你在转角发布的【${title}】，请问还在吗？`;
       modal(`<h2>联系卖家</h2>
-        <p class="muted">卖家暂未登记微信，你可以直接复制求购话术或通过站内私聊联系对方。</p>
+        <p class="muted">卖家暂未登记微信，你可以直接复制求购话术或通过站内私聊免加好友咨询对方。</p>
         <div class="contact-unlock-box">
           <small>快捷沟通话术</small>
           <p>${e(noteText)}</p>
           <button type="button" class="btn secondary full" data-action="copy-contact" data-wechat="${e(noteText)}" data-title="${e(title)}" data-note-only="1">复制求购话术</button>
         </div>
-        <button type="button" class="btn primary full" data-action="chat" data-id="${p.seller_id}">去站内私聊卖家</button>`);
+        <button type="button" class="btn primary full" data-action="chat" data-id="${p.seller_id}" data-product="${p.id}">去站内免加好友咨询卖家</button>`);
     }
   },
   'copy-contact': async b => {
@@ -411,8 +503,11 @@ export const submits = {
     const payload = {
       ...d,
       contact_wechat: contactWechat,
+      light_mode: Boolean(d.light_mode),
       bundle_tag: Boolean(d.bundle_tag),
       bundle_note: String(d.bundle_note || '').trim(),
+      swap_enabled: Boolean(d.swap_enabled),
+      swap_want: String(d.swap_want || '').trim(),
       grade_term: String(d.grade_term || '').trim(),
       photos:uploads,
       price:Math.round(Number(d.price)*100),
@@ -458,7 +553,28 @@ export const submits = {
   'quick-price-form': async ({ form, d }) => {
     const r = await api('/product/price', { id: Number(form.dataset.id), price: Math.round(Number(d.price) * 100) });
     closeModal();
-    toast(r.dropped && r.notified ? `已降价并通知了 ${r.notified} 位收藏/点赞同学！` : '商品价格已更新');
+    const offerTip = r.active_offers ? '（已有买家还价将按更低价结算）' : '';
+    toast((r.dropped && r.notified ? `已降价并通知了 ${r.notified} 位收藏/点赞同学！` : '商品价格已更新') + offerTip);
+    await render();
+  },
+  'edit-product-form': async ({ form, d, fd }) => {
+    await api('/product/edit', {
+      id: Number(form.dataset.id),
+      title: d.title,
+      category: d.category,
+      price: Math.round(Number(d.price) * 100),
+      delivery: d.delivery,
+      delivery_fee: Math.round(Number(d.delivery_fee || 0) * 100),
+      region: d.region,
+      condition: d.condition || '',
+      description: d.description,
+      bundle_tag: fd.has('bundle_tag'),
+      bundle_note: d.bundle_note || '',
+      swap_enabled: fd.has('swap_enabled'),
+      swap_want: d.swap_want || '',
+    });
+    closeModal();
+    toast('商品信息已更新');
     await render();
   },
   'qa-ask-form': async ({ form, d }) => {

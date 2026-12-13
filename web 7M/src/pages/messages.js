@@ -436,7 +436,14 @@ const NOTE_META = {
   price_drop: ['tag', 'ok'], want_match: ['search', 'ok'],
   seller_new: ['plus', 'info'], handover_remind: ['clock', 'warn'],
   campus_verify: ['shield', 'ok'], no_show_report: ['alert', 'danger'],
+  no_show_confirmed: ['alert', 'danger'], waitlist_open: ['bell', 'ok'],
   contact_unlock: ['user', 'info']
+};
+
+const NOTICE_GROUPS = {
+  trade: ['order_created','order_paid','order_completed','order_cancelled','order_delivered','order_updated','order_change_result','order_reschedule','order_handover','order_timeout','handover_remind','no_show_report','no_show_confirmed','refund','refund_approved','refund_rejected','refund_done','ticket','ticket_filed','ticket_refund','ticket_reply','ticket_resolved'],
+  market: ['qa_question','qa_answer','price_drop','want_match','seller_new','waitlist_open','contact_unlock','product_moderate','product_review'],
+  social: ['post_reply','mention','friend_request','friend_accepted','friend_rejected','campus_verify','credit','content_removed','support_reply']
 };
 
 // 每条通知点进去该落到哪。按「引用越精确越优先」：
@@ -473,18 +480,20 @@ function waitForPostCard(id, timeout = 3000){
 
 // 通知中心：沿用原来的数据，套微信聊天窗的壳。
   const noticePanel = noticeView ? `
-    <header class="wx-chat-head"><div class="wx-head-title"><h3>订单与售后通知</h3><small>打开本页即视为已读；下单、付款、交付、售后、社区的回复与@都会提醒你</small></div></header>
-    <div class="wx-stream notice-stream">${notices.items.map(n => {
+    <header class="wx-chat-head"><div class="wx-head-title"><h3>通知中心</h3><small>${notices.unread ? `当前有 ${notices.unread} 条未读，点击条目或点右侧一键标已读` : '全部通知已读'}</small></div>${notices.unread ? `<div class="wx-head-actions"><button type="button" class="btn secondary sm" id="wx-mark-all-read">全部标已读</button></div>` : ''}</header>
+    <div class="notice-filter-bar" id="notice-filter-bar" role="group" aria-label="通知分类">
+      <button type="button" class="quick-pill active" data-notice-cat="all">全部（${notices.items.length}）</button>
+      <button type="button" class="quick-pill" data-notice-cat="trade">交易与面交</button>
+      <button type="button" class="quick-pill" data-notice-cat="market">问答 / 降价 / 候补</button>
+      <button type="button" class="quick-pill" data-notice-cat="social">社区 / 好友 / 认证</button>
+    </div>
+    <div class="wx-stream notice-stream" id="notice-stream">${notices.items.map(n => {
       const [ic, tone] = NOTE_META[n.kind] || ['bell', 'mute'];
       const link = n.order_id ? `订单 #${n.order_id}` : n.ticket_id ? `工单 #${n.ticket_id}` : n.post_id ? `帖子 #${n.post_id}` : n.product_id ? `商品 #${n.product_id}` : '';
-      // 打开通知页即视为已读（下方会自动标记并清角标），所以这里一律渲染成
-      // 已读样式——不再保留黄色高亮。之前「保留高亮到下次打开」的设计
-      // 被用户反馈为困惑：点开看到了黄色，点它又没反应，像坏了。
-      // 现在每条带目标的通知都是可点的整行：有 data-go 的走路由（工单/商品/
-      // 订单/客服/诚信页），帖子类留 data-post 由本页监听转社区并展开评论。
+      const grp = NOTICE_GROUPS.trade.includes(n.kind) ? 'trade' : (NOTICE_GROUPS.market.includes(n.kind) ? 'market' : 'social');
       const t = noticeTarget(n);
       const jump = t ? (t.post ? ` data-post="${t.post}"` : ` data-go="${t.go}"`) : '';
-      return `<div class="notice-item${t?' can-jump':''}"${jump}${t?' role="link" tabindex="0"':''}><span class="notice-ic" data-tone="${tone}">${icon(ic)}</span><div><p>${e(n.body)}</p><small>${date(n.created)}${link?' · '+e(link):''}</small></div>${t?`<span class="notice-jump">${icon('arrow')}</span>`:''}</div>`;
+      return `<div class="notice-item${t?' can-jump':''}${!n.read_at?' is-unread':''}" data-nid="${n.id}" data-ncat="${grp}"${jump}${t?' role="link" tabindex="0"':''}><span class="notice-ic" data-tone="${tone}">${icon(ic)}</span><div><p>${e(n.body)}</p><small>${date(n.created)}${link?' · '+e(link):''}${!n.read_at?' · 未读':''}</small></div>${t?`<span class="notice-jump">${icon('arrow')}</span>`:''}</div>`;
     }).join('')
       || '<div class="wx-sys">暂无通知</div>'}</div>` : '';
 
@@ -537,13 +546,37 @@ function waitForPostCard(id, timeout = 3000){
   // 通知中心的未读是「打开即已读」：点开就自动全部标记已读并清掉顶栏与
   // 「我的」页角标。列表本身直接渲染成已读样式——曾试过「保留高亮到下次
   // 打开让用户知道刚才哪些没读」，被用户反馈为困惑：看到黄色去点又没反应。
-  if (noticeView && notices.unread > 0){
-    api('/notifications', {}).then(() => {
+  if (noticeView){
+    $('#notice-filter-bar')?.addEventListener('click', ev => {
+      const btn = ev.target.closest('[data-notice-cat]');
+      if (!btn) return;
+      const cat = btn.dataset.noticeCat;
+      document.querySelectorAll('#notice-filter-bar [data-notice-cat]').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('#notice-stream .notice-item').forEach(el => {
+        el.hidden = (cat !== 'all' && el.dataset.ncat !== cat);
+      });
+    });
+    $('#wx-mark-all-read')?.addEventListener('click', async () => {
+      await api('/notifications', {});
       notices.unread = 0;
       notices.items.forEach(n => { n.read_at = n.read_at || 1; });
+      document.querySelectorAll('#notice-stream .notice-item.is-unread').forEach(el => el.classList.remove('is-unread'));
+      $('#wx-mark-all-read')?.remove();
       renderRoomList(rooms, notices, activeId);
       refreshBadges(true);
-    }).catch(() => {});
+      toast('全部通知已标记为已读');
+    });
+    document.querySelectorAll('#notice-stream .notice-item[data-nid]').forEach(el => el.addEventListener('click', () => {
+      const nid = Number(el.dataset.nid);
+      if (el.classList.contains('is-unread') && nid) {
+        el.classList.remove('is-unread');
+        api('/notifications', { id: nid }).then(() => {
+          notices.unread = Math.max(0, (notices.unread || 0) - 1);
+          renderRoomList(rooms, notices, activeId);
+          refreshBadges(true);
+        }).catch(() => {});
+      }
+    }));
   }
 
   // 帖子类通知：跳到社区页并就地展开那条帖子的评论区（手风琴逻辑复用

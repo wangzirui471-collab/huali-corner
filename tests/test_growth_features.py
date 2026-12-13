@@ -202,6 +202,76 @@ class GrowthFeaturesTest(unittest.TestCase):
         self.assertEqual(rec['category'], 'books')
         self.assertTrue(rec['title'])
         self.assertGreater(rec['price'], 0)
+        # 清理热词
+        self.m.clear_search_gap(self.admin, '复古胶片机')
+        self.assertFalse(any(g['keyword'] == '复古胶片机' for g in self.m.admin_analytics(self.admin)['search_gaps']))
+
+    def test_trade_chat_bypass_friend_gate_and_strict_stranger_gate(self):
+        # 未经过商品页的陌生人私聊仍必须加好友
+        room_plain = self.m.private_room(self.buyer, self.seller)
+        with self.assertRaises(DomainError):
+            self.m.send_message(self.buyer, room_plain['id'], '你好', 'plain-1')
+        # 从商品页发起交易咨询私聊：非好友允许发 5 条，第 6 条拦截，卖家回复后畅通
+        pid = self._publish(self.seller, title='宿舍折叠桌', price=3500, category='living', seed_bias=40)
+        room = self.m.private_room(self.buyer, self.seller, product_id=pid)
+        for i in range(5):
+            self.m.send_message(self.buyer, room['id'], f'咨询问题{i}', f'tc-{i}')
+        with self.assertRaises(DomainError):
+            self.m.send_message(self.buyer, room['id'], '第六条', 'tc-6')
+        self.m.send_message(self.seller, room['id'], '还在的，随时可看', 'tc-reply')
+        self.m.send_message(self.buyer, room['id'], '太好了明天见', 'tc-after-reply')
+
+    def test_light_publish_edit_reopen_waitlist_offer_min_and_reviews(self):
+        # 轻量发布：1 张正面实拍即可发布，支持以物换物
+        f1 = self.m.add_upload(self.seller, make_photo((155, 88, 33)), 'front')['id']
+        pid = self.m.publish(self.seller, {
+            'title': '快充数据线', 'description': '闲置全新未拆封，支持换物。',
+            'category': 'electronics', 'price': 2000, 'delivery_fee': 0, 'delivery': 'pickup',
+            'region': 'A2 · 楼下', 'photos': [f1], 'light_mode': True,
+            'swap_enabled': True, 'swap_want': '高数下册',
+        })['id']
+        self.assertTrue(any(p['id'] == pid for p in self.m.products(self.buyer, {'swap': '1'})))
+        # 在线编辑 + 降价进入捡漏区 + 与已接受报价取低价
+        of = self.m.offer(self.buyer, pid, 1800)
+        self.m.accept_offer(self.seller, of['id'], True)
+        edited = self.m.edit_product(self.seller, pid, {'title': '快充数据线降价出', 'price': 1200})
+        self.assertEqual(edited['title'], '快充数据线降价出')
+        self.assertTrue(any(p['id'] == pid for p in self.m.products(self.buyer, {'dropped': '1'})))
+        # 下单取 min(1200, 1800) = 1200，不会按旧的高报价 1800 结算
+        order = self.m.checkout(self.buyer, {'product_ids': [pid], 'delivery': 'pickup', 'appointment': time.time() + 3600, 'key': 'min-price-1'})
+        self.assertEqual(order['subtotal'], 1200)
+        # 另一名同学排队候补 -> 订单取消释放库存后收到候补通知
+        self.m.join_waitlist(self.admin, pid, True)
+        self.assertEqual(self.m.waitlist_status(self.admin, pid)['count'], 1)
+        self.m.order_action(self.buyer, order['id'], 'cancel', {})
+        self.assertTrue(any(n['kind'] == 'waitlist_open' for n in self.m.notifications(self.admin)['items']))
+        # 手动标记已出 -> 撤销恢复在售
+        self.m.mark_product_sold(self.seller, pid)
+        reopened = self.m.reopen_sold_product(self.seller, pid)
+        self.assertEqual(reopened['status'], 'available')
+
+    def test_blocks_my_wants_no_show_decide_and_notify_prefs(self):
+        # 黑名单管理
+        self.m.block(self.buyer, self.seller, True)
+        self.assertEqual([b['id'] for b in self.m.blocked_users(self.buyer)], [self.seller])
+        # 我的求购与手动关闭
+        w = self.m.create_want(self.buyer, {'keyword': '静音鼠标', 'budget': 5000})
+        self.assertTrue(any(x['id'] == w['id'] for x in self.m.my_wants(self.buyer)))
+        self.m.close_want(self.buyer, w['id'])
+        self.assertEqual(self.m.row('SELECT status FROM wants WHERE id=?', (w['id'],))['status'], 'closed')
+        # 爽约报备 -> 管理员一键核实记入 30 天爽约次数
+        pid = self._publish(self.seller, title='羽毛球拍', price=4000, category='sports', seed_bias=50)
+        order = self.m.checkout(self.buyer, {'product_ids': [pid], 'delivery': 'pickup', 'appointment': time.time() + 3600, 'key': 'ns-dec-1'})
+        self.m.order_action(self.buyer, order['id'], 'pay', {})
+        with self.m.tx() as c:
+            c.execute('UPDATE orders SET appointment=? WHERE id=?', (time.time() - 600, order['id']))
+        rep = self.m.report_no_show(self.buyer, order['id'], '卖家放鸽子没来')
+        self.m.decide_no_show(self.admin, rep['ticket_id'], True, '核实属实')
+        self.assertEqual(self.m.seller_reputation(self.seller)['no_show_count'], 1)
+        # 提醒偏好读写
+        saved = self.m.save_notify_prefs(self.buyer, {'email': 'me@huali.edu.cn', 'email_enabled': True, 'price_drop': True})
+        self.assertTrue(saved['email_enabled'])
+        self.assertEqual(self.m.get_notify_prefs(self.buyer)['email'], 'me@huali.edu.cn')
 
 
 if __name__ == '__main__':

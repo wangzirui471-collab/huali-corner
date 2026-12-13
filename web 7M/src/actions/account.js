@@ -19,6 +19,8 @@ import { api } from '../core/http.js';
 import { go, render } from '../core/nav.js';
 import { confirmDialog, modal, closeModal } from '../core/shell.js';
 import { field } from '../components/forms.js';
+import { compressImage } from '../core/image-compress.js';
+import { money } from '../core/format.js';
 import { loginModal, trialLoginModal, changePasswordModal, recoveryNotice, setLogin, clearAccount } from '../auth/login.js';
 import { pbkdf2Hex, randomSaltHex } from '../core/pbkdf2.js';
 
@@ -83,10 +85,11 @@ export const clicks = {
       return;
     }
     modal(`<h2>申请在校生身份核验</h2>
-      <p class="muted">通过审核后点亮「已认证在校生」专属徽章。仅用于校内身份核验，请勿提交身份证原件或敏感密码。</p>
+      <p class="muted">通过审核后点亮「已认证在校生」专属徽章。仅用于校内身份核验，上传证件照片时请遮盖身份证号等敏感信息。</p>
       <form id="campus-verify-form">
         ${field('学院、班级或学号后四位说明 *', 'student_hint', 'text', '', 'required maxlength="80" placeholder="例如：计算机工程学院 23计科2班 学号尾号 0418"')}
         ${field('校园邮箱（选填）', 'campus_email', 'email', '', 'maxlength="80" placeholder="可选填写学校邮箱加速审核"')}
+        <label class="field"><span>打码学生证 / 校园卡 / 教务截图（选填，仅审核客服可见）</span><input type="file" name="proof_file" accept="image/jpeg,image/png,image/webp"><small>图片加密保存为私密凭证，绝不对外公开。</small></label>
         <button class="btn primary full">提交核验申请</button>
       </form>`);
   },
@@ -102,6 +105,57 @@ export const clicks = {
         </a>
         <button type="button" class="btn ghost sm" data-action="toggle-follow" data-id="${s.seller_id}" data-on="false">取关</button>
       </div>`).join('')}</div>` : '<p class="muted">还没有关注任何同学。在商品详情或同学主页点「+ 关注」即可追踪毕业清仓与教材上新。</p>'}`);
+  },
+
+  'my-blocks': async () => {
+    const list = await api('/blocks');
+    modal(`<h2>黑名单管理 <small>${list.length} 人</small></h2>
+      <p class="muted">被拉黑同学的商品、社区帖子、评论都会自动隐藏，且双方无法互发私信。随时可以解除拉黑。</p>
+      ${list.length ? `<div class="follows-list">${list.map(b => `<div class="follow-row">
+        <div class="follow-main"><b>${e(b.nickname)}</b><small>${e(b.college || '华立学院')}</small></div>
+        <button type="button" class="btn secondary sm" data-action="unblock-user" data-id="${b.id}">解除拉黑</button>
+      </div>`).join('')}</div>` : '<p class="muted">当前黑名单为空。</p>'}`);
+  },
+
+  'unblock-user': async (b, id) => {
+    await api('/block', { target: id, enabled: false });
+    toast('已解除拉黑，对方内容现已恢复可见');
+    clicks['my-blocks']();
+  },
+
+  'my-wants': async () => {
+    const list = await api('/my-wants');
+    modal(`<h2>我的求购清单 <small>${list.length} 条</small></h2>
+      <p class="muted">如果已经买到想要的物品，请点击「已买到 · 关闭」停止继续推送新品匹配通知。</p>
+      ${list.length ? `<div class="follows-list">${list.map(w => `<div class="follow-row">
+        <div class="follow-main">
+          <b>求购「${e(w.keyword)}」 · 预算 ¥${money(w.budget)}</b>
+          <small>状态：${w.status === 'open' ? '寻找中（有新品自动提醒）' : (w.status === 'matched' ? '已撮合成交' : '已关闭')}</small>
+        </div>
+        ${w.status === 'open' ? `<button type="button" class="btn secondary sm" data-action="close-my-want" data-id="${w.id}">已买到 · 关闭</button>` : ''}
+      </div>`).join('')}</div>` : '<p class="muted">你还没有发布过求购单。</p>'}`);
+  },
+
+  'close-my-want': async (b, id) => {
+    await api('/want/close', { id });
+    toast('求购单已关闭，不再推送新品提醒');
+    clicks['my-wants']();
+  },
+
+  'notify-prefs': async () => {
+    const p = await api('/notify/prefs');
+    modal(`<h2>消息与站外提醒偏好</h2>
+      <p class="muted">配置你的提醒偏好与常用校园邮箱；站内通知实时推送，站外邮件/订阅推送将在校园服务通道启用后自动生效。</p>
+      <form id="notify-prefs-form">
+        ${field('常用校园邮箱（选填）', 'email', 'email', p.email || '', 'maxlength="80" placeholder="例如：yourname@huali.edu.cn"')}
+        <div class="bundle-box">
+          <label class="bundle-check"><input type="checkbox" name="email_enabled" value="1"${p.email_enabled ? ' checked' : ''}><span>允许向上述邮箱发送重要交易与降价提醒</span></label>
+          <label class="bundle-check"><input type="checkbox" name="price_drop" value="1"${p.price_drop ? ' checked' : ''}><span>收藏商品降价提醒</span></label>
+          <label class="bundle-check"><input type="checkbox" name="qa_reply" value="1"${p.qa_reply ? ' checked' : ''}><span>公开提问与卖家回复提醒</span></label>
+          <label class="bundle-check"><input type="checkbox" name="handover" value="1"${p.handover ? ' checked' : ''}><span>面交前 30 分钟准时赴约提醒</span></label>
+        </div>
+        <button class="btn primary full">保存提醒偏好</button>
+      </form>`);
   }
 };
 
@@ -148,11 +202,39 @@ export const submits = {
     await render();
   },
 
-  'campus-verify-form': async ({ d }) => {
-    const r = await api('/verify/campus', { student_hint: d.student_hint, campus_email: d.campus_email || '' });
+  'campus-verify-form': async ({ d, fd }) => {
+    let proof_upload_id = '';
+    const file = fd.get('proof_file');
+    if (file && file.size > 0) {
+      const compressed = await compressImage(file, { maxWidth: 1280, quality: 0.8 });
+      let content = compressed.base64;
+      if (!content) {
+        content = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+          reader.onerror = reject;
+          reader.readAsDataURL(compressed.file);
+        });
+      }
+      const up = await api('/upload', { content, angle: 'proof', private: true });
+      proof_upload_id = up.id || '';
+    }
+    const r = await api('/verify/campus', { student_hint: d.student_hint, campus_email: d.campus_email || '', proof_upload_id });
     closeModal();
     toast(`认证申请已提交（工单 #${r.ticket_id}），审核结果将站内通知你`);
     await render();
+  },
+
+  'notify-prefs-form': async ({ d, fd }) => {
+    await api('/notify/prefs', {
+      email: d.email || '',
+      email_enabled: fd.has('email_enabled'),
+      price_drop: fd.has('price_drop'),
+      qa_reply: fd.has('qa_reply'),
+      handover: fd.has('handover'),
+    });
+    closeModal();
+    toast('提醒偏好已保存');
   }
 };
 

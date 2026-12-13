@@ -1,7 +1,7 @@
 """增长、信任与交易闭环扩展服务（零改旧表，复用既有扩展字段与键值表）。"""
 import hashlib, json, re, secrets, time
 from ..core.errors import ValidationMixin, DomainError
-from ..moderation import scan_text, message_for
+from ..moderation import scan_text, scan_product, message_for, report_of
 
 GRADE_TERMS = (
     '大一上', '大一下', '大二上', '大二下',
@@ -180,7 +180,8 @@ class GrowthService(ValidationMixin):
                         product_id=pid,
                     )
                     notified += 1
-        return {'ok': True, 'id': pid, 'old_price': old_price, 'price': new_price, 'dropped': dropped, 'notified': notified}
+        active_offers = self.row("SELECT COUNT(*) n FROM offers WHERE product_id=? AND status='accepted'", (pid,))['n']
+        return {'ok': True, 'id': pid, 'old_price': old_price, 'price': new_price, 'dropped': dropped, 'notified': notified, 'active_offers': int(active_offers or 0)}
 
     # --- 求购单自动匹配新上架提醒（#3） ------------------------------------
     def notify_matching_wants(self, seller_id, pid, title, description, category, price):
@@ -454,11 +455,21 @@ class GrowthService(ValidationMixin):
         completed_orders = self.row("SELECT COUNT(*) n FROM orders WHERE seller_id=? AND status='completed'", (sid,))['n']
         sold_count = max(int(sold_products or 0), int(completed_orders or 0))
         rev_rows = self.rows(
-            "SELECT r.rating FROM reviews r JOIN orders o ON o.id=r.order_id WHERE o.seller_id=? AND r.user_id=o.buyer_id",
+            "SELECT r.rating,r.body,r.created,u.nickname FROM reviews r JOIN orders o ON o.id=r.order_id JOIN users u ON u.id=r.user_id WHERE o.seller_id=? AND r.user_id=o.buyer_id ORDER BY r.id DESC",
             (sid,),
         )
         review_count = len(rev_rows)
         good_rate = round(sum(1 for x in rev_rows if int(x['rating'] or 0) >= 4) * 100 / review_count) if review_count else None
+        recent_reviews = []
+        for x in rev_rows[:8]:
+            nick = str(x.get('nickname') or '同学')
+            masked = nick[0] + '***' if len(nick) > 1 else nick + '*'
+            recent_reviews.append({
+                'rating': int(x.get('rating') or 5),
+                'body': str(x.get('body') or '')[:160],
+                'nickname': masked,
+                'created': float(x.get('created') or 0),
+            })
         # 平均回复速度估算：从近 10 个私聊房间的最新问答对计算中位响应分钟数
         avg_reply_min = self._estimate_reply_minutes(sid)
         no_show = self.row(
@@ -473,6 +484,7 @@ class GrowthService(ValidationMixin):
             'warm_senior': int(free_gifted or 0) >= 1,
             'review_count': review_count,
             'good_rate': good_rate,
+            'recent_reviews': recent_reviews,
             'avg_reply_min': avg_reply_min,
             'no_show_count': int(no_show or 0),
             'campus_verified': verified,
@@ -771,7 +783,281 @@ class GrowthService(ValidationMixin):
             'search_gaps': gap_list[:15],
             'campaign': self.get_campaign(),
             'verify_queue': self.campus_verify_queue(staff_u),
+            'no_show_queue': self.no_show_queue(staff_u),
         }
+
+    # --- 交易咨询免加好友临时通行证（解决商品页私聊与好友门禁冲突） --------
+    def grant_trade_chat_pass(self, u, peer, product_id):
+        pid = int(product_id or 0)
+        if not pid:
+            return False
+        p = self.row("SELECT id,seller_id,title,status FROM products WHERE id=?", (pid,))
+        if not p or int(p['seller_id']) != int(peer) or p['status'] != 'available':
+            return False
+        pair = ':'.join(map(str, sorted([int(u), int(peer)])))
+        key = f'tchat:{pair}'
+        payload = {'buyer_id': int(u), 'seller_id': int(peer), 'product_id': pid, 'title': str(p['title'] or '')[:40], 'created': time.time()}
+        with self.tx() as c:
+            self._set_setting_json(c, key, payload)
+        return True
+
+    def check_trade_chat_pass(self, u, peer, room_id):
+        pair = ':'.join(map(str, sorted([int(u), int(peer)])))
+        info = self._setting_json(f'tchat:{pair}', None)
+        if not isinstance(info, dict):
+            return False
+        seller_id = int(info.get('seller_id') or 0)
+        if int(u) == seller_id:
+            return True
+        replied = self.row("SELECT 1 FROM messages WHERE room_id=? AND user_id=? AND removed=0 LIMIT 1", (int(room_id), seller_id))
+        if replied:
+            return True
+        sent = self.row("SELECT COUNT(*) n FROM messages WHERE room_id=? AND user_id=? AND removed=0", (int(room_id), int(u)))['n']
+        self.require(int(sent or 0) < 5, '对方回复前最多可发送 5 条交易咨询，也可以发送好友申请', 429)
+        return True
+
+    # --- 手动标记已出撤销恢复在售 -------------------------------------------
+    def reopen_sold_product(self, u, pid):
+        pid = int(pid)
+        p = self.row('SELECT * FROM products WHERE id=?', (pid,))
+        self.require(p, '商品不存在', 404)
+        self.require(p['seller_id'] == u, '只能管理自己发布的商品', 403)
+        self.require(p['status'] == 'sold', '只有已出状态的商品可以撤销恢复')
+        data = json.loads(p['data'] or '{}')
+        self.require(bool(data.get('manual_sold')), '站内正式成交的订单商品不可直接恢复在售', 409)
+        self.require(self.profile(u)['score'] >= 60, '信誉分低于 60，暂不能恢复上架', 403)
+        data.pop('manual_sold', None)
+        data.pop('sold_at', None)
+        data['refreshed_at'] = time.time()
+        with self.tx() as c:
+            c.execute("UPDATE products SET status='available',data=? WHERE id=?", (json.dumps(data, ensure_ascii=False), pid))
+        return self.product(pid, u)
+
+    # --- 商品发布后在线编辑（零改旧表，复用 products 与 data） --------------
+    def edit_product(self, u, pid, d):
+        pid = int(pid)
+        p = self.row('SELECT * FROM products WHERE id=?', (pid,))
+        self.require(p, '商品不存在', 404)
+        self.require(p['seller_id'] == u, '只能编辑自己发布的商品', 403)
+        self.require(p['status'] == 'available', '只有在售商品可以编辑信息')
+        data = json.loads(p['data'] or '{}')
+        title = self.text(d.get('title', p['title']), 80, '标题')
+        description = self.text(d.get('description', data.get('description', '')), 3000, '商品介绍')
+        category = str(d.get('category', p['category']))
+        self.require(category in ['books', 'living', 'sports', 'electronics'], '分类不正确')
+        delivery = str(d.get('delivery', p['delivery']))
+        self.require(delivery in ['pickup', 'delivery', 'both'], '交付方式不正确')
+        region = self.text(d.get('region', p['region']), 80, '自提/送货区域')
+        fee = self.cents(int(d['delivery_fee']), '送货费') if 'delivery_fee' in d and d['delivery_fee'] is not None else int(p['delivery_fee'] or 0)
+        new_price = self.cents(int(d['price']), '售价') if 'price' in d and d['price'] is not None else int(p['price'] or 0)
+        scan_payload = {**data, **d, 'title': title, 'description': description, 'category': category}
+        report = scan_product(scan_payload)
+        self.require(not report['blocked'], '修改内容包含违规或站外引流信息：' + message_for(report), 422)
+        marked = report_of(report)
+        if marked:
+            data['moderation'] = marked
+        data['description'] = description
+        for k in ('condition', 'bought', 'edition', 'publisher', 'notes', 'missing', 'accessories', 'course', 'grade_term'):
+            if k in d:
+                data[k] = str(d.get(k) or '').strip()[:100]
+        if 'bundle_tag' in d or 'bundle_note' in d:
+            bnote = str(d.get('bundle_note') or '').strip()[:80]
+            btag = bool(d.get('bundle_tag')) or bool(bnote)
+            data['bundle_tag'] = btag
+            data['bundle_note'] = bnote if btag else ''
+        if 'swap_enabled' in d or 'swap_want' in d:
+            sw = str(d.get('swap_want') or '').strip()[:60]
+            se = bool(d.get('swap_enabled')) or bool(sw)
+            data['swap_enabled'] = se
+            data['swap_want'] = sw if se else ''
+        if 'contact_wechat' in d:
+            wx = str(d.get('contact_wechat') or '').strip()
+            if wx:
+                self.require(bool(re.fullmatch(r'^[A-Za-z0-9_.@-]{2,40}$', wx)), '微信号格式不正确')
+                data['contact_wechat'] = wx
+            else:
+                data.pop('contact_wechat', None)
+        old_price = int(p['price'] or 0)
+        now = time.time()
+        if new_price < old_price:
+            data['original_price'] = max(int(data.get('original_price') or 0), old_price)
+            data['price_dropped_at'] = now
+        data['edited_at'] = now
+        with self.tx() as c:
+            c.execute(
+                'UPDATE products SET title=?,category=?,price=?,delivery_fee=?,delivery=?,region=?,data=? WHERE id=?',
+                (title, category, new_price, fee, delivery, region, json.dumps(data, ensure_ascii=False), pid),
+            )
+            if new_price < old_price:
+                watchers = c.execute(
+                    "SELECT DISTINCT user_id FROM reactions WHERE product_id=? AND kind IN ('favorite','like') AND user_id<>?",
+                    (pid, u),
+                ).fetchall()
+                for w in watchers[:100]:
+                    self.notify(c, int(w['user_id']), 'price_drop', f"你收藏/点赞的「{title[:20]}」降价啦，现仅 ¥{new_price/100:.2f}！", product_id=pid)
+        return self.product(pid, u)
+
+    # --- 黑名单列表与解除拉黑管理 -------------------------------------------
+    def blocked_users(self, u):
+        rows = self.rows(
+            "SELECT b.target id,u.nickname,u.college FROM blocks b JOIN users u ON u.id=b.target WHERE b.user_id=? ORDER BY b.target DESC",
+            (int(u),),
+        )
+        return rows
+
+    # --- 我的求购管理与手动关闭 ---------------------------------------------
+    def my_wants(self, u):
+        return self.rows("SELECT * FROM wants WHERE user_id=? ORDER BY id DESC LIMIT 100", (int(u),))
+
+    def close_want(self, u, wid):
+        wid = int(wid)
+        w = self.row('SELECT * FROM wants WHERE id=?', (wid,))
+        self.require(w, '求购单不存在', 404)
+        self.require(w['user_id'] == u, '只能关闭自己发布的求购单', 403)
+        self.require(w['status'] == 'open', '该求购单已成交或已关闭')
+        with self.tx() as c:
+            c.execute("UPDATE wants SET status='closed' WHERE id=?", (wid,))
+        return {'ok': True, 'id': wid, 'status': 'closed'}
+
+    # --- 爽约报备客服/管理员核实闭环 ---------------------------------------
+    def no_show_queue(self, staff_u):
+        self.staff(staff_u)
+        rows = self.rows(
+            "SELECT t.id,t.user_id,t.order_id,t.subject,t.body,t.status,t.created,u.nickname,o.buyer_id,o.seller_id "
+            "FROM tickets t JOIN users u ON u.id=t.user_id LEFT JOIN orders o ON o.id=t.order_id "
+            "WHERE t.type='no_show' AND t.status NOT IN ('resolved','rejected') ORDER BY t.id ASC LIMIT 100"
+        )
+        return rows
+
+    def decide_no_show(self, staff_u, ticket_id, confirmed, reason=''):
+        self.staff(staff_u)
+        tid = int(ticket_id)
+        t = self.row("SELECT * FROM tickets WHERE id=? AND type='no_show'", (tid,))
+        self.require(t, '爽约报备工单不存在', 404)
+        self.require(t['status'] not in ('resolved', 'rejected'), '该爽约报备已处理')
+        order = self.row('SELECT * FROM orders WHERE id=?', (t['order_id'],)) if t.get('order_id') else None
+        self.require(order, '未找到关联订单，无法判定爽约', 404)
+        offender = order['seller_id'] if int(t['user_id']) == int(order['buyer_id']) else order['buyer_id']
+        reason_txt = str(reason or ('经核实确属无故放鸽子爽约，已记入近 30 天爽约记录' if confirmed else '双方已协商或证据不足，不计入爽约')).strip()[:200]
+        now = time.time()
+        with self.tx() as c:
+            c.execute(
+                'UPDATE tickets SET status=?,assignee=?,outcome=?,reason=? WHERE id=?',
+                ('resolved' if confirmed else 'rejected', staff_u, 'no_show_confirmed' if confirmed else 'rejected', reason_txt, tid),
+            )
+            if confirmed:
+                c.execute(
+                    'INSERT INTO audit(actor,target,type,reason,ticket_id,created) VALUES(?,?,?,?,?,?)',
+                    (staff_u, offender, 'no_show_confirmed', f'订单 #{order["id"]}：{reason_txt}', tid, now),
+                )
+                self.notify(c, offender, 'no_show_confirmed', f'订单 #{order["id"]} 经核实记入一次爽约记录：{reason_txt}', order_id=order['id'], ticket_id=tid)
+                self.notify(c, t['user_id'], 'ticket_resolved', f'你的爽约报备（工单 #{tid}）已核实并记入对方爽约记录。', order_id=order['id'], ticket_id=tid)
+            else:
+                self.notify(c, t['user_id'], 'ticket_resolved', f'你的爽约报备（工单 #{tid}）未认定爽约：{reason_txt}', order_id=order['id'], ticket_id=tid)
+        return {'ok': True, 'confirmed': bool(confirmed), 'offender': int(offender)}
+
+    # --- 热门好物排队候补机制 -----------------------------------------------
+    def waitlist_status(self, u, pid):
+        arr = self._setting_json(f'wait:{int(pid)}', [])
+        ids = [int(x) for x in arr if str(x).isdigit()]
+        return {'count': len(ids), 'waitlisted': bool(u and int(u) in ids)}
+
+    def join_waitlist(self, u, pid, on=True):
+        pid = int(pid)
+        p = self.row('SELECT id,seller_id,status FROM products WHERE id=?', (pid,))
+        self.require(p, '商品不存在', 404)
+        self.require(p['seller_id'] != u, '不能候补自己发布的商品')
+        self.require(p['status'] == 'reserved', '当前商品未被他人预留，无需候补')
+        key = f'wait:{pid}'
+        arr = [int(x) for x in self._setting_json(key, []) if str(x).isdigit()]
+        if on:
+            if int(u) not in arr:
+                self.require(len(arr) < 50, '该商品候补人数已满')
+                arr.append(int(u))
+        else:
+            arr = [x for x in arr if x != int(u)]
+        with self.tx() as c:
+            self._set_setting_json(c, key, arr)
+        return {'ok': True, 'waitlisted': bool(on), 'count': len(arr)}
+
+    def notify_waitlist_on_release(self, c, pids):
+        for pid in pids:
+            key = f'wait:{int(pid)}'
+            row = c.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+            if not row or not row['value']:
+                continue
+            try:
+                ids = [int(x) for x in json.loads(row['value']) if str(x).isdigit()]
+            except (ValueError, TypeError):
+                ids = []
+            if not ids:
+                continue
+            p = c.execute('SELECT title FROM products WHERE id=?', (int(pid),)).fetchone()
+            title = p['title'][:20] if p else f'商品 #{pid}'
+            for uid in ids[:50]:
+                self.notify(c, uid, 'waitlist_open', f'你排队候补的「{title}」已重新释放回在售啦，快去抢先预约！', product_id=int(pid))
+            c.execute('DELETE FROM settings WHERE key=?', (key,))
+
+    # --- 商品浏览量轻量计数 -------------------------------------------------
+    def bump_product_view(self, pid):
+        key = str(int(pid))
+        views = self._setting_json('product_views', {})
+        if not isinstance(views, dict):
+            views = {}
+        views[key] = int(views.get(key) or 0) + 1
+        if len(views) > 600:
+            top = sorted(views.items(), key=lambda kv: int(kv[1] or 0), reverse=True)[:500]
+            views = dict(top)
+        try:
+            with self.tx() as c:
+                self._set_setting_json(c, 'product_views', views)
+        except Exception:
+            pass
+        return views[key]
+
+    def get_product_views(self, pid):
+        views = self._setting_json('product_views', {})
+        return int(views.get(str(int(pid))) or 0) if isinstance(views, dict) else 0
+
+    # --- 缺口热词清理与站外提醒偏好预留 -------------------------------------
+    def clear_search_gap(self, staff_u, keyword=''):
+        self.staff(staff_u)
+        kw = str(keyword or '').strip().lower()
+        gaps = self._setting_json('search_gaps', {})
+        if not isinstance(gaps, dict):
+            gaps = {}
+        if kw:
+            gaps.pop(kw, None)
+        else:
+            gaps = {}
+        with self.tx() as c:
+            self._set_setting_json(c, 'search_gaps', gaps)
+        return {'ok': True}
+
+    def get_notify_prefs(self, u):
+        saved = self._setting_json(f'npref:{int(u)}', {})
+        return {
+            'email_enabled': bool(saved.get('email_enabled')),
+            'email': str(saved.get('email') or '')[:80],
+            'price_drop': saved.get('price_drop', True) is not False,
+            'qa_reply': saved.get('qa_reply', True) is not False,
+            'handover': saved.get('handover', True) is not False,
+        }
+
+    def save_notify_prefs(self, u, d):
+        email = str(d.get('email') or '').strip()[:80]
+        if email:
+            self.require('@' in email and '.' in email.split('@')[-1], '邮箱格式不正确')
+        payload = {
+            'email_enabled': bool(d.get('email_enabled')) and bool(email),
+            'email': email,
+            'price_drop': bool(d.get('price_drop', True)),
+            'qa_reply': bool(d.get('qa_reply', True)),
+            'handover': bool(d.get('handover', True)),
+        }
+        with self.tx() as c:
+            self._set_setting_json(c, f'npref:{int(u)}', payload)
+        return payload
 
     # --- 桌宠跨设备偏好同步（补齐阿里云端接口，消灭 404） -------------------
     def get_pet_prefs(self, u):

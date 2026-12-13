@@ -92,8 +92,9 @@ export const clicks = {
 
   chat: async (b, id) => {
     if (!needLogin()) return;
-    const r = await api('/rooms/private', {peer:id});
-    go('messages/'+r.id);
+    const pid = Number(b.dataset.product || 0);
+    const r = await api('/rooms/private', pid ? { peer: id, product_id: pid } : { peer: id });
+    go('messages/' + r.id);
   },
 
   join: async b => {
