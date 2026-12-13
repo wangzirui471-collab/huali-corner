@@ -73,8 +73,18 @@ export const clicks = {
       if (form.description && r.description) form.description.value = r.description;
       if (form.price && r.price !== undefined) form.price.value = (Number(r.price) / 100).toFixed(2);
       if (form.grade_term && r.grade_term) form.grade_term.value = r.grade_term;
+      const box = $('#smart-inspect-box');
+      if (box) {
+        box.hidden = false;
+        const quick = r.quick_price ? `¥${(r.quick_price/100).toFixed(2)}` : '';
+        const norm = r.normal_price ? `¥${(r.normal_price/100).toFixed(2)}` : '';
+        const tips = Array.isArray(r.inspect_tips) ? r.inspect_tips.map(t => `<li>${e(t)}</li>`).join('') : '';
+        box.innerHTML = `<strong>✨ 拍图体检与两档估价建议</strong>
+          <div class="two-tier-prices">${quick?`<span>急售快出参考：<b>${quick}</b></span>`:''}${norm?`<span>慢慢卖心理价：<b>${norm}</b></span>`:''}</div>
+          ${tips?`<ul class="inspect-tips-list">${tips}</ul>`:''}`;
+      }
       form.dispatchEvent(new Event('change', { bubbles: true }));
-      toast('已根据照片与信息自动填好草稿，请核对后再发布');
+      toast('已完成拍图体检并填好草稿，请核对后再发布');
     } catch (err) {
       toast(err.message || '智能填表失败，请手动填写');
     } finally {
@@ -131,6 +141,11 @@ export const clicks = {
     state.freeShelf = false;
     go(routePath().startsWith('home') ? routePath() : 'home');
   },
+  'campus-switch': b => {
+    state.campus = b.dataset.value || 'gz-huali';
+    state.homeLimit = 40;
+    go(routePath().startsWith('home') ? routePath() : 'home');
+  },
   'search-to-want': b => {
     if (!needLogin()) return;
     const kw = b.dataset.keyword || '';
@@ -142,6 +157,42 @@ export const clicks = {
         <label class="field"><span>补充要求（选填）</span><textarea name="description" maxlength="1000" placeholder="写明成色、版本或方便面交的片区…"></textarea></label>
         <button class="btn primary full">发布求购单</button>
       </form>`);
+  },
+  'isbn-lookup': () => {
+    modal(`<h2>📷 扫书背条形码 · 三秒发书</h2>
+      <p class="muted">输入书本背面 13 位条形码数字（或点击下方示例书号体验），立即自动带出书名、作者、出版社、版次与本校二手均价！</p>
+      <div class="quick-group offer-chips"><span class="quick-label">常见教材示例</span>
+        <button type="button" class="quick-pill" data-action="isbn-fill-demo" data-value="9787040396638">同济高数上</button>
+        <button type="button" class="quick-pill" data-action="isbn-fill-demo" data-value="9787302257646">严蔚敏数据结构</button>
+        <button type="button" class="quick-pill" data-action="isbn-fill-demo" data-value="9787121302954">计算机网络</button>
+        <button type="button" class="quick-pill" data-action="isbn-fill-demo" data-value="9787121436901">王道408考研</button>
+      </div>
+      <form id="isbn-lookup-form">
+        ${field('10 位或 13 位书背条形码 *', 'code', 'text', '', 'required maxlength="20" placeholder="如 9787040396638"')}
+        <button class="btn primary full">立即查书并自动填表</button>
+      </form>`);
+  },
+  'isbn-fill-demo': b => {
+    const inp = document.querySelector('#isbn-lookup-form input[name="code"]');
+    if (inp) inp.value = b.dataset.value || '';
+  },
+  'campus-map-spot': b => {
+    const region = b.dataset.region || '校内公共区域';
+    const myZone = readMyZone();
+    const same = myZone && region.toUpperCase().includes(myZone.toUpperCase());
+    const distM = same ? 90 : (myZone ? 340 : 260);
+    const mins = Math.max(1, Math.round(distM / 75));
+    modal(`<div class="campus-spot-modal">
+      <span class="eyebrow">三维校园实景 · 安全交接导航</span>
+      <h2>${e(region)}</h2>
+      <p class="muted">${myZone ? `距你设置的常住片区（${e(myZone)}）直线约 <b>${distM} 米</b>，校内步行约 <b>${mins} 分钟</b>。` : `校内热门亮灯公共区域，校园步行约 <b>${mins} 分钟</b>可达（在首页设置「我的片区」可精准估算距离）。`}</p>
+      <div class="spot-map-preview"><img src="/assets/home-mint/campus-model/axis-overhead.webp" alt="广州华立学院三维校园实景俯瞰" loading="lazy"></div>
+      <ul class="handover-checklist">
+        <li>推荐在白天或晚间路灯明亮时段，在楼栋一楼大厅或广场人流处交接</li>
+        <li>若课表撞期不便见面，下单后可选择「校园共享自提柜」免见面存取</li>
+      </ul>
+      <div class="dialog-actions"><button type="button" class="btn primary" data-action="close">知道了</button></div>
+    </div>`);
   },
   'fill-textbook-bundle': () => {
     const form = $('#publish-form'); if (!form) return;
@@ -542,9 +593,32 @@ export const submits = {
       }
     }
     const contactWechat = String(d.contact_wechat || '').trim();
+    const readFileBase64 = file => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    let videoUrl = '';
+    const vfile = fd.get('video_file');
+    if (vfile && vfile.size > 0) {
+      if (vfile.size > 12 * 1024 * 1024) throw new Error('验货短视频需小于 12MB');
+      const vres = await api('/upload/media', { content: await readFileBase64(vfile), mime: vfile.type || 'video/mp4', kind: 'video' });
+      videoUrl = vres.url || '';
+    }
+    let voiceUrl = '';
+    const afile = fd.get('voice_file');
+    if (afile && afile.size > 0) {
+      if (afile.size > 12 * 1024 * 1024) throw new Error('语音介绍需小于 12MB');
+      const ares = await api('/upload/media', { content: await readFileBase64(afile), mime: afile.type || 'audio/mpeg', kind: 'audio' });
+      voiceUrl = ares.url || '';
+    }
     const payload = {
       ...d,
       contact_wechat: contactWechat,
+      campus: d.campus || 'gz-huali',
+      video_url: videoUrl,
+      voice_url: voiceUrl,
       light_mode: Boolean(d.light_mode),
       bundle_tag: Boolean(d.bundle_tag),
       bundle_note: String(d.bundle_note || '').trim(),
@@ -636,5 +710,27 @@ export const submits = {
     closeModal();
     toast('公开回复已发布');
     await render();
+  },
+  'isbn-lookup-form': async ({ d }) => {
+    const r = await api('/books/isbn?code=' + encodeURIComponent(d.code || ''));
+    const form = $('#publish-form');
+    if (form) {
+      const bookRadio = form.querySelector('input[name="category"][value="books"]');
+      if (bookRadio) bookRadio.checked = true;
+      if (form.isbn) form.isbn.value = r.isbn || '';
+      if (form.title && r.title) form.title.value = r.title;
+      if (form.author && r.author) form.author.value = r.author;
+      if (form.publisher && r.publisher) form.publisher.value = r.publisher;
+      if (form.edition && r.edition) form.edition.value = r.edition;
+      if (form.grade_term && r.grade_term) form.grade_term.value = r.grade_term;
+      if (form.course && r.course) form.course.value = r.course;
+      if (form.original_price && r.original_price) form.original_price.value = (r.original_price / 100).toFixed(2);
+      if (form.price && r.suggest_price) form.price.value = (r.suggest_price / 100).toFixed(2);
+      if (form.description && r.description) form.description.value = r.description;
+      form.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    closeModal();
+    const avgTip = r.campus_avg_price ? `（本校历年二手均价 ¥${(r.campus_avg_price/100).toFixed(2)}）` : '';
+    toast(r.found ? `已自动识别「${r.title}」并填好表单${avgTip}` : `已填入书号与建议定价${avgTip}，请补齐书名`);
   }
 };

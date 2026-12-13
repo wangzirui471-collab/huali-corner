@@ -31,7 +31,8 @@ const channels=[
   {key:'electronics',label:'电子数码',ic:'device'},
   {key:'sports',label:'运动好物',ic:'ball'},
   {key:'free',label:'免费送',ic:'tag'},
-  {key:'want',label:'校园求购',ic:'search',go:'forum/wants'}
+  {key:'want',label:'校园求购',ic:'search',go:'forum/wants'},
+  {key:'eco',label:'校园生态',ic:'community',go:'eco/rental'}
 ];
 
 const CATEGORY_LABEL={books:'教材书籍',living:'宿舍生活',electronics:'电子数码',sports:'运动好物'};
@@ -69,6 +70,7 @@ function homeParams(favorite=false){
   if(!favorite&&state.verifiedOnly) params.set('verified','1');
   if(!favorite&&state.droppedOnly) params.set('dropped','1');
   if(!favorite&&state.swapOnly) params.set('swap','1');
+  if(!favorite&&state.campus&&state.campus!=='all') params.set('campus',state.campus);
   if(myZone) params.set('prefer_region',myZone);
   if(!(free||favorite||capped||zoned)){params.set('limit',String(PAGE_SIZE));params.set('page','1');}
   return params;
@@ -79,6 +81,27 @@ const HOT_WORDS=['高数','台灯','羽毛球拍','耳机','四六级'];
 const PRICE_CAPS=[[0,'全部价格'],[1000,'10元内'],[3000,'30元内']];
 const ZONES=[['','全部区域'],['教学综合区','教学综合区'],['A','A区'],['B','B区'],['C','C区'],['D','D区'],['G','G区'],['L','L区']];
 const GRADE_TERMS=['','大一上','大一下','大二上','大二下','大三上','大三下','大四/毕业','考研/考公'];
+const CAMPUSES=[['gz-huali','广州校区'],['jm-huali','江门校区'],['zc-union','增城高校联盟'],['all','全部校区']];
+
+function gradeRecommendBar(){
+  const g = String(state.me?.grade || '');
+  if (!g) return '';
+  let tip = '按你所在年级为你定制的快捷入口', btns = '';
+  if (/大一|2025|2026/.test(g)) {
+    tip = '🎓 大一新生专属推荐：直达高数/大英教材、宿舍台灯收纳与开学惊喜盲盒';
+    btns = `<button type="button" class="quick-pill" data-action="quick-search" data-value="高数">找大一教材</button><button type="button" class="quick-pill" data-go="home/living">宿舍神器</button><button type="button" class="quick-pill" data-go="eco/charity">新生惊喜盲盒</button>`;
+  } else if (/大三|2023/.test(g)) {
+    tip = '🎯 大三进阶专属：考研 408 / 四六级资料、面试正装短租与高分笔记';
+    btns = `<button type="button" class="quick-pill" data-action="quick-search" data-value="考研">考研资料</button><button type="button" class="quick-pill" data-go="eco/rental">短租面试正装</button><button type="button" class="quick-pill" data-go="eco/note">高分笔记库</button>`;
+  } else if (/大四|毕业|2022/.test(g)) {
+    tip = '🎉 大四毕业季专属：一键打包清仓、楼下爱心回收与毕业寄件团购';
+    btns = `<button type="button" class="quick-pill" data-go="listings">生成清仓九宫格</button><button type="button" class="quick-pill" data-go="eco/charity">预约爱心回收</button><button type="button" class="quick-pill" data-go="eco/services">毕业低价寄件</button>`;
+  } else {
+    tip = `📚 ${g} 同学专属：专业核心教材、校园技能互助与绿色碳积分兑换`;
+    btns = `<button type="button" class="quick-pill" data-go="home/books">专业教材</button><button type="button" class="quick-pill" data-go="eco/skill">校园技能超市</button><button type="button" class="quick-pill" data-go="eco/carbon">领绿色碳积分</button>`;
+  }
+  return `<section class="grade-rec-bar" aria-label="年级智能推荐"><span class="grade-rec-tip">${e(tip)}</span><div class="grade-rec-btns">${btns}</div></section>`;
+}
 const COURSE_PACKS=[
   ['高数','高数/微积分'],['线代','线性代数'],['概率论','概统/概率论'],
   ['数据结构','数据结构/算法'],['计组','计组/组成原理'],['操作系统','操作系统'],
@@ -111,8 +134,10 @@ function quickBar(){
   const termRow=isBooks
     ? `<div class="quick-group"><span class="quick-label">教材学期</span>${GRADE_TERMS.map(t=>`<button type="button" class="quick-pill${gradeTerm===t?' active':''}" data-action="term-filter" data-value="${e(t)}">${e(t||'全部学期')}</button>`).join('')}</div><div class="quick-group"><span class="quick-label">必修课直达</span>${COURSE_PACKS.map(([kw,label])=>`<button type="button" class="quick-pill${q===kw?' active':''}" data-action="quick-search" data-value="${e(kw)}">${e(label)}</button>`).join('')}</div>`
     : '';
+  const campus=String(state.campus||'gz-huali');
   const hasAny=Boolean(q||cap||zone||preferZone||bundleOnly||verifiedOnly||droppedOnly||swapOnly||gradeTerm);
   return `<div class="home-quick-bar" aria-label="快捷搜索与筛选">
+    <div class="quick-group"><span class="quick-label">校区联盟</span>${CAMPUSES.map(([val,label])=>`<button type="button" class="quick-pill${campus===val?' active':''}" data-action="campus-switch" data-value="${val}">${label}</button>`).join('')}<button type="button" class="quick-pill" data-go="eco/carbon">🌿 碳积分榜</button><button type="button" class="quick-pill" data-go="eco/services">🛡️ 校园严选</button></div>
     <div class="quick-group"><span class="quick-label">校园热搜</span>${HOT_WORDS.map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${word}">${word}</button>`).join('')}</div>
     ${historyRow}
     <div class="quick-group"><span class="quick-label">特色优选</span><button type="button" class="quick-pill${preferZone?' active':''}" data-action="toggle-prefer-zone">${myZone?`同区优先（${e(myZone)}）`:'设置我的片区'}</button>${myZone?`<button type="button" class="quick-pill" data-action="set-my-zone">换片区</button>`:''}<button type="button" class="quick-pill${droppedOnly?' active':''}" data-action="toggle-dropped-only">今日降价捡漏</button><button type="button" class="quick-pill${swapOnly?' active':''}" data-action="toggle-swap-only">以物换物</button><button type="button" class="quick-pill${verifiedOnly?' active':''}" data-action="toggle-verified-only">已认证校友</button><button type="button" class="quick-pill${bundleOnly?' active':''}" data-action="toggle-bundle-only">毕业清仓 / 打包</button></div>
@@ -195,7 +220,7 @@ export async function home(favorite=false){
     </div>
   </section>` : '';
 
-  shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${head}${welcomeStrip}${favorite?'':'<div data-home-campaign></div>'}${favorite?'':navigation()}${favorite?'':quickBar()}
+  shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${head}${welcomeStrip}${favorite?'':gradeRecommendBar()}${favorite?'':'<div data-home-campaign></div>'}${favorite?'':navigation()}${favorite?'':quickBar()}
     <div data-home-catalog aria-busy="true">${skeletonGrid(8)}</div>
     ${favorite?'':recentRail()}
     ${favorite?'':`<section class="home-cta"><div class="home-cta-copy"><small>好物循环 · 校园流转</small><strong>你闲置的，正是别人需要的。</strong><p>发布一本旧书、一盏台灯，让好物在校园里继续传递。</p></div><button class="btn primary" data-go="publish">${icon('plus')}发布我的闲置</button>${CTA_ART}</section>`}

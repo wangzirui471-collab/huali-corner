@@ -104,6 +104,8 @@ export async function product(id){
   <section>
     <div class="detail-photo${zoomData ? ' is-zoomable' : ''}"${zoomData}>${productPicture(p, true)}${p.simulation ? `<span class="photo-tag">${demoTag(p)} · 非真实商品实拍</span>` : ''}${sold ? '<span class="sold-stamp" aria-label="已出">已出</span>' : (!available ? `<span class="sold-tag">${e(statusNames[p.status] || '')}</span>` : '')}${zoomData ? `<span class="zoom-hint">${icon('search')}点击高清放大</span>` : ''}</div>
     <div class="thumbnails">${thumbs.map((x, idx) => `<button data-action="photo" data-index="${idx}" data-url="${e(x.url)}" aria-label="${p.simulation ? demoTag(p) : angleName(x)}">${isDemoSprite ? productPicture(p) : `<img src="${e(x.url)}" width="72" height="72" loading="lazy" decoding="async" alt="${angleName(x)}">`}</button>`).join('')}</div>
+    ${p.video_url ? `<div class="detail-media-card"><span class="eyebrow">实拍验货短视频</span><video class="detail-video" controls preload="metadata" playsinline src="${e(p.video_url)}"></video></div>` : ''}
+    ${p.voice_url ? `<div class="detail-media-card"><span class="eyebrow">卖家语音介绍</span><audio class="detail-audio" controls preload="metadata" src="${e(p.voice_url)}"></audio></div>` : ''}
   </section>
   <section class="detail-info">
     <div class="detail-status-row"><span class="tag${sold ? ' danger' : ''}">${e(sold ? '已出' : statusNames[p.status])} · ${e(state.config?.campus || '广州校区')}</span>${activity ? `<span class="active-pill detail-active">${e(activity)}</span>` : ''}${p.multi_angle ? '<span class="mini-tag near-pill">多图实拍</span>' : ''}<span class="detail-heat muted">已有 ${Math.max(1, Number(p.views || 0))} 人浏览 · ${Number(p.favorites || 0)} 人收藏</span></div>
@@ -115,7 +117,8 @@ export async function product(id){
       ${!isSeller ? `<button type="button" class="btn ${p.following ? 'secondary' : 'primary'} sm seller-follow-btn" data-action="toggle-follow" data-id="${p.seller_id}" data-on="${!p.following}">${p.following ? '已关注' : '+ 关注卖家'}</button>` : ''}
     </div>
     <div class="facts">
-      <div><span>自提 / 交付区域</span><b class="fact-region">${icon('pin')}${e(p.region)}</b></div>
+      <div><span>自提 / 交付区域</span><b class="fact-region">${icon('pin')}${e(p.region)} <button type="button" class="text-button spot-map-btn" data-action="campus-map-spot" data-region="${e(p.region)}">🗺️ 楼栋实景与步行估算</button></b></div>
+      <div><span>所属校区</span><b>${e({ 'gz-huali': '广州华立学院 · 广州校区', 'jm-huali': '广州华立学院 · 江门校区', 'zc-union': '增城高教园联盟（支持跨校）' }[p.campus] || '广州华立学院 · 广州校区')}</b></div>
       <div><span>购买时间</span><b>${e(p.bought || '未确认')}</b></div>
       <div><span>成色</span><b>${e(p.condition || '见实拍与介绍')}</b></div>
       ${p.grade_term ? `<div><span>适用学期</span><b>${e(p.grade_term)}</b></div>` : ''}

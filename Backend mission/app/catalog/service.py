@@ -70,6 +70,12 @@ class CatalogService(ValidationMixin):
         if swap_enabled or swap_want:
             clean['swap_enabled']=True
             clean['swap_want']=swap_want
+        campus=str(d.get('campus') or 'gz-huali').strip()[:20]
+        clean['campus']=campus if campus in ('gz-huali','jm-huali','zc-union') else 'gz-huali'
+        for mk in ('video_url','voice_url'):
+            mv=str(d.get(mk) or '').strip()
+            if mv and re.fullmatch(r'/media/av_[a-f0-9]{24}',mv):
+                clean[mk]=mv
         wechat=str(d.get('contact_wechat') or '').strip()
         if wechat:
             self.require(WECHAT_RE.fullmatch(wechat),'微信号格式不正确（仅支持字母、数字及 _.-@，2~40 个字符）')
@@ -177,6 +183,9 @@ class CatalogService(ValidationMixin):
             base=[p for p in base if bool(p.get('bundle_tag'))]
         if str(f.get('swap') or '')=='1':
             base=[p for p in base if bool(p.get('swap_enabled'))]
+        campus=str(f.get('campus') or '').strip()
+        if campus and campus!='all':
+            base=[p for p in base if (p.get('campus') or 'gz-huali') in (campus,'zc-union')]
         now=time.time()
         if str(f.get('dropped') or '')=='1':
             base=[p for p in base if float(p.get('price_dropped_at') or 0)>(now-7*86400) and int(p.get('original_price') or 0)>int(p.get('price') or 0)]

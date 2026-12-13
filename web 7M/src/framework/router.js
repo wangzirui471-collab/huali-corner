@@ -5,7 +5,7 @@ export const SITE_ROUTES = [
   'home', 'favorites', 'item', 'product', 'publish', 'cart', 'orders', 'listings',
   'community', 'forum', 'forum-post', 'forum-want', 'forum-compose',
   'messages', 'profile', 'me', 'support', 'staff', 'admin', 'dossier',
-  'credit', 'ticket',
+  'credit', 'ticket', 'eco',
 ];
 
 /** 将所有原页面绑定到稳定适配组件，允许在 Node 中注入内存历史测试。 */

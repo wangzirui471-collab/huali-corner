@@ -256,9 +256,12 @@ class GrowthService(ValidationMixin):
                 'category': cat,
                 'title': title,
                 'price': price,
+                'quick_price': max(100, int(price * 0.8)),
+                'normal_price': int(price * 1.1),
                 'condition': cond,
                 'grade_term': term,
                 'description': desc,
+                'inspect_tips': ['确认机身/封面无明显裂痕或水渍', '实拍清晰展示核心接口/内页笔记情况', '注明是否含充电线、包装或随书答案'],
                 'source': 'smart-local',
                 'confidence': 'high',
             }
@@ -277,9 +280,12 @@ class GrowthService(ValidationMixin):
             'category': fallback_cat,
             'title': title,
             'price': price,
+            'quick_price': max(100, int(price * 0.8)),
+            'normal_price': int(price * 1.1),
             'condition': cond,
             'grade_term': term,
             'description': desc,
+            'inspect_tips': ['拍一张光线充足的正面主图', '若有细微划痕或笔记请提前写明减少纠纷'],
             'source': 'smart-fallback',
             'confidence': 'medium',
         }
@@ -681,6 +687,10 @@ class GrowthService(ValidationMixin):
     # --- 校园运营活动专题一键配置（#18） -----------------------------------
     def get_campaign(self):
         cfg = self._setting_json('campus_campaign', None)
+        if not isinstance(cfg, dict) or not cfg.get('enabled'):
+            scheduled = self.active_scheduled_campaign() if hasattr(self, 'active_scheduled_campaign') else None
+            if scheduled:
+                return scheduled
         if not isinstance(cfg, dict):
             return {
                 'enabled': False,

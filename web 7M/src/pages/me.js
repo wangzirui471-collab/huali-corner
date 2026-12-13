@@ -256,6 +256,9 @@ export async function mine(){
     <section class="me-card me-tools">
       ${tile('forum/account','book','我的帖子',0,'','',false)}
       ${tile('forum','community','校园论坛',0,'','',false)}
+      ${tile('eco/rental','community','校园生态中心',0,'','',false)}
+      ${tile('eco/carbon','chart','绿色碳积分 / 邀请',0,'','',false)}
+      ${tile('eco/charity','heart','毕业回收 / 盲盒',0,'','',false)}
       ${tile('profile/'+state.me.id,'user','公开主页',0)}
       ${tile('','check',state.me.campus_verified?'已认证在校生':'在校生认证',0,'data-action="campus-verify"','',false)}
       ${tile('','heart','我关注的卖家',0,'data-action="my-follows"','',false)}

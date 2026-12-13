@@ -252,6 +252,27 @@ export const submits = {
     await render();
   },
 
+  'campaign-schedules-form': async ({ form, d, fd }) => {
+    const n = Number(form.dataset.count || 0);
+    const schedules = [];
+    for (let i = 0; i < n; i++) {
+      schedules.push({
+        id: d[`sch_id_${i}`] || `sch-${i}`,
+        name: d[`sch_name_${i}`] || '校园节日专题',
+        badge: d[`sch_badge_${i}`] || '校园专题',
+        title: d[`sch_title_${i}`] || '',
+        category: d[`sch_cat_${i}`] || '',
+        bundle_only: d[`sch_bundle_${i}`] === '1',
+        start: d[`sch_start_${i}`] || '01-01',
+        end: d[`sch_end_${i}`] || '12-31',
+        enabled: fd.has(`sch_enabled_${i}`),
+      });
+    }
+    await api('/admin/campaign/schedules', { schedules });
+    toast('节日自动排期已保存！命中日期段后首页将自动激活对应专题');
+    await render();
+  },
+
   // 全部用户视图的搜索：搜索词进 URL，刷新/分享都能还原。
   'people-search-form': async ({ d }) => {
     const q = String(d.q || '').trim();

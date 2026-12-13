@@ -24,6 +24,7 @@ export const useSiteStore = defineStore('site', () => ({
   preferMyZone: ref(false),
   droppedOnly: ref(false),
   swapOnly: ref(false),
+  campus: ref('gz-huali'),
   homeLimit: ref(40),
   homeView: shallowRef(null),
   postsFeed: ref([]),

@@ -106,7 +106,7 @@ class Handler(BaseHTTPRequestHandler):
                 length=int(self.headers.get('Content-Length','0'))
                 # 头像有更严的上限。超限时仍要把 body 读掉再拒——直接关连接会让
                 # 浏览器只报「网络错误」，用户看不到「头像过大」这句具体提示。
-                limit=AVATAR_JSON_LIMIT if p=='/api/user/avatar/upload' else 8*1024*1024
+                limit=AVATAR_JSON_LIMIT if p=='/api/user/avatar/upload' else (18*1024*1024 if p=='/api/upload/media' else 8*1024*1024)
                 if not (0<length<=limit):
                     self.discard_body(length)
                     # 请求体没有完整读过（客户端没发或发到一半），这条连接不能再复用。
@@ -137,6 +137,12 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/auth/register' and method=='POST':return self.respond(m.register_password(data.get('phone'),data.get('password'),data.get('nickname'),data.get('college'),data.get('grade'),data.get('major')))
             if p=='/api/auth/recover' and method=='POST':return self.respond(m.recover_password(data.get('phone'),data.get('recovery_code'),data.get('new_password')))
             if p=='/api/campaign' and method=='GET':return self.respond(m.get_campaign())
+            if p=='/api/books/isbn' and method=='GET':return self.respond(m.lookup_book_isbn(query.get('code','')))
+            if p=='/api/lockers' and method=='GET':return self.respond(m.locker_stations())
+            if p=='/api/eco' and method=='GET':return self.respond(m.eco_feed(self.optional_user(),query.get('kind',''),query.get('campus',''),query.get('q','')))
+            if p=='/api/carbon/leaderboard' and method=='GET':return self.respond(m.carbon_leaderboard())
+            if p=='/api/campuses' and method=='GET':return self.respond(m.campuses_config())
+            if p=='/api/services/verified' and method=='GET':return self.respond(m.verified_services())
             if p=='/api/products' and method=='GET':return self.respond(m.products(self.optional_user(),query))
             if p=='/api/product' and method=='GET':
                 viewer=self.optional_user();pid=int(query['id']);prod=m.product(pid,viewer)
@@ -171,6 +177,10 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/comments' and method=='GET':return self.respond(m.comments(int(query['id']),query.get('before'),query.get('limit',100),query.get('after'),query.get('order','desc'),self.optional_user()))
             if p=='/api/wants' and method=='GET':return self.respond(m.wants(self.optional_user(),query.get('q',''),query.get('limit',50),query.get('offset',0)))
             if p=='/api/want' and method=='GET':return self.respond(m.want(self.optional_user(),int(query['id'])))
+            if p.startswith('/media/av_'):
+                raw,mime=m.read_media_clip(p.split('/')[-1])
+                etag='"'+hashlib.sha256(raw).hexdigest()[:16]+'"'
+                return self.respond(raw,kind=mime,cache='public, max-age=604800',etag=etag,head_only=head_only)
             if p.startswith('/media/ua_'):
                 # 头像必须优先分流：它们不登记在旧 uploads 表里，落到下面那条通用查询
                 # 只会得到 404。授权完全在 user_avatar_bytes 里判（当前公开的任何人可读，
@@ -272,6 +282,24 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/admin/verify/campus' and method=='POST':return self.respond(m.review_campus_verify(u,int(data['ticket_id']),bool(data.get('approved',True)),data.get('reason','')))
             if p=='/api/pet/prefs' and method=='GET':return self.respond(m.get_pet_prefs(u))
             if p=='/api/pet/prefs/save' and method=='POST':return self.respond(m.save_pet_prefs(u,data))
+            if p=='/api/upload/media' and method=='POST':
+                try:raw_bytes=base64.b64decode(data.get('content',''),validate=True)
+                except ValueError:raise DomainError('无效媒体编码')
+                return self.respond(m.add_media_clip(u,raw_bytes,data.get('mime',''),data.get('kind','video')))
+            if p=='/api/order/locker' and method=='GET':return self.respond(m.locker_order_status(u,int(query['id'])))
+            if p=='/api/order/locker/deposit' and method=='POST':return self.respond(m.locker_deposit(u,int(data['id']),data.get('station_id','')))
+            if p=='/api/order/locker/pickup' and method=='POST':return self.respond(m.locker_pickup(u,int(data['id']),data.get('code','')))
+            if p=='/api/eco/create' and method=='POST':return self.respond(m.eco_create(u,data))
+            if p=='/api/eco/join' and method=='POST':return self.respond(m.eco_join(u,data.get('kind',''),data.get('id',''),data.get('note','')))
+            if p=='/api/eco/close' and method=='POST':return self.respond(m.eco_close(u,data.get('kind',''),data.get('id','')))
+            if p=='/api/carbon/me' and method=='GET':return self.respond(m.carbon_profile(u))
+            if p=='/api/carbon/redeem' and method=='POST':return self.respond(m.redeem_carbon_reward(u,data.get('reward','')))
+            if p=='/api/invite/claim' and method=='POST':return self.respond(m.claim_invite_code(u,data.get('code','')))
+            if p=='/api/charity' and method=='GET':return self.respond(m.charity_summary(u))
+            if p=='/api/charity/apply' and method=='POST':return self.respond(m.charity_apply(u,data))
+            if p=='/api/services/verified/review' and method=='POST':return self.respond(m.review_verified_service(u,data.get('id',''),data.get('rating',5),data.get('body','')))
+            if p=='/api/admin/dashboard' and method=='GET':return self.respond(m.admin_dashboard_metrics(u))
+            if p=='/api/admin/campaign/schedules' and method=='POST':return self.respond(m.save_campaign_schedules(u,data.get('schedules',[])))
             if p=='/api/product/contact':
                 if method=='GET':
                     client_ip=self.client_address[0]

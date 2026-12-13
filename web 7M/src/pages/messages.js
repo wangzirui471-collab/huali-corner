@@ -7,6 +7,7 @@ import { date } from '../core/format.js';
 import { state, clearPoll } from '../core/state.js';
 import { api } from '../core/http.js';
 import { shell, empty, confirmDialog, modal, closeModal } from '../core/shell.js';
+import { compressImage } from '../core/image-compress.js';
 import { isAdmin } from '../core/roles.js';
 import { needLogin } from '../auth/login.js';
 import { refreshBadges } from '../core/badges.js';
@@ -86,10 +87,23 @@ export function renderMessage(m, room){
   // 撤回 / 删除 / 移除不再挂在气泡上：统一走右键（桌面）或长按（手机）菜单。
   // 悬浮按钮会挡住消息，而右键菜单和微信的操作习惯一致。
   // data-* 属性供菜单判断「能不能撤回、是不是自己的」。
+  const bodyStr = String(m.body || '');
+  let bubbleInner = `<p class="wx-bubble">${e(bodyStr)}</p>`;
+  const imgMatch = bodyStr.match(/^\[IMG:(\/media\/[a-zA-Z0-9_-]+)\]$/);
+  const spotMatch = bodyStr.match(/^\[SPOT:(.{1,60})\]$/);
+  const itemMatch = bodyStr.match(/^\[ITEM:(\d+)\|([^|]{1,60})\|([^\]]{1,20})\]$/);
+  if (imgMatch) {
+    const u = imgMatch[1];
+    bubbleInner = `<div class="wx-bubble wx-rich-img"><img src="${e(u)}" alt="聊天实拍图片" loading="lazy" data-action="zoom-photo" data-photos="${e(JSON.stringify([u]))}" data-current-index="0" data-title="聊天实拍图片"></div>`;
+  } else if (spotMatch) {
+    bubbleInner = `<div class="wx-bubble wx-rich-spot"><b>📍 约定校内安全交接点</b><p>${e(spotMatch[1])}</p><button type="button" class="text-button" data-action="campus-map-spot" data-region="${e(spotMatch[1])}">查看楼栋实景与步行估算 →</button></div>`;
+  } else if (itemMatch) {
+    bubbleInner = `<a class="wx-bubble wx-rich-item" href="/item/${itemMatch[1]}" data-go="item/${itemMatch[1]}"><b>📦 ${e(itemMatch[2])}</b><span>${e(itemMatch[3])} · 点击查看详情 →</span></a>`;
+  }
   return `<div class="wx-msg ${mine?'mine':''}" data-mid="${m.id}" data-mine="${mine?1:0}" data-created="${m.created}">`+
     `<span class="wx-avatar-link" data-go="profile/${m.user_id}">${avatar(m.nickname, m.user_id)}</span>`+
     `<div class="wx-bubble-wrap">${showNick?`<span class="wx-nick">${e(m.nickname)}</span>`:''}`+
-    `<p class="wx-bubble">${e(m.body)}</p>`+
+    bubbleInner+
     // 已读回执只挂在自己的消息上：群聊显示「n/总人数」，私聊只有对方一人。
     // 具体数字由 applyReceipts() 依据 /messages/receipts 的位点计算后填入，
     // 这样轮询到别人读了消息时，旧气泡上的回执也会跟着更新。
@@ -526,6 +540,8 @@ function waitForPostCard(id, timeout = 3000){
     <footer class="wx-input">
       <div class="wx-toolbar">
         <button type="button" class="wx-tool" data-action="wx-emoji" title="表情">😊</button>
+        <label class="wx-tool" title="发送实拍细节图片" style="cursor:pointer">🖼️<input type="file" id="wx-photo-input" accept="image/jpeg,image/png,image/webp" hidden></label>
+        <button type="button" class="wx-tool" id="wx-send-spot" title="发送校内安全交接点卡片">📍</button>
         ${room.support
           ? (['support','admin','developer','owner'].includes(state.me?.role)
               ? `<div class="wx-quick" id="wx-quick">${QUICK_REPLIES.map(t=>`<button type="button" class="wx-quick-chip" data-quick="${e(t)}">${e(t)}</button>`).join('')}</div>`
@@ -760,6 +776,39 @@ function waitForPostCard(id, timeout = 3000){
     if (btn) resend(btn.closest('.wx-pending'));
   });
   sendBtn.addEventListener('click', send);
+  $('#wx-photo-input')?.addEventListener('change', async ev => {
+    const file = ev.target.files?.[0];
+    ev.target.value = '';
+    if (!file) return;
+    try {
+      toast('正在压缩并发送实拍图…');
+      const compressed = await compressImage(file, { maxWidth: 1280, quality: 0.8 });
+      let content = compressed.base64;
+      if (!content) {
+        content = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+          reader.onerror = reject;
+          reader.readAsDataURL(compressed.file);
+        });
+      }
+      const up = await api('/upload', { content, angle: 'extra', private: false });
+      await api('/messages', { room_id: room.id, body: `[IMG:${up.url}]`, key: uid() });
+      await pullNew();
+    } catch (err) { toast(err.message || '发送图片失败'); }
+  });
+  $('#wx-send-spot')?.addEventListener('click', async () => {
+    const spots = ['图书馆正门口（人流高·推荐）', '本科综合楼一楼大厅', '一饭正门广场', 'A区宿管大厅', 'C区宿管大厅'];
+    modal(`<h2>发送校内安全交接点位置卡片</h2><p class="muted">点一下立即把公共碰面点卡片发进当前聊天，双方可直接查看楼栋实景与步行距离。</p><div class="zone-pick-grid">${spots.map(sp => `<button type="button" class="btn secondary sm" data-wx-spot="${e(sp)}">📍 ${e(sp)}</button>`).join('')}</div>`);
+    document.querySelectorAll('[data-wx-spot]').forEach(btn => btn.addEventListener('click', async () => {
+      const sp = btn.dataset.wxSpot;
+      closeModal();
+      try {
+        await api('/messages', { room_id: room.id, body: `[SPOT:${sp}]`, key: uid() });
+        await pullNew();
+      } catch (err) { toast(err.message || '发送位置失败'); }
+    }));
+  });
   // Enter 发送、Shift+Enter 换行、输入时自动加高。
   editor.addEventListener('keydown', ev => {
     if (ev.key === 'Enter' && !ev.shiftKey){ ev.preventDefault(); send(); }
@@ -933,7 +982,7 @@ function waitForPostCard(id, timeout = 3000){
         if (tick++ % 3 === 0) pullReceipts();
       }
       schedulePull();
-    }, 3000);
+    }, 2000);
   };
   schedulePull();
   // 会话列表的摘要与角标低频串行刷新（不重绘页面，搜索词不丢）。

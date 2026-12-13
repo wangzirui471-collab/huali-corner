@@ -25,9 +25,10 @@ import { staffDesk } from './pages/staff.js';
 import { adminDesk } from './pages/admin-desk.js';
 import { dossier } from './pages/dossier.js';
 import { credit } from './pages/credit.js';
+import { ecoPage } from './pages/eco.js';
 
 // 公开演示版只开放这四条只读路由。
-const DEMO_ROUTES = ['home', 'product', 'profile', 'community'];
+const DEMO_ROUTES = ['home', 'product', 'profile', 'community', 'eco'];
 // 其余路由必须登录，未登录时先给一页说明再弹登录框。
 const AUTH_ROUTES = ['favorites', 'publish', 'cart', 'orders', 'listings', 'messages', 'me', 'support', 'staff', 'admin', 'dossier', 'ticket', 'credit', 'forum','forum-post','forum-want','forum-compose'];
 
@@ -99,6 +100,7 @@ const ROUTE_TITLES = {
   dossier: '用户档案 - 转角校园二手',
   credit: '信誉与申诉 - 转角校园二手',
   ticket: '工单详情 - 转角校园二手',
+  eco: '校园生态中心 - 转角校园二手',
 };
 const CHANNEL_TITLES = {
   books: '教材书籍 - 转角校园二手',
@@ -157,7 +159,8 @@ export async function render(){
       admin: () => adminDesk(id),
       dossier: () => dossier(id),
       credit: () => credit(),
-      ticket: () => ticketPage(id)
+      ticket: () => ticketPage(id),
+      eco: () => ecoPage(id)
     };
     if (!funcs[route]) go('home');
     else {

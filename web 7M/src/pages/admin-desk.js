@@ -28,9 +28,10 @@ import { needLogin } from '../auth/login.js';
 
 const SECTIONS = [
   ['overview', '概览', 'home'],
-  ['growth', '运营看盘', 'chart'],
+  ['dashboard', '经营大屏与风控', 'chart'],
+  ['growth', '运营看盘', 'tag'],
   ['people', '人员与权限', 'user'],
-  ['shops', '店铺处置', 'tag'],
+  ['shops', '店铺处置', 'bag'],
   ['words', '敏感词库', 'shield'],
   ['audit', '审计', 'list'],
   ['ai', 'AI 客服', 'message']
@@ -38,6 +39,7 @@ const SECTIONS = [
 
 const BLURBS = {
   overview: '只放需要管理员决定的事：谁在岗、哪些店铺要整体处置、词库有没有要补的。',
+  dashboard: '实时可视化经营趋势大屏、各学院交易热力、全链路反欺诈风控雷达，以及开学季/期末/毕业季自动定时专题排期。',
   growth: '查看近 7 天校园交易漏斗与搜不到货的热词缺口，一键配置首页活动专题，审批在校生身份核验。',
   people: '建号、停用、重置密码、强制下线。每一步都留审计，谁给谁开了权限都能查。',
   shops: '整店导流的处置入口：一次下架该卖家全部在售商品，只留一条审计和一条通知。',
@@ -451,6 +453,77 @@ function aiSection(data) {
   </section>`;
 }
 
+function dashboardSection(d) {
+  const days = d.days || [];
+  const cats = d.categories || [];
+  const colleges = d.colleges || [];
+  const risks = d.risk_radar || [];
+  const schedules = d.schedules || [];
+  const eco = d.eco_counts || {};
+  const charity = d.charity || {};
+  const maxDay = Math.max(1, ...days.map(x => (x.products || 0) + (x.orders || 0) + (x.unlocks || 0)));
+  const maxCat = Math.max(1, ...cats.map(x => (x.available || 0) + (x.sold || 0)));
+  const maxCol = Math.max(1, ...colleges.map(x => Number(x.items || 0)));
+
+  const kpis = [
+    ['生态在架条目', (eco.rental || 0) + (eco.skill || 0) + (eco.note || 0) + (eco.group || 0), `短租 ${eco.rental || 0} · 技能 ${eco.skill || 0} · 资料 ${eco.note || 0} · 拼团 ${eco.group || 0}`, 'ok', 'community', 'eco/rental'],
+    ['风控雷达预警', risks.length, risks.length ? '发现疑似高频倒爷/爽约/敏感告警' : '全校账号健康，暂无高危告警', risks.length ? 'danger' : 'ok', 'shield', ''],
+    ['公益回收 / 盲盒', (charity.recycle_total || 0) + (charity.blindbox_total || 0), `毕业回收 ${charity.recycle_total || 0} 寝 · 新生盲盒 ${charity.blindbox_total || 0} 份`, 'violet', 'heart', 'eco/charity'],
+    ['节日自动排期', schedules.filter(s => s.enabled).length, `已启用 ${schedules.filter(s => s.enabled).length}/${schedules.length} 个黄金节点自动上下线`, 'info', 'clock', ''],
+  ];
+
+  const trendBars = `<div class="dash-trend">${days.map(x => {
+    const tot = (x.products || 0) + (x.orders || 0) + (x.unlocks || 0);
+    const h = Math.max(10, Math.round(tot * 100 / maxDay));
+    return `<div class="dash-col" title="${e(x.day)}：上架 ${x.products} / 下单 ${x.orders} / 解锁 ${x.unlocks}"><span class="dash-val">${tot}</span><div class="dash-bar-wrap"><i style="height:${h}%"></i></div><small>${e(x.day)}</small></div>`;
+  }).join('')}</div>`;
+
+  const catBars = `<div class="chart-bars">${cats.map(c => `<div class="chart-bar-row"><span class="bar-label">${e(c.label)}</span><div class="bar-track"><i style="width:${Math.max(8, Math.round(((c.available||0)+(c.sold||0)) * 100 / maxCat))}%"></i></div><b>在售 ${c.available} / 已出 ${c.sold}</b></div>`).join('')}</div>`;
+  const colBars = `<div class="chart-bars">${colleges.slice(0, 6).map(c => `<div class="chart-bar-row"><span class="bar-label">${e(c.college)}</span><div class="bar-track"><i style="width:${Math.max(8, Math.round((c.items||0) * 100 / maxCol))}%"></i></div><b>${c.items} 件 · 减碳 ${c.carbon_kg}kg</b></div>`).join('') || '<p class="muted">暂无学院交易数据</p>'}</div>`;
+
+  const riskRows = risks.length
+    ? risks.map(r => `<div class="desk-row">
+        <div class="desk-row-main">
+          <b>${e(r.nickname)}（#${r.user_id}）<span class="tag ${r.level === '高危' ? 'danger' : ''}">${e(r.level)} · 风险分 ${r.risk_score}</span></b>
+          <small>${e(r.college || '')} · 信誉 ${r.credit}/100 · 状态：${e(r.status)}</small>
+          <small>触发规则：${e((r.reasons || []).join('；'))}</small>
+        </div>
+        <div class="desk-row-actions">
+          <button type="button" class="btn secondary sm" data-go="dossier/${r.user_id}">查档案</button>
+        </div>
+      </div>`).join('')
+    : deskEmpty('风控雷达实时巡检正常', '未发现高频刷解锁、疑似职业倒爷或异常爽约账号');
+
+  const scheduleRows = schedules.map((s, idx) => `<div class="schedule-row" data-sch-idx="${idx}">
+    <label class="bundle-check"><input type="checkbox" name="sch_enabled_${idx}" value="1"${s.enabled ? ' checked' : ''}><b>${e(s.name)}</b><small>（每年 ${e(s.start)} 至 ${e(s.end)} 自动生效）</small></label>
+    <div class="form-grid">
+      <input type="hidden" name="sch_id_${idx}" value="${e(s.id)}">
+      <input type="hidden" name="sch_name_${idx}" value="${e(s.name)}">
+      <input type="hidden" name="sch_cat_${idx}" value="${e(s.category || '')}">
+      <input type="hidden" name="sch_bundle_${idx}" value="${s.bundle_only ? '1' : '0'}">
+      <label class="field"><span>角标</span><input type="text" name="sch_badge_${idx}" value="${e(s.badge)}" maxlength="12"></label>
+      <label class="field"><span>标题</span><input type="text" name="sch_title_${idx}" value="${e(s.title)}" maxlength="40"></label>
+      <label class="field"><span>开始月日 (MM-DD)</span><input type="text" name="sch_start_${idx}" value="${e(s.start)}" maxlength="5"></label>
+      <label class="field"><span>结束月日 (MM-DD)</span><input type="text" name="sch_end_${idx}" value="${e(s.end)}" maxlength="5"></label>
+    </div>
+  </div>`).join('');
+
+  return `<div class="kpi-grid">${kpis.map(kpiCard).join('')}</div>
+    <section class="desk-panel">${panelHead('📈 近 7 天全站活跃与交易走势（上架 + 下单 + 解锁联系）')}${trendBars}</section>
+    <div class="eco-charity-grid">
+      <section class="desk-panel">${panelHead('📊 四大商品分类库存与成交')}${catBars}</section>
+      <section class="desk-panel">${panelHead('🏫 各学院环保流转排行')}${colBars}</section>
+    </div>
+    <section class="desk-panel">${panelHead('🛡️ 全链路校园反欺诈与防倒爷风控雷达')}${riskRows}</section>
+    <section class="desk-panel">
+      ${panelHead('🗓️ 节日黄金节点专题自动排期（到日期首页自动开启）')}
+      <form id="campaign-schedules-form" data-count="${schedules.length}" class="growth-campaign-form">
+        ${scheduleRows}
+        <button type="submit" class="btn primary">保存全部节日定时排期</button>
+      </form>
+    </section>`;
+}
+
 function growthSection(data) {
   const ov = data.overview || {};
   const w7 = data.last_7d || {};
@@ -552,6 +625,8 @@ export async function adminDesk(raw = '') {
       api('/admin/content'), api('/admin/staff'), api('/admin/sellers'), api('/audit?limit=6')
     ]);
     body = overviewSection({ content, staff, sellers, audit });
+  } else if (key === 'dashboard') {
+    body = dashboardSection(await api('/admin/dashboard'));
   } else if (key === 'growth') {
     body = growthSection(await api('/admin/analytics'));
   } else if (key === 'people') {

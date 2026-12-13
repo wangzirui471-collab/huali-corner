@@ -74,6 +74,35 @@ export const clicks = {
         <label class="field"><span>情况说明 *</span><textarea name="reason" required maxlength="300" placeholder="说明等待地点、等待时长与联系情况…"></textarea></label>
         <button class="btn danger full">提交爽约报备</button>
       </form>`);
+  },
+
+  'locker-deposit': async (b, id) => {
+    const stations = await api('/lockers');
+    modal(`<h2>存入校内共享自提柜（社恐免见面交接）</h2>
+      <p class="muted">把闲置顺路存入合作自提柜，系统自动给买家发送 6 位取件码，双方不用迁就课表也能安心交接。</p>
+      <form id="locker-deposit-form" data-id="${id}">
+        ${selectField('选择校内自提柜站点', 'station_id', stations.map(s => [s.id, `${s.name}（空余 ${s.free}/${s.total} 格 · ${s.hours}）`]))}
+        <button class="btn primary full">确认存件并发送取件码给买家</button>
+      </form>`);
+  },
+
+  'locker-pickup': async (b, id) => {
+    const info = await api('/order/locker?id=' + id);
+    if (!info.deposited) {
+      modal(`<h2>共享自提柜状态</h2><p class="muted">卖家尚未将该订单存入校内共享自提柜，如需免见面取件可在私聊里请卖家选择「存入共享自提柜」。</p><div class="dialog-actions"><button type="button" class="btn primary" data-action="close">知道了</button></div>`);
+      return;
+    }
+    if (info.status === 'picked') {
+      modal(`<h2>已完成自提柜取件</h2><p class="muted">你已从「${e(info.station_name)}」${e(info.cell_no)}取出商品，请在验货无误后确认收货。</p>`);
+      return;
+    }
+    modal(`<h2>校园共享自提柜开柜取件</h2>
+      <p class="muted">存放地点：<b>${e(info.station_name)} · ${e(info.cell_no)}</b></p>
+      ${info.pickup_code ? `<div class="handover-pin-box"><strong>${e(info.pickup_code)}</strong><small>你的专属 6 位取件码，开柜验货后请在下方确认取件</small></div>` : ''}
+      <form id="locker-pickup-form" data-id="${id}">
+        ${field('输入 6 位取件码开柜确认', 'code', 'text', info.pickup_code || '', 'required pattern="\\d{6}" maxlength="6"')}
+        <button class="btn primary full">验证取件码并完成取件</button>
+      </form>`);
   }
 };
 
@@ -157,6 +186,18 @@ export const submits = {
     const r = await api('/order/no-show', { id: Number(form.dataset.id), reason: d.reason });
     closeModal();
     toast(`已提交爽约报备（工单 #${r.ticket_id}），请留意通知`);
+    await render();
+  },
+  'locker-deposit-form': async ({ form, d }) => {
+    const r = await api('/order/locker/deposit', { id: Number(form.dataset.id), station_id: d.station_id });
+    closeModal();
+    toast(`已存入「${r.station_name}」${r.cell_no}，6 位取件码已发给买家`);
+    await render();
+  },
+  'locker-pickup-form': async ({ form, d }) => {
+    await api('/order/locker/pickup', { id: Number(form.dataset.id), code: d.code });
+    closeModal();
+    toast('已成功从共享自提柜取件并开始 24 小时验收！');
     await render();
   }
 };
