@@ -175,6 +175,7 @@ class PlatformProTests(unittest.TestCase):
             media = trial.parent/'media'/'seed'
             media.mkdir(parents=True)
             (media/'sample.webp').write_bytes(b'test')
+            os.utime(media/'sample.webp',(1,1))
             with patch.object(self.m,'root',trial), patch('subprocess.run',side_effect=dump):
                 daily = self.m._mysql_backup(automatic=True)
                 with zipfile.ZipFile(daily) as archive:

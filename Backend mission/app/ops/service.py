@@ -44,7 +44,7 @@ class OpsService(ValidationMixin):
                 self.require(dump.stat().st_size>0,'数据库导出为空',503)
                 uploads = self.root/'uploads'
                 self.require(uploads.is_dir(),'上传目录不存在，请检查数据卷',503)
-                with zipfile.ZipFile(staging,'w',zipfile.ZIP_DEFLATED,compresslevel=1) as archive:
+                with zipfile.ZipFile(staging,'w',zipfile.ZIP_DEFLATED,compresslevel=1,strict_timestamps=False) as archive:
                     archive.write(dump,'market.sql')
                     count = 0
                     # 迁移来的商品图片仍使用项目根下的 media/ 相对路径。
