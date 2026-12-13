@@ -437,12 +437,13 @@ const NOTE_META = {
   seller_new: ['plus', 'info'], handover_remind: ['clock', 'warn'],
   campus_verify: ['shield', 'ok'], no_show_report: ['alert', 'danger'],
   no_show_confirmed: ['alert', 'danger'], waitlist_open: ['bell', 'ok'],
+  offer_new: ['tag', 'info'], offer_counter: ['tag', 'warn'], offer_result: ['check', 'ok'],
   contact_unlock: ['user', 'info']
 };
 
 const NOTICE_GROUPS = {
   trade: ['order_created','order_paid','order_completed','order_cancelled','order_delivered','order_updated','order_change_result','order_reschedule','order_handover','order_timeout','handover_remind','no_show_report','no_show_confirmed','refund','refund_approved','refund_rejected','refund_done','ticket','ticket_filed','ticket_refund','ticket_reply','ticket_resolved'],
-  market: ['qa_question','qa_answer','price_drop','want_match','seller_new','waitlist_open','contact_unlock','product_moderate','product_review'],
+  market: ['qa_question','qa_answer','price_drop','want_match','seller_new','waitlist_open','offer_new','offer_counter','offer_result','contact_unlock','product_moderate','product_review'],
   social: ['post_reply','mention','friend_request','friend_accepted','friend_rejected','campus_verify','credit','content_removed','support_reply']
 };
 

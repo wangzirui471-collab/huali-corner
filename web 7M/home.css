@@ -1441,3 +1441,14 @@ html[data-theme="dark"] .lost-wall-item { background: #221c14; border-color: #4a
 html[data-theme="dark"] .lost-wall-item b { color: #f7c783; }
 html[data-theme="dark"] .lost-wall-item p { color: #ebe1d2; }
 html[data-theme="dark"] .lost-wall-item small { color: #ad9a81; }
+
+
+/* === 快捷议价、安全交接点与公益寻物墙收官样式 === */
+.safe-spot-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px;
+}
+.offer-chips { margin: 8px 0 12px; }
+.offer-row-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.counter-tag { color: #b55309; }
+.lost-wall-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+html[data-theme="dark"] .counter-tag { color: #f5bc70; }

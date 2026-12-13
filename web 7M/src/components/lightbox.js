@@ -17,7 +17,7 @@ export function openPhotoLightbox(urls = [], startIndex = 0, title = '') {
   box.innerHTML = `
     <div class="lb-top">
       <span class="lb-count" data-lb-count></span>
-      <span class="lb-tip">双指捏合 / 双击可放大查看细节</span>
+      <span class="lb-tip">左右滑动切图 · 双指捏合 / 双击缩放</span>
       <button type="button" class="lb-close" data-lb-close aria-label="关闭预览">×</button>
     </div>
     <div class="lb-stage" data-lb-stage>
@@ -81,19 +81,36 @@ export function openPhotoLightbox(urls = [], startIndex = 0, title = '') {
     }
   }, {passive: false});
 
-  // 手机双指缩放 + 单指拖拽平移
+  // 手机双指缩放 + 单指拖拽平移 + 未放大时单指左右滑动切图
   let pinchDist = 0, pinchScale = 1, dragX = 0, dragY = 0, dragging = false;
+  let swipeStartX = 0, swipeStartY = 0, swiping = false;
   const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 
   stage.addEventListener('touchstart', ev => {
     if (ev.touches.length === 2) {
       dragging = false;
+      swiping = false;
       pinchDist = dist(ev.touches[0], ev.touches[1]);
       pinchScale = scale;
     } else if (ev.touches.length === 1 && scale > 1.05) {
       dragging = true;
+      swiping = false;
       dragX = ev.touches[0].clientX - tx;
       dragY = ev.touches[0].clientY - ty;
+    } else if (ev.touches.length === 1 && list.length > 1) {
+      swiping = true;
+      swipeStartX = ev.touches[0].clientX;
+      swipeStartY = ev.touches[0].clientY;
+    }
+  }, {passive: true});
+
+  stage.addEventListener('touchend', ev => {
+    if (!swiping || scale > 1.05 || !ev.changedTouches.length) return;
+    swiping = false;
+    const dx = ev.changedTouches[0].clientX - swipeStartX;
+    const dy = ev.changedTouches[0].clientY - swipeStartY;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+      show(dx < 0 ? idx + 1 : idx - 1);
     }
   }, {passive: true});
 

@@ -36,13 +36,14 @@ export function postCard(p) {
         <span class="avatar post-avatar">${e((p.nickname || '?')[0])}</span>
         <span class="post-who"><b>${e(p.nickname)}</b><small>${date(p.created)}</small></span>
       </button>
-      <span class="type-chip" data-tone="${topic.tone}">${icon(topic.icon)}${e(p.topic)}</span>
+      <span class="type-chip" data-tone="${topic.tone}">${icon(topic.icon)}${e(p.topic)}</span>${p.lost_resolved ? '<span class="campus-badge is-verified">已找回</span>' : ''}
     </header>
     <p class="post-body">${e(p.body)}</p>
     <footer class="post-actions">
       <button class="post-action" data-action="comments" data-id="${p.id}">
         ${icon('message')}评论 / 回复${replies ? `<span class="reply-count">${replies}</span>` : ''}
       </button>
+      ${p.topic === '寻物启事' && !p.lost_resolved && (p.user_id === state.me?.id || isStaff(state.me)) ? `<button class="post-action" data-action="resolve-lost-post" data-id="${p.id}">${icon('check')}已找回 · 撤下寻物墙</button>` : ''}
       <button class="post-action quiet" data-action="report-community" data-id="${p.id}">
         ${icon('alert')}举报
       </button>
@@ -64,10 +65,10 @@ export async function community(){
   ]);
   state.postsFeed = posts;
   const nowSec = Date.now() / 1000;
-  const recentLost = (lostPosts || []).filter(p => nowSec - Number(p.created || 0) <= 48 * 3600);
+  const recentLost = (lostPosts || []).filter(p => !p.lost_resolved && nowSec - Number(p.created || 0) <= 48 * 3600);
   const lostWall = recentLost.length ? `<section class="lost-found-wall" aria-label="48小时公益寻物启事置顶墙">
     <div class="lost-wall-head"><b>📢 48小时公益寻物 / 失物招领墙</b><small>捡到校园卡、耳机或钥匙？点下方评论帮同学早点找回</small></div>
-    <div class="lost-wall-list">${recentLost.map(p => `<div class="lost-wall-item"><b>${e(p.nickname)}</b><p>${e(p.body.slice(0, 88))}${p.body.length>88?'…':''}</p><small>${date(p.created)}</small></div>`).join('')}</div>
+    <div class="lost-wall-list">${recentLost.map(p => `<div class="lost-wall-item"><b>${e(p.nickname)}</b><p>${e(p.body.slice(0, 88))}${p.body.length>88?'…':''}</p><div class="lost-wall-foot"><small>${date(p.created)}</small>${p.user_id === state.me?.id || isStaff(state.me) ? `<button type="button" class="text-button" data-action="resolve-lost-post" data-id="${p.id}">已找回</button>` : ''}</div></div>`).join('')}</div>
   </section>` : '';
   shell(`
     <div class="community-hub">

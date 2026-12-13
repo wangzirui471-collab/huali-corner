@@ -79,6 +79,11 @@ const HOT_WORDS=['高数','台灯','羽毛球拍','耳机','四六级'];
 const PRICE_CAPS=[[0,'全部价格'],[1000,'10元内'],[3000,'30元内']];
 const ZONES=[['','全部区域'],['教学综合区','教学综合区'],['A','A区'],['B','B区'],['C','C区'],['D','D区'],['G','G区'],['L','L区']];
 const GRADE_TERMS=['','大一上','大一下','大二上','大二下','大三上','大三下','大四/毕业','考研/考公'];
+const COURSE_PACKS=[
+  ['高数','高数/微积分'],['线代','线性代数'],['概率论','概统/概率论'],
+  ['数据结构','数据结构/算法'],['计组','计组/组成原理'],['操作系统','操作系统'],
+  ['计网','计算机网络'],['四六级','四六级英语'],['考研','考研408/政治']
+];
 
 function matchZone(region, zone){
   if(!zone) return true;
@@ -104,7 +109,7 @@ function quickBar(){
     ? `<div class="quick-group"><span class="quick-label">最近搜索</span>${history.map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${e(word)}">${e(word)}</button>`).join('')}<button type="button" class="quick-pill quick-clear" data-action="clear-search-history">清空记录</button></div>`
     : '';
   const termRow=isBooks
-    ? `<div class="quick-group"><span class="quick-label">教材学期</span>${GRADE_TERMS.map(t=>`<button type="button" class="quick-pill${gradeTerm===t?' active':''}" data-action="term-filter" data-value="${e(t)}">${e(t||'全部学期')}</button>`).join('')}</div>`
+    ? `<div class="quick-group"><span class="quick-label">教材学期</span>${GRADE_TERMS.map(t=>`<button type="button" class="quick-pill${gradeTerm===t?' active':''}" data-action="term-filter" data-value="${e(t)}">${e(t||'全部学期')}</button>`).join('')}</div><div class="quick-group"><span class="quick-label">必修课直达</span>${COURSE_PACKS.map(([kw,label])=>`<button type="button" class="quick-pill${q===kw?' active':''}" data-action="quick-search" data-value="${e(kw)}">${e(label)}</button>`).join('')}</div>`
     : '';
   const hasAny=Boolean(q||cap||zone||preferZone||bundleOnly||verifiedOnly||droppedOnly||swapOnly||gradeTerm);
   return `<div class="home-quick-bar" aria-label="快捷搜索与筛选">

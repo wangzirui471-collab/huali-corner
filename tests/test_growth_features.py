@@ -273,6 +273,31 @@ class GrowthFeaturesTest(unittest.TestCase):
         self.assertTrue(saved['email_enabled'])
         self.assertEqual(self.m.get_notify_prefs(self.buyer)['email'], 'me@huali.edu.cn')
 
+    def test_synonym_search_counter_offer_lost_resolve_and_wake_stale(self):
+        # 同义词搜索：发布「高等数学第七版」，搜简称「高数」能精准命中
+        pid = self._publish(self.seller, title='高等数学第七版同济大学', price=3000, category='books', seed_bias=60)
+        hits = self.m.products(self.buyer, {'q': '高数'})
+        self.assertTrue(any(p['id'] == pid for p in hits))
+        # 双向快捷议价：买家出价 20 元 -> 卖家还价 24 元 -> 买家同意还价 -> 下单按 24 元成交
+        of = self.m.offer(self.buyer, pid, 2000)
+        self.m.counter_offer(self.seller, of['id'], 2400)
+        self.m.accept_counter_offer(self.buyer, of['id'], True)
+        order = self.m.checkout(self.buyer, {'product_ids': [pid], 'delivery': 'pickup', 'appointment': time.time() + 3600, 'key': 'counter-1'})
+        self.assertEqual(order['subtotal'], 2400)
+        # 寻物启事标记已找回
+        lp = self.m.add_post(self.buyer, {'topic': '寻物启事', 'body': '二饭门口丢了白色蓝牙耳机'})
+        self.m.resolve_lost_post(self.buyer, lp['id'])
+        posts = self.m.posts(topic='寻物启事', u=self.buyer)
+        self.assertTrue(any(x['id'] == lp['id'] and x['lost_resolved'] for x in posts))
+        # 休眠商品一键唤醒
+        old_pid = self._publish(self.seller, title='旧护眼台灯', price=1500, category='living', seed_bias=61)
+        with self.m.tx() as c:
+            c.execute('UPDATE products SET created=? WHERE id=?', (time.time() - 65 * 86400, old_pid))
+        self.assertTrue(self.m.product(old_pid)['dormant'])
+        woke = self.m.wake_stale_products(self.seller)
+        self.assertEqual(woke['woke'], 1)
+        self.assertFalse(self.m.product(old_pid)['stale'])
+
 
 if __name__ == '__main__':
     unittest.main()

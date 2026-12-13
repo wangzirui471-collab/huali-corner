@@ -143,6 +143,7 @@ export async function product(id){
       <button class="detail-chip-btn${p.liked ? ' is-active' : ''}" data-action="like" data-id="${p.id}" data-on="${!p.liked}"><span>赞 ${p.likes}</span></button>
       <button class="detail-chip-btn" data-action="share-poster" data-title="${e(p.title)}" data-price="${e(priceText)}" data-region="${e(p.region)}" data-condition="${e(p.condition || '正常使用')}" data-photo="${e(!isDemoSprite && thumbs[0] ? thumbs[0].url : '')}">${icon('camera')}<span>生成海报</span></button>
       <button class="detail-chip-btn" data-action="share">${icon('share')}<span>复制链接</span></button>
+      ${!isSeller && available && p.price > 100 ? `<button class="detail-chip-btn" data-action="offer" data-id="${p.id}" data-price="${p.price}">${icon('tag')}<span>快捷议价</span></button>` : ''}
       ${!isSeller ? `<button class="detail-chip-btn" data-action="chat" data-id="${p.seller_id}" data-product="${p.id}" ${available ? '' : 'disabled'}>${icon('message')}<span>免加好友咨询</span></button>` : ''}
     </div>
     <div class="detail-sub-tools">

@@ -289,7 +289,49 @@ export const clicks = {
 
   offer(b, id){
     if (!needLogin()) return;
-    modal(`<h2>给商品出个价</h2><p class="muted">出价需低于商品价、至少 1 元。卖家接受后，订单将采用该价格，送货费另算，不支持订单外补款。</p><form id="offer-form" data-id="${id}">${field('商品出价（元）','amount','number','','required min="1" max="10000" step="0.01"')}<button class="btn primary">提交出价</button></form>`);
+    const priceCents = Number(b.dataset.price || 0);
+    const chips = priceCents >= 500
+      ? [0.9, 0.85, 0.8].map(r => {
+          const val = Math.max(100, Math.floor((priceCents * r) / 100) * 100);
+          return val < priceCents ? `<button type="button" class="quick-pill" data-action="pick-offer-amount" data-value="${(val/100).toFixed(2)}">${Math.round(r*100)}折（¥${(val/100).toFixed(0)}）</button>` : '';
+        }).join('')
+      : '';
+    modal(`<h2>发起快捷议价</h2><p class="muted">发送意向价后卖家会收到通知，可一键同意成交或向你还个价；双方谈妥后按约定价预约锁单。</p>${chips?`<div class="quick-group offer-chips"><span class="quick-label">快捷意向价</span>${chips}</div>`:''}<form id="offer-form" data-id="${id}">${field('我的意向价（元）','amount','number','','required min="1" max="10000" step="0.01"')}<button class="btn primary full">发送快捷议价</button></form>`);
+  },
+  'pick-offer-amount': b => {
+    const inp = document.querySelector('#offer-form input[name="amount"]');
+    if (inp) inp.value = b.dataset.value || '';
+  },
+  'pick-safe-spot': b => {
+    const targetName = b.dataset.target || 'point';
+    const form = b.closest('form');
+    const inp = form?.elements?.namedItem(targetName);
+    if (inp) {
+      inp.value = b.dataset.value || '';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      toast('已填入推荐安全交接点');
+    }
+  },
+  'counter-offer': (b, id) => {
+    const maxCents = Number(b.dataset.max || 0);
+    const maxYuan = maxCents > 100 ? ((maxCents - 100) / 100).toFixed(2) : '9999';
+    modal(`<h2>给买家还个价</h2>
+      <p class="muted">提交你的心理底价，买家同意后即可按此价格直接预约锁单。</p>
+      <form id="counter-offer-form" data-id="${id}">
+        ${field('卖家还价金额（元）', 'amount', 'number', '', `required min="1" max="${maxYuan}" step="0.01"`)}
+        <button class="btn primary full">发送还价给买家</button>
+      </form>`);
+  },
+  'accept-counter': async (b, id) => {
+    const accept = b.dataset.value === 'true';
+    await api('/offer/accept-counter', { id, accept });
+    toast(accept ? '已同意卖家还价，快去预约锁单吧！' : '已婉拒该还价');
+    await render();
+  },
+  'wake-stale': async () => {
+    const r = await api('/products/wake-stale', {});
+    toast(r.woke ? `已一键唤醒 ${r.woke} 件休眠商品并刷新活跃状态` : '当前没有超 30 天未活跃的休眠商品');
+    if (r.woke) await render();
   },
   'accept-offer': async (b, id) => {
     await api('/offer/accept', {id, accept:b.dataset.value === 'true'});
@@ -542,7 +584,13 @@ export const submits = {
   'offer-form': async ({ form, d }) => {
     await api('/offer', {product_id:Number(form.dataset.id), amount:Math.round(Number(d.amount)*100)});
     closeModal();
-    toast('出价已提交，可在订单页查看');
+    toast('快捷议价已发送给卖家，对方回复会第一时间通知你');
+  },
+  'counter-offer-form': async ({ form, d }) => {
+    await api('/offer/counter', { id: Number(form.dataset.id), amount: Math.round(Number(d.amount) * 100) });
+    closeModal();
+    toast('已向买家发出还价，等待对方确认');
+    await render();
   },
   'promote-form': async ({ form, d }) => {
     const r = await api('/product/promote', {id:Number(form.dataset.id), tier:d.tier});

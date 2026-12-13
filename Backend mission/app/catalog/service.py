@@ -120,6 +120,7 @@ class CatalogService(ValidationMixin):
         r['views']=self.get_product_views(p)
         last_active=max(float(r.get('refreshed_at') or 0),float(r.get('created') or 0))
         r['stale']=bool(r['status']=='available' and (time.time()-last_active)>30*86400)
+        r['dormant']=bool(r['status']=='available' and (time.time()-last_active)>60*86400)
         wl=self.waitlist_status(u,p)
         r['waitlist_count']=wl['count']
         r['waitlisted']=wl['waitlisted']
@@ -185,13 +186,17 @@ class CatalogService(ValidationMixin):
         raw_q=str(f.get('q') or '').strip()
         q=raw_q.lower().split()
         if q:
-            base=[p for p in base if all(w in ' '.join(str(p.get(k,'')) for k in ['title','description','isbn','publisher','major','edition','grade_term','course','bundle_note','swap_want','region']).lower() for w in q)]
+            def _match_prod(p):
+                hay=' '.join(str(p.get(k,'')) for k in ['title','description','isbn','publisher','major','edition','grade_term','course','bundle_note','swap_want','region']).lower()
+                return all(any(term in hay for term in self.expand_search_terms(w)) for w in q)
+            base=[p for p in base if _match_prod(p)]
             if not base and page==1:
                 self.record_search_gap(raw_q)
         prefer_region=str(f.get('prefer_region') or '').strip()
         for p in base:
             last_act=max(float(p.get('refreshed_at') or 0),float(p.get('created') or 0))
             p['stale']=bool(p['status']=='available' and (now-last_act)>30*86400)
+            p['dormant']=bool(p['status']=='available' and (now-last_act)>60*86400)
             orig=int(p.get('original_price') or 0);curp=int(p.get('price') or 0)
             p['price_dropped_amount']=(orig-curp) if (float(p.get('price_dropped_at') or 0)>(now-7*86400) and orig>curp) else 0
         if f.get('sort')=='price':base.sort(key=lambda p:p['price']+(p['delivery_fee'] if p['delivery']=='delivery' else 0))
@@ -546,15 +551,22 @@ class CatalogService(ValidationMixin):
         # 独占：该商品已有被接受的报价在等成交，暂不接受新报价——
         # 否则卖家能一边接受 A 的报价、一边又收 B 的报价，回到「先结算者得」。
         self.require(not self.row("SELECT 1 FROM offers WHERE product_id=? AND status='accepted' AND (accepted_at IS NULL OR accepted_at>?)",(p,time.time()-86400)),'该商品已有报价被接受，正在等待成交')
-        with self.tx() as c:oid=c.execute('INSERT INTO offers(product_id,buyer_id,amount,created) VALUES(?,?,?,?)',(p,u,amount,time.time())).lastrowid
+        with self.tx() as c:
+            oid=c.execute('INSERT INTO offers(product_id,buyer_id,amount,created) VALUES(?,?,?,?)',(p,u,amount,time.time())).lastrowid
+            buyer_nick=self.profile(u)['nickname']
+            self.notify(c,item['seller_id'],'offer_new',f"同学「{buyer_nick}」对「{item['title'][:20]}」快捷出价 ¥{amount/100:.2f}，去订单页可一键接受或还个价！",product_id=p)
         return {'id':oid}
 
     def offers(self,u):
-        return self.rows('SELECT o.*,p.title,p.seller_id,u.nickname FROM offers o JOIN products p ON p.id=o.product_id JOIN users u ON u.id=o.buyer_id WHERE o.buyer_id=? OR p.seller_id=? ORDER BY o.id DESC',(u,u))
+        rows=self.rows('SELECT o.*,p.title,p.seller_id,p.price product_price,u.nickname FROM offers o JOIN products p ON p.id=o.product_id JOIN users u ON u.id=o.buyer_id WHERE o.buyer_id=? OR p.seller_id=? ORDER BY o.id DESC',(u,u))
+        for r in rows:
+            co=self._setting_json(f'coffer:{r["id"]}',None)
+            r['counter']=co if isinstance(co,dict) and co.get('status')=='pending' else None
+        return rows
 
     def accept_offer(self,u,oid,accept):
         with self.tx() as c:
-            r=c.execute('SELECT o.*,p.seller_id,p.status product_status FROM offers o JOIN products p ON p.id=o.product_id WHERE o.id=?',(oid,)).fetchone()
+            r=c.execute('SELECT o.*,p.seller_id,p.title,p.status product_status FROM offers o JOIN products p ON p.id=o.product_id WHERE o.id=?',(oid,)).fetchone()
             self.require(r and r['seller_id']==u,'不能处理他人报价',403)
             self.require(r['status']=='pending','该报价已处理')
             if accept:
@@ -563,6 +575,8 @@ class CatalogService(ValidationMixin):
                 # 卖家不能对多个买家同时接受同一商品的报价。
                 c.execute("UPDATE offers SET status='rejected' WHERE product_id=? AND status='pending' AND id<>?",(r['product_id'],oid))
                 c.execute('UPDATE offers SET status=?,accepted_at=? WHERE id=?',('accepted',time.time(),oid))
+                self.notify(c,r['buyer_id'],'offer_result',f"卖家已同意你对「{r['title'][:20]}」的出价 ¥{r['amount']/100:.2f}，快去预约面交锁单吧！",product_id=r['product_id'])
             else:
                 c.execute('UPDATE offers SET status=? WHERE id=?',('rejected',oid))
+                self.notify(c,r['buyer_id'],'offer_result',f"卖家婉拒了你对「{r['title'][:20]}」的出价，可重新议价或按原价预约。",product_id=r['product_id'])
         return {'ok':True}

@@ -522,6 +522,10 @@ function growthSection(data) {
     <section class="desk-panel">
       ${panelHead('供需缺口热词榜（同学们想买但还没人卖）', gaps.length ? '<button type="button" class="btn ghost sm" data-action="clear-search-gap" data-keyword="">清空全部热词</button>' : '')}
       ${gapRows}
+    </section>
+    <section class="desk-panel">
+      ${panelHead('站外提醒通道状态')}
+      <p class="muted">${data.smtp_configured ? '✅ 已接入站外校园邮件发信服务：用户开启提醒偏好后，降价、公开问答、候补释放和面交前 30 分钟会自动发邮件提醒。' : 'ℹ️ 站内实时通知已全线生效；在服务器环境变量配置校园发信账号后，即可自动开启站外邮件异步推送（无需改代码）。'}</p>
     </section>`;
 }
 

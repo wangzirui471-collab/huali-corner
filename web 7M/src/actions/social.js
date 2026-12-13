@@ -257,6 +257,12 @@ export const clicks = {
   'jump-chat-room': (b, id) => {
     closeModal();
     go('messages/' + id);
+  },
+
+  'resolve-lost-post': async (b, id) => {
+    await api('/post/lost-resolve', { id });
+    toast('已标记为「已找回」，并从 48 小时公益寻物墙撤下');
+    await render();
   }
 };
 

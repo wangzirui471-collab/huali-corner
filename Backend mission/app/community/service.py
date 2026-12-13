@@ -562,12 +562,14 @@ class CommunityService(ValidationMixin):
         sql,args=posts_query(topic,limit,offset,filters,hide_removed_comments=True)
         rows=self.rows(sql,args)
         blocked=self.blocked_user_ids(u) if u else set()
+        resolved_lost=self.resolved_lost_post_ids()
         out=[]
         for r in rows:
             if blocked and int(r['user_id']) in blocked:
                 continue
             mod=r.pop('moderation',None)
             r['under_review']=bool(mod)
+            r['lost_resolved']=int(r['id']) in resolved_lost
             out.append(r)
         return out
     def add_post(self,u,d):

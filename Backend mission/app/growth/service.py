@@ -1,7 +1,29 @@
 """增长、信任与交易闭环扩展服务（零改旧表，复用既有扩展字段与键值表）。"""
-import hashlib, json, re, secrets, time
+import hashlib, json, os, re, secrets, smtplib, threading, time
+from email.message import EmailMessage
 from ..core.errors import ValidationMixin, DomainError
 from ..moderation import scan_text, scan_product, message_for, report_of
+
+# 校园高频搜索同义词词典：搜简称自动命中全称，搜全称也能命中简称。
+_CAMPUS_SYNONYMS = [
+    ('高数', '高等数学', '微积分'),
+    ('线代', '线性代数'),
+    ('概统', '概率论', '概率论与数理统计'),
+    ('大英', '大学英语'),
+    ('四六级', '四级', '六级', 'cet4', 'cet6'),
+    ('计组', '计算机组成原理'),
+    ('计网', '计算机网络'),
+    ('数据结构', '算法', '数据结构与算法'),
+    ('操作系统', 'os'),
+    ('台灯', '护眼灯', '护眼台灯', '小夜灯'),
+    ('单车', '自行车', '山地车'),
+    ('耳机', '蓝牙耳机', '降噪耳机', '有线耳机'),
+    ('电脑', '笔记本', '轻薄本'),
+    ('充电宝', '移动电源'),
+    ('风扇', '小风扇', '桌面风扇'),
+    ('吹风机', '电吹风'),
+    ('考研', '408', '肖秀荣', '张宇', '政治', '考研资料'),
+]
 
 GRADE_TERMS = (
     '大一上', '大一下', '大二上', '大二下',
@@ -784,6 +806,7 @@ class GrowthService(ValidationMixin):
             'campaign': self.get_campaign(),
             'verify_queue': self.campus_verify_queue(staff_u),
             'no_show_queue': self.no_show_queue(staff_u),
+            'smtp_configured': bool(os.environ.get('HUALI_SMTP_HOST') and os.environ.get('HUALI_SMTP_USER')),
         }
 
     # --- 交易咨询免加好友临时通行证（解决商品页私聊与好友门禁冲突） --------
@@ -1058,6 +1081,133 @@ class GrowthService(ValidationMixin):
         with self.tx() as c:
             self._set_setting_json(c, f'npref:{int(u)}', payload)
         return payload
+
+    # --- 校园同义词搜索扩展 -------------------------------------------------
+    @staticmethod
+    def expand_search_terms(word):
+        w = str(word or '').strip().lower()
+        if not w:
+            return []
+        terms = {w}
+        for group in _CAMPUS_SYNONYMS:
+            low = [g.lower() for g in group]
+            if w in low or any(w in g for g in low if len(w) >= 2):
+                terms.update(low)
+        return list(terms)
+
+    # --- 卖家反报价（轻量化双向快捷议价闭环） -------------------------------
+    def counter_offer(self, u, offer_id, amount):
+        oid = int(offer_id)
+        amount = self.cents(amount, '还价金额')
+        self.require(amount >= 100, '还价金额至少 1 元')
+        now = time.time()
+        with self.tx() as c:
+            r = c.execute(
+                "SELECT o.*,p.seller_id,p.title,p.price product_price,p.status product_status "
+                "FROM offers o JOIN products p ON p.id=o.product_id WHERE o.id=?",
+                (oid,),
+            ).fetchone()
+            self.require(r and r['seller_id'] == u, '只能对自己商品的出价发起还价', 403)
+            self.require(r['status'] == 'pending', '该出价已处理，不能再还价')
+            self.require(r['product_status'] == 'available', '商品已不在售')
+            self.require(amount < int(r['product_price'] or 0), '卖家还价需低于商品标价')
+            self._set_setting_json(c, f'coffer:{oid}', {
+                'offer_id': oid, 'product_id': r['product_id'], 'buyer_id': r['buyer_id'],
+                'seller_id': u, 'amount': amount, 'created': now, 'status': 'pending'
+            })
+            self.notify(
+                c, r['buyer_id'], 'offer_counter',
+                f"卖家对「{r['title'][:20]}」给出了还价 ¥{amount/100:.2f}，去订单页确认即可按此价预约锁单！",
+                product_id=r['product_id'],
+            )
+        return {'ok': True, 'offer_id': oid, 'counter_amount': amount}
+
+    def accept_counter_offer(self, u, offer_id, accept=True):
+        oid = int(offer_id)
+        key = f'coffer:{oid}'
+        info = self._setting_json(key, None)
+        self.require(isinstance(info, dict) and info.get('status') == 'pending', '该卖家还价不存在或已处理', 404)
+        self.require(int(info['buyer_id']) == int(u), '只能处理发给自己的还价', 403)
+        now = time.time()
+        with self.tx() as c:
+            r = c.execute("SELECT o.*,p.status product_status,p.title FROM offers o JOIN products p ON p.id=o.product_id WHERE o.id=?", (oid,)).fetchone()
+            self.require(r and r['status'] == 'pending', '原出价已失效')
+            if accept:
+                self.require(r['product_status'] == 'available', '商品已下架或售出')
+                amt = int(info['amount'])
+                c.execute("UPDATE offers SET status='rejected' WHERE product_id=? AND status='pending' AND id<>?", (r['product_id'], oid))
+                c.execute("UPDATE offers SET amount=?,status='accepted',accepted_at=? WHERE id=?", (amt, now, oid))
+                info['status'] = 'accepted'
+                self._set_setting_json(c, key, info)
+                self.notify(c, info['seller_id'], 'offer_result', f"买家已接受你对「{r['title'][:20]}」的还价 ¥{amt/100:.2f}，等待买家预约面交。", product_id=r['product_id'])
+            else:
+                c.execute("UPDATE offers SET status='rejected' WHERE id=?", (oid,))
+                info['status'] = 'rejected'
+                self._set_setting_json(c, key, info)
+        return {'ok': True, 'accepted': bool(accept)}
+
+    # --- 寻物启事「已找回」撤下公益寻物墙 -----------------------------------
+    def resolved_lost_post_ids(self):
+        raw = self._setting_json('resolved_lost_posts', [])
+        return {int(x) for x in raw if str(x).isdigit()}
+
+    def resolve_lost_post(self, u, post_id):
+        pid = int(post_id)
+        p = self.row("SELECT id,user_id,topic,removed FROM posts WHERE id=? AND removed=0", (pid,))
+        self.require(p, '帖子不存在', 404)
+        self.require(p['topic'] == '寻物启事', '仅寻物启事支持标记已找回')
+        self.require(p['user_id'] == u or self.is_staff(u), '仅发帖本人或管理员可标记已找回', 403)
+        ids = sorted(self.resolved_lost_post_ids() | {pid})
+        with self.tx() as c:
+            self._set_setting_json(c, 'resolved_lost_posts', ids[-500:])
+        return {'ok': True, 'id': pid, 'lost_resolved': True}
+
+    # --- 休眠商品一键唤醒 ---------------------------------------------------
+    def wake_stale_products(self, u):
+        now = time.time()
+        rows = self.rows("SELECT id,created,data FROM products WHERE seller_id=? AND status='available'", (int(u),))
+        woke = 0
+        with self.tx() as c:
+            for r in rows:
+                data = json.loads(r['data'] or '{}')
+                last_act = max(float(data.get('refreshed_at') or 0), float(r['created'] or 0))
+                if now - last_act >= 30 * 86400:
+                    data['refreshed_at'] = now
+                    c.execute('UPDATE products SET data=? WHERE id=?', (json.dumps(data, ensure_ascii=False), r['id']))
+                    woke += 1
+        return {'ok': True, 'woke': woke}
+
+    # --- 可插拔站外校园邮箱异步通知引擎 -------------------------------------
+    def dispatch_email_notice(self, user_id, subject, body, pref_key='handover'):
+        host = os.environ.get('HUALI_SMTP_HOST', '').strip()
+        user = os.environ.get('HUALI_SMTP_USER', '').strip()
+        pwd = os.environ.get('HUALI_SMTP_PASS', '').strip()
+        if not (host and user and pwd):
+            return False
+        prefs = self.get_notify_prefs(user_id)
+        if not prefs.get('email_enabled') or not prefs.get('email'):
+            return False
+        if pref_key and not prefs.get(pref_key, True):
+            return False
+        to_addr = prefs['email']
+        port = int(os.environ.get('HUALI_SMTP_PORT', '465') or 465)
+        sender = os.environ.get('HUALI_SMTP_FROM', user).strip() or user
+
+        def _send():
+            try:
+                msg = EmailMessage()
+                msg['Subject'] = f'【华立转角】{subject}'
+                msg['From'] = sender
+                msg['To'] = to_addr
+                msg.set_content(f'{body}\n\n（如不希望继续收到邮件提醒，可在华立转角「我的 → 提醒设置」随时关闭）')
+                with smtplib.SMTP_SSL(host, port, timeout=10) as s:
+                    s.login(user, pwd)
+                    s.send_message(msg)
+            except Exception:
+                pass
+
+        threading.Thread(target=_send, daemon=True).start()
+        return True
 
     # --- 桌宠跨设备偏好同步（补齐阿里云端接口，消灭 404） -------------------
     def get_pet_prefs(self, u):

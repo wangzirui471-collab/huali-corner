@@ -65,6 +65,7 @@ export async function cartPage(){
         ${state.pendingWant?`<div class="notice">本次预约关联求购 #${state.pendingWant.want}，成交将记 5% 撮合服务费（模拟）。<button class="text-button" data-action="clear-want">取消关联</button></div>`:''}
         ${selectField('交付方式','delivery',[['pickup','校园自提（免送货费）'],['delivery','卖家送货（同卖家合并收一次）']])}
         ${field('送货公共地点（自提可不填）','address','text','','placeholder="如 A2楼下入口、图书馆门口"')}
+        <div class="safe-spot-row"><span class="quick-label">热门安全交接点</span>${['图书馆正门口（人流高）','本科综合楼一楼大厅','一饭正门广场','A区宿管大厅','C区宿管大厅'].map(sp=>`<button type="button" class="quick-pill" data-action="pick-safe-spot" data-target="address" data-value="${e(sp)}">${e(sp)}</button>`).join('')}</div>
         ${field('约定面交日期和时间','appointment','datetime-local','','required')}
         <div class="order-summary">
           <p>本次预约商品（<span id="checkout-count">${firstGroup.length}</span>件） <b id="checkout-subtotal">¥${money(firstSum)}</b></p>

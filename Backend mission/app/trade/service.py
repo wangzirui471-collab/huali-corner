@@ -67,6 +67,9 @@ class TradeService(ValidationMixin):
     def notify(self,c,user_id,kind,body,order_id=None,ticket_id=None,post_id=None,product_id=None):
         c.execute('INSERT INTO notifications(user_id,kind,order_id,ticket_id,post_id,body,created,product_id) VALUES(?,?,?,?,?,?,?,?)',
                   (user_id,kind,order_id,ticket_id,post_id,body,time.time(),product_id))
+        pref_map={'price_drop':'price_drop','qa_question':'qa_reply','qa_answer':'qa_reply','handover_remind':'handover','waitlist_open':'price_drop','offer_new':'handover','offer_counter':'handover','offer_result':'handover'}
+        if kind in pref_map and hasattr(self,'dispatch_email_notice'):
+            self.dispatch_email_notice(user_id,'校园交易新动态提醒',body,pref_map[kind])
 
     def notifications(self,u,limit=100):
         rows=self.rows('SELECT id,kind,order_id,ticket_id,post_id,product_id,body,read_at,created FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT ?',(u,int(limit)))
