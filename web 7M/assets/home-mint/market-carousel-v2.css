@@ -67,21 +67,25 @@ html:has(.mint-browse), body:has(.mint-browse) { background: #f8fbf8; }
 .mint-browse .card-title { min-height: 0; }
 .mint-browse .price-line, .mint-browse .price-line b { color: #27674e; }
 @media (max-width: 760px) {
-  .mint-topics { --mint-height: 212px; grid-template-columns: minmax(0,1fr); gap: 8px; }
-  .mint-opening { display: block; margin-bottom: 10px; }
-  .mint-opening p { font-size: 11px; margin: 2px 0 0; }
+  .mint-hero { margin-bottom: 10px; }
+  .mint-topics { --mint-height: 156px; grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .mint-opening { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+  .mint-opening small { display: none; }
+  .mint-opening h1 { font-size: 18px; margin: 0; }
+  .mint-opening p { font-size: 12px; margin: 0; color: #3d5249; }
   .mint-slide { align-items: flex-end; }
-  .mint-slide-copy { padding: 11px 18px 16px; width: 100%; }
-  .mint-slide-copy h2 { font-size: clamp(20px, 5.65vw, 27px); text-wrap: balance; }
-  .mint-slide-copy p, .mint-slide-copy small { font-size: 10px; }
-  .mint-slide-photo::after { background: linear-gradient(0deg, #102d25f0 0%, #102d25b0 37%, #102d2510 84%); }
-  .mint-topic-link { font-size: 11px; padding: 7px 9px; gap: 6px; }
+  .mint-slide-copy { padding: 10px 14px 12px; width: 100%; }
+  .mint-slide-copy h2 { font-size: clamp(18px, 5vw, 22px); text-wrap: balance; margin: 2px 0; }
+  .mint-slide-copy p { display: none; }
+  .mint-slide-copy small { font-size: 11px; }
+  .mint-slide-photo::after { background: linear-gradient(0deg, #0d261ef2 0%, #0d261eb8 44%, #0d261e18 86%); }
+  .mint-topic-link { font-size: 12px; padding: 7px 11px; gap: 5px; }
   .mint-carousel-controls { gap: 4px; }
   .mint-carousel-arrow { width: 34px; }
-  .mint-side { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: 1fr; height: 77px; gap: 7px; }
-  .mint-side > button { border-radius: 12px; padding: 7px 8px; }
-  .mint-side strong { font-size: 14px; }
-  .mint-side small, .mint-side span:not(.mint-side-photo) { font-size: 9px; }
+  .mint-side { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: 1fr; height: 56px; gap: 6px; }
+  .mint-side > button { border-radius: 12px; padding: 6px 10px; }
+  .mint-side strong { font-size: 14px; margin: 0; }
+  .mint-side small, .mint-side span:not(.mint-side-photo) { font-size: 11px; color: #2b443b; }
   .mint-browse .product-grid { gap: 10px; }
   .mint-browse .card-content { padding: 8px; }
 }

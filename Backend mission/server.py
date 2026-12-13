@@ -138,12 +138,23 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/products' and method=='GET':return self.respond(m.products(self.optional_user(),query))
             if p=='/api/product' and method=='GET':return self.respond(m.product(int(query['id']),self.optional_user()))
             if p=='/api/profile' and method=='GET':
+                client_ip=self.client_address[0]
+                if self.server.trust_proxy:
+                    forwarded=self.headers.get('X-Forwarded-For','').split(',')[-1].strip()
+                    try:client_ip=str(ipaddress.ip_address(forwarded))
+                    except ValueError:pass
+                self.server.limit(client_ip,'/api/profile')
+                viewer=self.optional_user()
                 who=int(query['id']);profile=m.profile(who)
-                # 公开主页只给「资料」字段：role / status 属于账号治理信息，
-                # 公开出去等于对外暴露某人是否被封禁或已注销。
-                public={k:profile[k] for k in ('id','nickname','college','major','education','bio','score','avatar_url')}
+                if profile.get('status')!='active' and (not viewer or (viewer!=who and m.profile(viewer)['role'] not in ['admin','support'])):
+                    raise DomainError('该同学主页暂不可访问',404)
+                # 公开主页只给最小必要信息：未登录访客隐藏专业、学历和个人简介，防校外爬虫拖库拼凑学生画像。
+                if viewer:
+                    public={k:profile[k] for k in ('id','nickname','college','major','education','bio','score','avatar_url')}
+                else:
+                    public={'id':profile['id'],'nickname':profile['nickname'],'college':profile['college'],'major':'','education':'','bio':'','score':profile['score'],'avatar_url':profile['avatar_url']}
                 public['trusted']=m.trusted_map([who]).get(who,False)
-                return self.respond({'user':public,'products':m.products(self.optional_user(),{'seller':str(who)})})
+                return self.respond({'user':public,'products':m.products(viewer,{'seller':str(who)})})
             if p=='/api/posts' and method=='GET':return self.respond(m.posts(query.get('topic',''),query.get('limit','20'),query.get('offset','0'),query))
             if p=='/api/comments' and method=='GET':return self.respond(m.comments(int(query['id']),query.get('before'),query.get('limit',100),query.get('after'),query.get('order','desc')))
             if p=='/api/wants' and method=='GET':return self.respond(m.wants(self.optional_user(),query.get('q',''),query.get('limit',50),query.get('offset',0)))
@@ -219,6 +230,13 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/product/polish' and method=='POST':return self.respond(m.polish_product(u,int(data['id'])))
             if p=='/api/product/mark-sold' and method=='POST':return self.respond(m.mark_product_sold(u,int(data['id'])))
             if p=='/api/product/contact':
+                if method=='GET':
+                    client_ip=self.client_address[0]
+                    if self.server.trust_proxy:
+                        forwarded=self.headers.get('X-Forwarded-For','').split(',')[-1].strip()
+                        try:client_ip=str(ipaddress.ip_address(forwarded))
+                        except ValueError:pass
+                    self.server.limit(client_ip,'/api/product/contact')
                 return self.respond(m.product_contact(u,int(query['id'])) if method=='GET' else m.set_product_contact(u,int(data['id']),data.get('contact_wechat','')))
             if p=='/api/product/promote' and method=='POST':return self.respond(m.promote(u,int(data['id']),data.get('tier')))
             if p=='/api/product/moderate' and method=='POST':return self.respond(m.moderate_product(u,int(data['id']),data.get('action'),data.get('reason','')))
@@ -367,7 +385,7 @@ class Server(ThreadingHTTPServer):
                 stale=[k for k,v in self.rates.items() if not v or now-v[-1]>=60]
                 for k in stale:self.rates.pop(k,None)
             hist=[t for t in self.rates.get(key,[]) if now-t<60]
-            cap=20 if path.startswith('/api/auth') else 120
+            cap=20 if path.startswith('/api/auth') else (15 if path=='/api/product/contact' else (40 if path=='/api/profile' else 120))
             if len(hist)>=cap:raise DomainError('操作过于频繁，请稍后再试',429)
             hist.append(now);self.rates[key]=hist
 

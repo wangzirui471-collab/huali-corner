@@ -554,10 +554,14 @@ class CommunityService(ValidationMixin):
         return {'ok':True}
     def posts(self,topic='',limit=20,offset=0,filters=None):
         # 分页：前端「加载更多」按 limit 递增 offset 取更早的帖子。
-        # 老实现 LIMIT 100 无分页，第 101 条帖子起永远翻不到。
+        # 公开帖子列表剥离内部 moderation 命中词详情，只暴露布尔态 under_review，避免泄露审核词表。
         from .forum_read import posts_query
         sql,args=posts_query(topic,limit,offset,filters,hide_removed_comments=True)
-        return self.rows(sql,args)
+        rows=self.rows(sql,args)
+        for r in rows:
+            mod=r.pop('moderation',None)
+            r['under_review']=bool(mod)
+        return rows
     def add_post(self,u,d):
         body=self.text(d.get('body'),2000,'帖子内容');topic=d.get('topic','交流')
         self.require(topic in ['交流','求购','毕业季','互助','交换人生','代拿快递'],'分区不正确')

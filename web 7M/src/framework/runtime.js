@@ -9,6 +9,7 @@ import { api, prefetch } from '../core/http.js';
 import { render } from '../router.js?v=market-carousel-v2';
 import { productsURL } from '../pages/home.js?v=market-carousel-v2';
 import { refreshBadges } from '../core/badges.js';
+import { initTheme } from '../core/theme.js';
 import { closeModal } from '../core/shell.js';
 import { mountPet } from '../components/ai-pet.js';
 import { registerActions } from '../actions/index.js';
@@ -89,6 +90,7 @@ export function schedulePrefetch(){
 
 /** 由 Vue 页面挂载调用一次，释放函数终止原站全局事件和跨标签订阅。 */
 export function startApplication(){
+  initTheme();
   applicationActive = true;
   let alive = true;
   let syncingAccount = false;

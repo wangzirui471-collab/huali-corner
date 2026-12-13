@@ -27,6 +27,19 @@ export function clearAccount(){
   clearPoll();
   state.pendingWant = null;
   forgetSession();
+  // 公用电脑隐私保护：退出登录或注销账号时，彻底清理本地保存的微信号、发布草稿、足迹与购物车缓存。
+  try {
+    for (const k of Object.keys(localStorage)) {
+      if (k.startsWith('hc-last-wechat-') || k.startsWith('hc-publish-draft-') || k.startsWith('hc-recent-items-')) {
+        localStorage.removeItem(k);
+      }
+    }
+  } catch {}
+  try {
+    for (const k of Object.keys(sessionStorage)) {
+      if (k.startsWith('hc-cart-')) sessionStorage.removeItem(k);
+    }
+  } catch {}
 }
 
 /** 恢复原会话并依据兼容路径检查工作台权限，保留原助手挂载行为。 */
@@ -71,7 +84,7 @@ export function trialLoginModal(mode='login'){
   const grade = `<label class="field"><span>年级 *</span><select name="grade" required><option value="">请选择入学年份</option>${grades.map(g => `<option value="${e(g)}">${e(g)}</option>`).join('')}</select></label>`;
   const major = field('专业（可选，自填）','major','text','','maxlength="24" placeholder="如：软件工程（不超过24字）"');
   const title = mode === 'register' ? '加入华立转角' : mode === 'recover' ? '用恢复码找回账号' : '欢迎回到华立转角';
-  modal(`<span class="eyebrow">计算机工程学院 · 小范围试用</span><h2>${title}</h2><p class="muted">账号未验证，不发送短信，不作为实名、学籍或归属认证。交易和付款均为模拟。</p><div class="stack auth-mode-tabs" role="tablist" aria-label="登录或注册"><button type="button" class="btn ${mode==='login'?'primary':'secondary'}" data-action="trial-auth-mode" data-value="login" aria-pressed="${mode==='login'}">账号登录</button><button type="button" class="btn ${mode==='register'?'primary':'secondary'}" data-action="trial-auth-mode" data-value="register" aria-pressed="${mode==='register'}">注册账号</button></div><form id="${mode==='register'?'register-form':mode==='recover'?'recover-form':'login-form'}">${phone}${mode==='register'?field('昵称','nickname','text','','required maxlength="24" autocomplete="nickname"')+college+grade+major:''}${mode==='recover'?field('账号恢复码','recovery_code','password','','required maxlength="128" autocomplete="off"'):''}${mode==='recover'?passwordField('new_password','新密码（6至128个字符）','new-password'):passwordField('password','密码（6至128个字符）',mode==='register'?'new-password':'current-password')}${mode!=='login'?passwordField('password_confirm','再输入一次密码','new-password'):''}${mode==='register'?'<label class="field"><span><input type="checkbox" name="agree" required> 我了解本版为模拟交易，同意保存账号、发布内容和必要订单记录；不填写身份证、宿舍房号或支付信息。</span></label>':''}<button class="btn primary full">${mode==='register'?'注册并登录':mode==='recover'?'重置密码':'登录'}</button></form><p class="muted">本浏览器会记住登录30天，可在个人中心退出登录。</p><button type="button" class="text-button" data-action="trial-auth-mode" data-value="recover">使用恢复码找回</button><p class="muted">使用未在其他网站使用过的密码。恢复码只展示一次，请私下保存；无法仅凭账号名找回。管理员与客服账号由平台运营者单独建立，登录页不提供任何共享默认口令。</p>`);
+  modal(`<span class="eyebrow">计算机工程学院 · 小范围试用</span><h2>${title}</h2><p class="muted">账号未验证，不发送短信，不作为实名、学籍或归属认证。交易和付款均为模拟。</p><div class="stack auth-mode-tabs" role="tablist" aria-label="登录或注册"><button type="button" class="btn ${mode==='login'?'primary':'secondary'}" data-action="trial-auth-mode" data-value="login" aria-pressed="${mode==='login'}">账号登录</button><button type="button" class="btn ${mode==='register'?'primary':'secondary'}" data-action="trial-auth-mode" data-value="register" aria-pressed="${mode==='register'}">注册账号</button></div><form id="${mode==='register'?'register-form':mode==='recover'?'recover-form':'login-form'}">${phone}${mode==='register'?field('昵称','nickname','text','','required maxlength="24" autocomplete="nickname"')+college+grade+major:''}${mode==='recover'?field('账号恢复码','recovery_code','password','','required maxlength="128" autocomplete="off"'):''}${mode==='recover'?passwordField('new_password','新密码（6至128个字符）','new-password'):passwordField('password','密码（6至128个字符）',mode==='register'?'new-password':'current-password')}${mode!=='login'?passwordField('password_confirm','再输入一次密码','new-password'):''}${mode==='register'?'<label class="field"><span><input type="checkbox" name="agree" required> 我已阅读并同意<button type="button" class="inline-policy-link" data-action="open-privacy">《隐私保护与校园交易规范》</button>，了解本版为模拟交易，不填写身份证、宿舍房号或支付信息。</span></label>':''}<button class="btn primary full">${mode==='register'?'注册并登录':mode==='recover'?'重置密码':'登录'}</button></form><p class="muted">本浏览器会记住登录30天，可在个人中心退出登录。</p><button type="button" class="text-button" data-action="trial-auth-mode" data-value="recover">使用恢复码找回</button><p class="muted">使用未在其他网站使用过的密码。恢复码只展示一次，请私下保存；无法仅凭账号名找回。管理员与客服账号由平台运营者单独建立，登录页不提供任何共享默认口令。</p>`);
 }
 
 export function loginModal(){

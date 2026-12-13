@@ -6,8 +6,8 @@ export const money = n => (Number(n)/100).toFixed(n%100?2:0);
 
 export const date = t => new Date(t*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 
-/** 将秒级时间戳格式化为买家易读的相对活跃度提示。 */
-export function activeAgo(ts){
+/** 将秒级时间戳格式化为买家易读的相对活跃度提示。卡片列表传 recentOnly=true 时仅展示 3 天内正向活跃，避免展示「30天前」劝退买家。 */
+export function activeAgo(ts, { recentOnly = false } = {}){
   const t = Number(ts) || 0;
   if (!t) return '';
   const diff = Math.max(0, Math.floor(Date.now() / 1000 - t));
@@ -15,6 +15,7 @@ export function activeAgo(ts){
   if (diff < 3600) return `${Math.floor(diff / 60)}分钟前活跃`;
   if (diff < 86400) return `${Math.floor(diff / 3600)}小时前活跃`;
   const days = Math.floor(diff / 86400);
+  if (recentOnly && days > 3) return '';
   return days > 30 ? '30天前活跃' : `${days}天前活跃`;
 }
 

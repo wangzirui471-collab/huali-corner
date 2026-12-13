@@ -8,6 +8,7 @@ import { money, activeAgo } from '../core/format.js';
 import { state, statusNames } from '../core/state.js';
 import { api } from '../core/http.js';
 import { shell } from '../core/shell.js';
+import { pushRecentItem } from '../core/theme.js';
 import { priceLabel, productPicture, demoPhoto, demoTag, card } from '../components/product-card.js';
 import { moderationButton } from '../components/product-moderation.js';
 
@@ -54,6 +55,7 @@ export async function product(id){
   const epoch = state.renderId;
   const token = state.token;
   const p = await api('/product?id='+id);
+  pushRecentItem(state.me?.id, p);
   const priceText = p.price === 0 ? '免费送' : '¥' + money(p.price);
   document.title = `【${priceText}】${p.title} - 转角校园二手`;
   const thumbs = (p.photos || []).filter(x => x && x.url);
@@ -98,17 +100,18 @@ export async function product(id){
     ${p.under_review ? `<div class="notice review">${icon('clock')}<span><b>该商品正在人工复核</b><p>复核期间可以正常浏览，但建议先联系客服确认后再下单；若确认违规将被下架。</p></span></div>` : ''}
     ${p.original_price ? `<div class="estimate">同类闲置常见成交 ¥${money(Math.round(p.original_price*.15))}—${money(Math.round(p.original_price*.5))}<small>按原价折旧粗略估算，只作比价参考，不代表平台定价或成交保证。</small></div>` : ''}
     ${isSeller && available ? `<div class="detail-actions seller-quick-bar"><button class="btn primary" data-action="polish" data-id="${p.id}">${icon('refresh')}一键擦亮</button><button class="btn secondary" data-action="mark-sold" data-id="${p.id}">${icon('check')}标记已出</button><button class="btn secondary" data-action="delist" data-id="${p.id}">${icon('down')}下架</button></div>` : ''}
-    <div class="detail-actions">
-      <button class="btn secondary" data-action="favorite" data-id="${p.id}" data-on="${!p.favorited}">${icon('heart')}${p.favorited ? '已收藏' : '收藏'}</button>
-      <button class="btn secondary" data-action="like" data-id="${p.id}" data-on="${!p.liked}">赞 ${p.likes}</button>
-      <button class="btn secondary" data-action="share">${icon('share')}复制链接分享</button>
-      <button class="btn secondary" data-action="add-cart" data-id="${p.id}" ${available && !isSeller ? '' : 'disabled'}>加入清单</button>
+    ${!isSeller ? `<div class="detail-primary-cta">
+      <button class="btn primary buy-now${available ? '' : ' is-sold-disabled'}" data-action="unlock-contact" data-id="${p.id}" ${available ? '' : 'disabled'}>${icon('message')}${e(contactBtnLabel)}</button>
+      <button class="btn secondary buy-order-btn${available ? '' : ' is-sold-disabled'}" data-action="buy-now" data-id="${p.id}" ${available ? '' : 'disabled'}>${available ? '立即下单' : e(closedBuyLabel)}</button>
+    </div>` : `<div class="detail-primary-cta"><button class="btn secondary full" disabled>自己发布的商品</button></div>`}
+    <div class="detail-social-row">
+      <button class="detail-chip-btn${p.favorited ? ' is-active' : ''}" data-action="favorite" data-id="${p.id}" data-on="${!p.favorited}">${icon('heart')}<span>${p.favorited ? '已收藏' : '收藏'}</span></button>
+      <button class="detail-chip-btn${p.liked ? ' is-active' : ''}" data-action="like" data-id="${p.id}" data-on="${!p.liked}"><span>赞 ${p.likes}</span></button>
+      <button class="detail-chip-btn" data-action="share">${icon('share')}<span>分享</span></button>
+      ${!isSeller ? `<button class="detail-chip-btn" data-action="chat" data-id="${p.seller_id}" ${available ? '' : 'disabled'}>${icon('message')}<span>私聊</span></button>` : ''}
     </div>
-    ${!isSeller ? `<button class="btn primary full buy-now${available ? '' : ' is-sold-disabled'}" data-action="unlock-contact" data-id="${p.id}" ${available ? '' : 'disabled'}>${icon('message')}${e(contactBtnLabel)}</button>` : ''}
-    <div class="detail-actions">
-      <button class="btn ${isSeller ? 'secondary' : 'primary'} ${available ? '' : 'is-sold-disabled'}" data-action="buy-now" data-id="${p.id}" ${available && !isSeller ? '' : 'disabled'}>${available ? (isSeller ? '自己发布的商品' : '立即下单') : e(closedBuyLabel)}</button>
-      <button class="btn secondary${available ? '' : ' is-sold-disabled'}" data-action="chat" data-id="${p.seller_id}" ${available && !isSeller ? '' : 'disabled'}>站内私聊</button>
-      <button class="btn secondary${available ? '' : ' is-sold-disabled'}" data-action="offer" data-id="${p.id}" ${available && !isSeller ? '' : 'disabled'}>我来出价</button>
+    <div class="detail-sub-tools">
+      ${!isSeller ? `<button class="text-button" data-action="add-cart" data-id="${p.id}" ${available ? '' : 'disabled'}>加入取货清单</button><button class="text-button" data-action="offer" data-id="${p.id}" ${available ? '' : 'disabled'}>我来出价</button>` : ''}
       ${moderationButton(p, state.me)}
       <button class="text-button" data-action="report" data-id="${p.id}">举报商品</button>
     </div>

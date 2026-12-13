@@ -13,6 +13,8 @@ import { $, e, icon } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { api } from '../core/http.js';
 import { shell, empty } from '../core/shell.js';
+import { money } from '../core/format.js';
+import { readSearchHistory, readRecentItems } from '../core/theme.js';
 import { createProductFeed } from '../core/product-feed.js';
 import { browseCard, card } from '../components/product-card.js';
 import { mountHomeFeed } from '../actions/home-feed.js?v=market-carousel-v2';
@@ -81,11 +83,25 @@ function quickBar(){
   const q=String(state.filter.q||'').trim();
   const cap=Number(state.priceMax)||0;
   const zone=String(state.zone||'');
+  const history=readSearchHistory();
+  const historyRow=history.length
+    ? `<div class="quick-group"><span class="quick-label">最近搜索</span>${history.map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${e(word)}">${e(word)}</button>`).join('')}<button type="button" class="quick-pill quick-clear" data-action="clear-search-history">清空记录</button></div>`
+    : '';
   return `<div class="home-quick-bar" aria-label="快捷搜索与筛选">
     <div class="quick-group"><span class="quick-label">校园热搜</span>${HOT_WORDS.map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${word}">${word}</button>`).join('')}</div>
+    ${historyRow}
     <div class="quick-group"><span class="quick-label">自提片区</span>${ZONES.map(([val,label])=>`<button type="button" class="quick-pill${zone===val?' active':''}" data-action="zone-filter" data-value="${val}">${label}</button>`).join('')}</div>
     <div class="quick-group"><span class="quick-label">预算</span>${PRICE_CAPS.map(([val,label])=>`<button type="button" class="quick-pill${cap===val?' active':''}" data-action="price-cap" data-value="${val}">${label}</button>`).join('')}${(q||cap||zone)?`<button type="button" class="quick-pill quick-clear" data-action="clear-home-filter">清空筛选</button>`:''}</div>
   </div>`;
+}
+
+function recentRail(){
+  const items=readRecentItems(state.me?.id);
+  if(!items.length) return '';
+  return `<section class="recent-rail" aria-label="最近看过">
+    <div class="recent-rail-head"><span>最近看过</span><button type="button" class="text-button" data-action="clear-recent-items">清空足迹</button></div>
+    <div class="recent-rail-list">${items.map(it=>`<a class="recent-chip" href="/item/${it.id}" data-go="item/${it.id}"><span class="recent-title">${e(it.title)}</span><b>${it.price===0?'免费送':'¥'+money(it.price)}</b></a>`).join('')}</div>
+  </section>`;
 }
 
 function skeletonGrid(count=8){
@@ -142,6 +158,7 @@ export async function home(favorite=false){
 
   shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${head}${favorite?'':navigation()}${favorite?'':quickBar()}
     <div data-home-catalog aria-busy="true">${skeletonGrid(8)}</div>
+    ${favorite?'':recentRail()}
     ${favorite?'':`<section class="home-cta"><div class="home-cta-copy"><small>好物循环 · 校园流转</small><strong>你闲置的，正是别人需要的。</strong><p>发布一本旧书、一盏台灯，让好物在校园里继续传递。</p></div><button class="btn primary" data-go="publish">${icon('plus')}发布我的闲置</button>${CTA_ART}</section>`}
     <button class="home-back-top" data-action="home-top" aria-label="回到顶部" hidden>↑<span>顶部</span></button></div>`,'home');
   const root = $('.home-page');

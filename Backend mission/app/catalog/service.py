@@ -246,9 +246,25 @@ class CatalogService(ValidationMixin):
         self.require(u,'请先登录',401)
         p=self.row('SELECT * FROM products WHERE id=?',(pid,))
         self.require(p,'商品不存在',404)
-        self.require(p['status']!='removed' or p['seller_id']==u,'商品已下架，暂无法查看联系方式',403)
+        is_seller=(p['seller_id']==u)
+        if not is_seller:
+            self.require(p['status']=='available','商品已出或已下架，已自动隐藏卖家联系方式',403)
+            seller=self.row('SELECT status FROM users WHERE id=?',(p['seller_id'],))
+            self.require(seller and seller['status']=='active','卖家账号已停用或注销，暂无法查看联系方式',403)
         data=json.loads(p['data'] or '{}')
-        return {'id':pid,'title':p['title'],'wechat':str(data.get('contact_wechat') or ''),'status':p['status']}
+        wechat=str(data.get('contact_wechat') or '')
+        if not is_seller and wechat:
+            now=time.time()
+            tag=f'product:{pid}'
+            already=self.row("SELECT 1 FROM audit WHERE actor=? AND type='contact_unlock' AND reason=? AND created>?",(u,tag,now-86400))
+            if not already:
+                recent=self.row("SELECT COUNT(DISTINCT reason) n FROM audit WHERE actor=? AND type='contact_unlock' AND created>?",(u,now-86400))
+                self.require((recent['n'] if recent else 0)<10,'为保护同学隐私，每天最多解锁 10 件商品的联系方式，请明天再试',429)
+                viewer=self.profile(u)
+                with self.tx() as c:
+                    c.execute("INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)",(u,p['seller_id'],'contact_unlock',tag,now))
+                    c.execute("INSERT INTO notifications(user_id,kind,body,created) VALUES(?,?,?,?)",(p['seller_id'],'contact_unlock',f"同学「{viewer['nickname']}」查看了你的商品「{p['title'][:20]}」的联系方式",now))
+        return {'id':pid,'title':p['title'],'wechat':wechat,'status':p['status']}
 
     def set_product_contact(self,u,pid,wechat_raw):
         p=self.row('SELECT * FROM products WHERE id=?',(pid,))

@@ -11,6 +11,7 @@ import { field } from '../components/forms.js';
 import { needLogin } from '../auth/login.js';
 import { compressImage } from '../core/image-compress.js';
 import { clearPublishDraft, rememberLastWechat } from '../pages/publish.js';
+import { pushSearchHistory } from '../core/theme.js';
 
 export const clicks = {
   // 发布页「AI 帮我写」：按标题/分类/成色生成商品介绍，填进介绍框。
@@ -297,7 +298,14 @@ export const submits = {
     go('item/'+r.id);
   },
 
-  'search-form': ({ d }) => { state.filter.q = d.q; state.freeShelf = false; state.homeLimit = 40; go('home'); },
+  'search-form': ({ d }) => {
+    const kw = String(d.q || '').trim();
+    if (kw) pushSearchHistory(kw);
+    state.filter.q = kw;
+    state.freeShelf = false;
+    state.homeLimit = 40;
+    go('home');
+  },
   'filter-form': ({ d }) => {
     state.filter.category = d.category;
     state.filter.sort = d.sort;

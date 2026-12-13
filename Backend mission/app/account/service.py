@@ -2,7 +2,7 @@
 
 密码认证来自原 auth.py 的 PasswordAuth，账号接口来自原 market.py。
 """
-import hashlib, re, secrets, time
+import hashlib, json, re, secrets, time
 
 ROUNDS=600000
 from ..core.errors import ValidationMixin, DomainError
@@ -226,9 +226,18 @@ class AccountService(ValidationMixin):
                 WHERE t.status NOT IN ('resolved','rejected')
                   AND (t.user_id=? OR o.buyer_id=? OR o.seller_id=?) LIMIT 1""",(u,u,u)).fetchone()
             self.require(not open_ticket,'还有未结案的工单，请等待处理完成后再注销')
-            c.execute("UPDATE users SET status='deactivated' WHERE id=?",(u,))
+            c.execute("UPDATE users SET status='deactivated',bio='',major='' WHERE id=?",(u,))
             c.execute('DELETE FROM sessions WHERE user_id=?',(u,))
             c.execute("UPDATE products SET status='removed' WHERE seller_id=? AND status='available'",(u,))
+            # 注销同步抹除名下所有商品（含已售）里留存的私人微信号，杜绝离场后隐私泄露。
+            for prow in c.execute('SELECT id,data FROM products WHERE seller_id=?',(u,)).fetchall():
+                try:
+                    pdata=json.loads(prow['data'] or '{}')
+                except Exception:
+                    continue
+                if 'contact_wechat' in pdata:
+                    pdata.pop('contact_wechat',None)
+                    c.execute('UPDATE products SET data=? WHERE id=?',(json.dumps(pdata,ensure_ascii=False),prow['id']))
         return {'ok':True}
 
     def purge_account(self,u,target,reason):

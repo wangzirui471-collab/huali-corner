@@ -772,3 +772,329 @@ body,
   .lb-nav.next { right: 8px; }
   .draft-banner { padding: 11px 13px; font-size: 13px; }
 }
+
+/* ============================================================================
+   2026-12-13 设计体系加固：高对比度可读性、手机首屏露商品、详情三层动线、
+   隐私政策/防呆提示、最近看过足迹、夜间深色模式
+   ============================================================================ */
+
+/* 1. 全面拉升文字对比度（全部 >= 4.5:1），室内外清晰可读 */
+.brand-text small,
+.campus-switch small,
+.nav-service,
+.quick-label,
+.home-feed-sub,
+.home-feed-sub small,
+.home-feed-tools > button,
+.mini-tag,
+.mini-tag.ghost,
+.home-page .mini-tag,
+.home-page .mini-tag.ghost,
+.home-page .mini-tag.zone-pill,
+.book-meta,
+.footer-note,
+.muted {
+  color: #36453e;
+  opacity: 1;
+}
+.product-card .demo-tag,
+.home-page .demo-tag {
+  background: rgba(18, 32, 26, .84);
+  color: #ffffff;
+}
+.market-search button[type="submit"],
+.market-header-home .market-search button {
+  background: #1d6b47;
+  color: #ffffff;
+}
+.market-search button[type="submit"]:hover,
+.market-header-home .market-search button:hover {
+  background: #165538;
+}
+.header-ai {
+  background: #e3f2ea;
+  color: #164e34;
+  border: 1px solid #c3e2d1;
+}
+.header-ai span,
+.header-ai .ai-tag {
+  color: #164e34;
+}
+.price-line, .price-line b, .detail-price {
+  font-variant-numeric: tabular-nums;
+}
+.mini-tag.active-pill {
+  background: #e3f4ea;
+  color: #165b39;
+  border-color: #bfe2ce;
+}
+.market-header-home + .simulation-bar {
+  background: #f3f5f1;
+  color: #4a5750;
+  border-bottom: 1px solid #e5eae2;
+  padding: 4px 12px;
+  font-size: 11.5px;
+}
+
+/* 2. 顶部深色模式切换按钮 & 页脚隐私链接 */
+.theme-toggle-btn {
+  min-height: 34px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #d7e2db;
+  background: #f4f7f4;
+  color: #264035;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.theme-toggle-btn:hover { background: #e6f0ea; }
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.footer-links button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #d8e1db;
+  background: transparent;
+  color: #35473e;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.footer-links button:hover { background: #eef3ef; }
+
+/* 3. 商品详情页三层清晰主次动线 */
+.detail-primary-cta {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 10px;
+  margin: 14px 0 10px;
+}
+.detail-primary-cta .btn {
+  min-height: 46px;
+  font-size: 15px;
+  font-weight: 700;
+  justify-content: center;
+}
+.detail-social-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.detail-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid #dde5df;
+  background: #f8faf8;
+  color: #2e4037;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.detail-chip-btn .icon { width: 15px; height: 15px; }
+.detail-chip-btn.is-active {
+  background: #e5f3eb;
+  border-color: #b5dcc6;
+  color: #165b39;
+}
+.detail-chip-btn:disabled { opacity: .5; cursor: not-allowed; }
+.detail-sub-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding-top: 8px;
+  border-top: 1px solid #eaece8;
+}
+.detail-sub-tools .text-button {
+  color: #4c5b53;
+  font-size: 13px;
+}
+
+/* 4. 隐私政策文档、内联协议链接、发布页隐私防呆警示、最近看过足迹 */
+.privacy-doc { max-height: 76vh; overflow-y: auto; padding-right: 4px; }
+.privacy-block { margin: 14px 0; }
+.privacy-block h3 { font-size: 15px; margin: 0 0 6px; color: #1b3429; }
+.privacy-block p, .privacy-block li { font-size: 13.5px; line-height: 1.65; color: #36453e; }
+.privacy-block ul { margin: 0; padding-left: 18px; }
+.inline-policy-link {
+  border: 0; background: none; padding: 0 2px; color: #1b6b46;
+  font-weight: 650; text-decoration: underline; cursor: pointer; font-size: inherit;
+}
+.privacy-warn-tip {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fff7e0;
+  border: 1px solid #f0d384;
+  color: #704900;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.recent-rail {
+  margin: 18px 0 6px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f4f7f4;
+  border: 1px solid #e1eae4;
+}
+.recent-rail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #294136;
+}
+.recent-rail-list {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.recent-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid #dce6df;
+  color: #253830;
+  text-decoration: none;
+  font-size: 12.5px;
+}
+.recent-chip .recent-title { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-chip b { color: #1d6b47; font-variant-numeric: tabular-nums; }
+
+/* 5. 手机端首屏结构重塑：压低顶部与筛选冗余留白，第一眼就能看到商品卡片 */
+@media (max-width: 760px) {
+  .market-header-home .header-inner { padding: 7px 12px 7px; row-gap: 6px; gap: 6px; }
+  .market-header-home .brand-text small { display: none; }
+  .market-header-home .brand-mark { width: 34px; height: 34px; }
+  .market-header-home .market-search { height: 38px; }
+  .market-header-home + .simulation-bar { padding: 3px 10px; font-size: 11px; }
+  .market-main-home { padding: 8px 12px 36px; }
+  .home-channels { margin-bottom: 8px; gap: 5px; }
+  .home-channel { min-height: 36px; padding: 6px 4px; font-size: 12px; }
+  .home-quick-bar { padding: 8px 10px; gap: 6px; margin-bottom: 10px; border-radius: 12px; }
+  .home-feed-heading { margin-bottom: 10px; }
+  .home-feed-sub { display: none; }
+  .theme-toggle-btn { min-height: 38px; padding: 4px 8px; font-size: 11.5px; }
+  .detail-primary-cta { grid-template-columns: 1fr; }
+}
+
+/* 6. 夜间深色模式（熄灯宿舍护眼体验） */
+html[data-theme="dark"],
+html[data-theme="dark"] body {
+  background: #121715;
+  color: #e4ece7;
+}
+html[data-theme="dark"] .market-header,
+html[data-theme="dark"] .market-header-home,
+html[data-theme="dark"] .mobile-nav,
+html[data-theme="dark"] .product-mobile-bar {
+  background: rgba(20, 26, 23, .96);
+  border-color: #27332d;
+  color: #e4ece7;
+}
+html[data-theme="dark"] .market-header-home + .simulation-bar,
+html[data-theme="dark"] .simulation-bar {
+  background: #18201c;
+  color: #9fb2a7;
+  border-color: #25312b;
+}
+html[data-theme="dark"] .market-search,
+html[data-theme="dark"] .panel,
+html[data-theme="dark"] .product-card,
+html[data-theme="dark"] .mint-browse .product-card,
+html[data-theme="dark"] .mint-browse .home-channel,
+html[data-theme="dark"] .home-quick-bar,
+html[data-theme="dark"] .modal,
+html[data-theme="dark"] .recent-rail,
+html[data-theme="dark"] .recent-chip,
+html[data-theme="dark"] .detail-chip-btn,
+html[data-theme="dark"] .seller-box,
+html[data-theme="dark"] .facts > div,
+html[data-theme="dark"] .notice,
+html[data-theme="dark"] .site-footer {
+  background: #1a221e;
+  border-color: #2b3831;
+  color: #e4ece7;
+}
+html[data-theme="dark"] input,
+html[data-theme="dark"] textarea,
+html[data-theme="dark"] select {
+  background: #131a17;
+  border-color: #2f3e36;
+  color: #e8f0eb;
+}
+html[data-theme="dark"] .brand-text,
+html[data-theme="dark"] h1,
+html[data-theme="dark"] h2,
+html[data-theme="dark"] h3,
+html[data-theme="dark"] .card-title,
+html[data-theme="dark"] .privacy-block h3,
+html[data-theme="dark"] .recent-rail-head {
+  color: #edf4f0;
+}
+html[data-theme="dark"] .brand-text small,
+html[data-theme="dark"] .nav-service,
+html[data-theme="dark"] .quick-label,
+html[data-theme="dark"] .home-feed-sub,
+html[data-theme="dark"] .home-feed-tools > button,
+html[data-theme="dark"] .book-meta,
+html[data-theme="dark"] .muted,
+html[data-theme="dark"] .privacy-block p,
+html[data-theme="dark"] .privacy-block li,
+html[data-theme="dark"] .detail-sub-tools .text-button,
+html[data-theme="dark"] .footer-note {
+  color: #a6b9ae;
+}
+html[data-theme="dark"] .mini-tag,
+html[data-theme="dark"] .mini-tag.ghost,
+html[data-theme="dark"] .quick-pill,
+html[data-theme="dark"] .theme-toggle-btn,
+html[data-theme="dark"] .footer-links button {
+  background: #222d28;
+  border-color: #32423a;
+  color: #cfe0d6;
+}
+html[data-theme="dark"] .mint-browse .price-line,
+html[data-theme="dark"] .mint-browse .price-line b,
+html[data-theme="dark"] .recent-chip b,
+html[data-theme="dark"] .inline-policy-link {
+  color: #6bd49c;
+}
+html[data-theme="dark"] .mint-browse .home-channel[aria-pressed="true"],
+html[data-theme="dark"] .quick-pill.active,
+html[data-theme="dark"] .detail-chip-btn.is-active {
+  background: #214a36;
+  border-color: #347052;
+  color: #dff7e9;
+}
+html[data-theme="dark"] .header-ai {
+  background: #1f3c2d;
+  border-color: #2f5c45;
+  color: #b9ebd0;
+}
+html[data-theme="dark"] .header-ai span,
+html[data-theme="dark"] .header-ai .ai-tag { color: #b9ebd0; }
+html[data-theme="dark"] .mint-side > button { background: #1d2b26; color: #e4ece7; }
+html[data-theme="dark"] .mint-side > button + button { background: #2c261c; color: #f2e8d5; }
+html[data-theme="dark"] .mint-side span:not(.mint-side-photo) { color: #b7c8bf; }
+html[data-theme="dark"] .home-cta { background: #19241f; border-color: #2b3a32; }
+html[data-theme="dark"] .home-cta-copy strong { color: #eef5f1; }
+html[data-theme="dark"] .home-cta-copy p,
+html[data-theme="dark"] .home-cta-copy small { color: #a7bab0; }

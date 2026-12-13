@@ -3,10 +3,12 @@
 
 import { $, toast } from '../core/dom.js';
 import { state } from '../core/state.js';
-import { goBack } from '../core/nav.js';
+import { goBack, render } from '../core/nav.js';
 import { modal, closeModal } from '../core/shell.js';
+import { toggleTheme, clearSearchHistory, clearRecentItems } from '../core/theme.js';
 import { selectField } from '../components/forms.js';
 import { openPhotoLightbox } from '../components/lightbox.js';
+import { openPrivacyPolicy } from '../components/privacy-policy.js';
 
 async function copyText(text){
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function'){
@@ -28,6 +30,25 @@ export const clicks = {
   close: () => closeModal(),
 
   'go-back': () => goBack('home'),
+
+  'open-privacy': () => openPrivacyPolicy(),
+
+  'toggle-theme': () => {
+    const mode = toggleTheme();
+    toast(mode === 'dark' ? '已切换至夜间深色模式' : '已切换至日间浅色模式');
+  },
+
+  'clear-search-history': async () => {
+    clearSearchHistory();
+    toast('已清空搜索历史');
+    await render();
+  },
+
+  'clear-recent-items': async () => {
+    clearRecentItems(state.me?.id);
+    toast('已清空最近浏览足迹');
+    await render();
+  },
 
   'toggle-password': b => {
     const wrap = b.closest('.password-input-wrap');
