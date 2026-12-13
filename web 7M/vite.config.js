@@ -63,7 +63,7 @@ function preserveStyles() {
         }
       }
       // 对 assets 下常用的公开样式也同步瘦身
-      for (const relCss of ['assets/home-mint/market-carousel-v2.css', 'assets/home-mint/campus-experiences.css', 'assets/home-mint/campus-ads.css']) {
+      for (const relCss of ['assets/home-mint/market-carousel-v2.css', 'assets/home-mint/campus-experiences.css', 'assets/home-mint/campus-ads.css', 'assets/home-mint/platform.css', 'assets/home-mint/showcase-fx.css']) {
         const absCss = path.join(out, relCss);
         if (fs.existsSync(absCss)) {
           fs.writeFileSync(absCss, minifyStaticCss(fs.readFileSync(absCss, 'utf8')), 'utf8');

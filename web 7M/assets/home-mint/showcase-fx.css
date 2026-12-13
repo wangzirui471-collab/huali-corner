@@ -1,0 +1,584 @@
+/* 主站旗舰视觉样式：深空极光 3D 剧场、爆开盲盒托盘、全息商品卡与收藏星芒微粒 */
+
+.theater-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  padding: 26px 28px 24px;
+  margin: 6px 0 18px;
+  color: #f4f7ff;
+  background:
+    radial-gradient(circle at 86% 14%, rgba(28, 194, 152, .28), transparent 45%),
+    radial-gradient(circle at 12% 88%, rgba(74, 114, 255, .28), transparent 44%),
+    linear-gradient(154deg, #060b1d 0%, #0d1942 52%, #0a1432 100%);
+  box-shadow:
+    0 28px 64px -26px rgba(6, 12, 42, .62),
+    inset 0 1px 0 rgba(255, 255, 255, .18);
+  isolation: isolate;
+}
+
+.theater-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .16;
+  background-image: radial-gradient(rgba(196, 214, 255, .85) .7px, transparent .8px);
+  background-size: 5px 5px;
+}
+
+.theater-aurora {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.theater-aurora span {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(56px);
+  opacity: .34;
+  animation: theaterAuroraDrift 16s ease-in-out infinite alternate;
+}
+
+.theater-aurora span:nth-child(1) {
+  width: 340px; height: 260px; top: -90px; right: 6%;
+  background: #18c296;
+}
+
+.theater-aurora span:nth-child(2) {
+  width: 320px; height: 240px; bottom: -100px; left: 8%;
+  background: #3569ff;
+  animation-delay: -5s;
+}
+
+.theater-aurora span:nth-child(3) {
+  width: 240px; height: 200px; top: 22%; left: 42%;
+  background: #7c5cff;
+  opacity: .22;
+  animation-delay: -10s;
+}
+
+@keyframes theaterAuroraDrift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(26px, -18px, 0) scale(1.1); }
+}
+
+.theater-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.theater-burst {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.theater-top {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1.48fr) minmax(240px, 0.72fr);
+  gap: 22px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.theater-copy {
+  min-width: 0;
+}
+
+.theater-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(168, 238, 212, .3);
+  background: rgba(16, 44, 58, .55);
+  color: #a9f5d8;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+
+.theater-kicker i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #5ef5b6;
+  box-shadow: 0 0 10px #5ef5b6;
+}
+
+.theater-copy h1 {
+  margin: 12px 0 8px;
+  font-size: clamp(28px, 3.5vw, 44px);
+  line-height: 1.12;
+  letter-spacing: -.035em;
+  font-weight: 900;
+  background: linear-gradient(108deg, #ffffff 10%, #d4ffef 54%, #f2ff89 96%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.theater-sub {
+  margin: 0 0 18px;
+  max-width: 58ch;
+  color: #cdd9ff;
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.theater-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.theater-actions .night-entry-banner {
+  display: inline-flex;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.theater-cta-primary,
+.theater-cta-night {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 850;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease, background .2s ease;
+}
+
+.theater-cta-primary {
+  border: 0;
+  padding: 12px 24px;
+  color: #0e173b;
+  background: linear-gradient(135deg, #f3ff88 0%, #d9f863 100%);
+  box-shadow: 0 5px 0 #95ac2f, 0 14px 28px -8px rgba(235, 255, 125, .45);
+}
+
+.theater-cta-primary:hover {
+  transform: translate3d(var(--mag-x, 0px), calc(var(--mag-y, 0px) - 2px), 0);
+  box-shadow: 0 7px 0 #95ac2f, 0 18px 34px -8px rgba(235, 255, 125, .6);
+}
+
+.theater-cta-primary:active {
+  transform: translate3d(0, 3px, 0);
+  box-shadow: 0 2px 0 #95ac2f;
+}
+
+.theater-cta-night {
+  padding: 11px 20px;
+  color: #f4f7ff;
+  border: 1px solid rgba(196, 224, 255, .36);
+  background: rgba(255, 255, 255, .1);
+  backdrop-filter: blur(10px);
+}
+
+.theater-cta-night:hover {
+  background: rgba(255, 255, 255, .18);
+  border-color: rgba(238, 255, 144, .75);
+  color: #f5ff9e;
+}
+
+.theater-widget {
+  position: relative;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(176, 224, 255, .24);
+  background: rgba(14, 26, 68, .58);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+}
+
+.theater-widget-badge {
+  display: inline-block;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #f2ff8e;
+  margin-bottom: 6px;
+}
+
+.theater-widget strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.4;
+  color: #ffffff;
+  margin-bottom: 5px;
+}
+
+.theater-widget p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #bfd0ff;
+}
+
+/* 原地展开的盲盒真品托盘 */
+.theater-loot-tray {
+  position: relative;
+  z-index: 4;
+  margin: 0 0 20px;
+  padding: 16px 18px 18px;
+  border-radius: 20px;
+  border: 1px solid rgba(174, 228, 255, .28);
+  background: rgba(9, 17, 46, .78);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 20px 44px -20px rgba(0, 0, 0, .65);
+}
+
+.theater-loot-tray[hidden] {
+  display: none;
+}
+
+.theater-loot-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.theater-loot-status {
+  font-size: 13.5px;
+  font-weight: 750;
+  color: #f3ff9b;
+}
+
+.theater-loot-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.theater-mini-btn {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(242, 255, 146, .55);
+  background: rgba(242, 255, 146, .16);
+  color: #f5ff9e;
+  font-size: 12.5px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.theater-mini-btn:hover {
+  background: rgba(242, 255, 146, .28);
+}
+
+.theater-mini-btn.ghost {
+  border-color: rgba(255, 255, 255, .24);
+  background: rgba(255, 255, 255, .06);
+  color: #d7e2ff;
+}
+
+.theater-loot-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.loot-card {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, .2);
+  background: linear-gradient(160deg, rgba(25, 42, 98, .92), rgba(14, 24, 62, .96));
+  color: #f6f9ff;
+  text-decoration: none;
+  transform: perspective(760px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform .22s ease-out, border-color .22s ease, box-shadow .22s ease;
+  animation: lootCardPop .48s cubic-bezier(.18, .85, .22, 1.25) var(--loot-delay, 0ms) both;
+}
+
+.loot-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 35%), rgba(255, 255, 255, .22), transparent 60%);
+  opacity: 0;
+  transition: opacity .22s ease;
+}
+
+.loot-card:hover {
+  border-color: var(--loot-accent, #f2ff8e);
+  box-shadow: 0 16px 32px -14px rgba(0, 0, 0, .7), 0 0 0 1px var(--loot-accent, #f2ff8e);
+}
+
+.loot-card:hover::after {
+  opacity: 1;
+}
+
+@keyframes lootCardPop {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(.86);
+  }
+}
+
+.loot-media {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: linear-gradient(135deg, rgba(46, 75, 165, .75), rgba(24, 128, 108, .55));
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.loot-media img,
+.loot-media .photo-sprite {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.loot-media-glyph {
+  font-size: 28px;
+  color: var(--loot-accent, #f2ff8e);
+  text-shadow: 0 0 16px rgba(242, 255, 142, .6);
+}
+
+.loot-chip {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(8, 14, 38, .78);
+  border: 1px solid rgba(255, 255, 255, .2);
+  color: #e6eeff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.loot-body {
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.loot-body strong {
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  color: #ffffff;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.loot-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.loot-foot b {
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--loot-accent, #f2ff8e);
+}
+
+.loot-foot span {
+  font-size: 11.5px;
+  color: #c5d4ff;
+  font-weight: 700;
+}
+
+/* 3D 悬浮全景展台与既有轮播无缝融合 */
+.theater-stage {
+  position: relative;
+  z-index: 3;
+  transform: perspective(1400px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform .24s ease-out;
+}
+
+.theater-hero .mint-carousel-stage {
+  border: 1px solid rgba(255, 255, 255, .2);
+  box-shadow: 0 24px 48px -20px rgba(3, 8, 28, .75);
+}
+
+.theater-hero .mint-side > button {
+  background: linear-gradient(135deg, rgba(235, 246, 255, .95) 0%, rgba(214, 234, 252, .9) 100%);
+  border: 1px solid rgba(255, 255, 255, .6);
+  transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  box-shadow: 0 18px 34px -18px rgba(4, 10, 32, .65);
+}
+
+.theater-hero .mint-side > button + button {
+  background: linear-gradient(135deg, rgba(255, 246, 224, .96) 0%, rgba(252, 227, 184, .92) 100%);
+}
+
+.theater-hero .mint-side > button:hover {
+  border-color: #f2ff8e;
+  box-shadow: 0 24px 42px -16px rgba(4, 10, 32, .75), 0 0 0 1px rgba(242, 255, 142, .45);
+}
+
+.theater-hero .mint-side strong {
+  color: #133126;
+}
+
+.theater-hero .mint-side span:not(.mint-side-photo) {
+  color: #2f4d42;
+}
+
+/* 全站顶栏与商品画廊 3D 镜面升级 */
+.market-header-home {
+  backdrop-filter: saturate(185%) blur(20px);
+  -webkit-backdrop-filter: saturate(185%) blur(20px);
+}
+
+.mint-browse .product-card {
+  position: relative;
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1), box-shadow .28s ease, border-color .22s ease;
+}
+
+.mint-browse .product-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(340px circle at var(--mx, 50%) var(--my, 30%), rgba(255, 255, 255, .28), transparent 56%);
+  opacity: 0;
+  transition: opacity .24s ease;
+}
+
+.mint-browse .product-card:hover {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-5px);
+  box-shadow: 0 22px 42px -18px rgba(14, 52, 38, .28);
+}
+
+.mint-browse .product-card:hover::after {
+  opacity: 1;
+}
+
+html[data-theme="dark"] .mint-browse .product-card::after {
+  background: radial-gradient(340px circle at var(--mx, 50%) var(--my, 30%), rgba(138, 245, 200, .14), transparent 56%);
+}
+
+/* 收藏微粒 */
+.spark-burst-dot {
+  position: fixed;
+  z-index: 9999;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: sparkFly .6s cubic-bezier(.16, .84, .3, 1) forwards;
+}
+
+@keyframes sparkFly {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx, 0px), var(--ty, -24px), 0) scale(.2);
+  }
+}
+
+/* 移动端紧凑与防溢出 */
+@media (max-width: 900px) {
+  .theater-top {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .theater-widget {
+    display: none;
+  }
+  .theater-loot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .theater-hero {
+    border-radius: 20px;
+    padding: 18px 14px 14px;
+    margin: 2px 0 12px;
+  }
+  .theater-copy h1 {
+    font-size: clamp(23px, 6.8vw, 30px);
+    margin: 8px 0 6px;
+  }
+  .theater-sub {
+    font-size: 12.5px;
+    line-height: 1.55;
+    margin-bottom: 12px;
+  }
+  .theater-actions {
+    gap: 8px;
+  }
+  .theater-cta-primary,
+  .theater-cta-night {
+    padding: 10px 15px;
+    font-size: 13px;
+  }
+  .theater-top {
+    margin-bottom: 14px;
+  }
+  .theater-loot-tray {
+    padding: 12px;
+    margin-bottom: 14px;
+  }
+  .theater-loot-grid {
+    gap: 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theater-aurora span,
+  .loot-card,
+  .spark-burst-dot {
+    animation: none !important;
+  }
+  .theater-stage,
+  .mint-browse .product-card,
+  .theater-cta-primary,
+  .theater-cta-night {
+    transition: none !important;
+    transform: none !important;
+  }
+}

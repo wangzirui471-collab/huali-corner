@@ -38,12 +38,42 @@ export const heroSlides = [
   }
 ].map(slide => ({ ...slide, image: coverURLs[slide.art] }));
 
-/** 首张照片和全部专题随首页渲染，切换只改变各专题的可见性。 */
-export function homeHero(){
+/** 首张照片和全部专题随首页渲染，切换只改变各专题的可见性；外层封装深空极光 3D 剧场。 */
+export function homeHero(options = {}){
   const total = heroSlides.length;
-  return `<section class="home-hero mint-hero" aria-label="校园闲置专题">
-    <div class="mint-opening"><div><small>广州校区 · 同校闲置</small><h1>在校园，发现好物</h1></div><p>同学们刚刚上架的好物，慢慢逛。</p></div>
-    <div class="mint-topics">
+  const nightEnabled = options.nightEnabled !== false;
+  const nightSlogan = String(options.nightSlogan || '').trim() || '同学们刚刚上架的闲置正在星光下流转——滑过牵起星空，或者直接爆开今晚盲袋。';
+  return `<section class="home-hero mint-hero theater-hero" aria-label="校园闲置专题">
+    <canvas class="theater-sky" aria-hidden="true"></canvas>
+    <canvas class="theater-burst" aria-hidden="true"></canvas>
+    <div class="theater-aurora" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="theater-top">
+      <div class="theater-copy">
+        <div class="theater-kicker"><i></i> 广州校区 · 同校好物奇境</div>
+        <h1>把校园好物，玩出新花样</h1>
+        <p class="theater-sub">${e(nightSlogan)}</p>
+        <div class="theater-actions">
+          <button type="button" class="theater-cta-primary" data-theater-burst aria-expanded="false">爆开今晚盲袋 ✦</button>
+          ${nightEnabled ? `<span class="night-entry-banner"><a class="theater-cta-night" href="/assets/night-market/index.html">全屏星空夜市 ↗</a></span>` : ''}
+        </div>
+      </div>
+      <aside class="theater-widget" aria-label="剧场玩法提示">
+        <span class="theater-widget-badge">✦ 实时互动剧场</span>
+        <strong>滑过夜空牵星，长按聚集星云</strong>
+        <p>鼠标移开即平滑放开；点击左侧盲袋按钮，当场抽出全校真实在售的校园好物。</p>
+      </aside>
+    </div>
+    <div class="theater-loot-tray" hidden>
+      <div class="theater-loot-head">
+        <span class="theater-loot-status" data-theater-status aria-live="polite">为你随机拆出 4 件校内好物</span>
+        <div class="theater-loot-tools">
+          <button type="button" class="theater-mini-btn" data-theater-reroll>再爆一袋 ↻</button>
+          <button type="button" class="theater-mini-btn ghost" data-theater-close>收起</button>
+        </div>
+      </div>
+      <div class="theater-loot-grid"></div>
+    </div>
+    <div class="mint-topics theater-stage">
       <section class="mint-carousel" data-mint-carousel tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight" aria-label="校园专题，可使用左右方向键切换" aria-roledescription="轮播">
         <div class="mint-carousel-stage">
           ${heroSlides.map((slide, index) => `<div class="mint-slide" data-art="${slide.art}" data-campus-ad="${slide.art}" role="group" aria-roledescription="专题"

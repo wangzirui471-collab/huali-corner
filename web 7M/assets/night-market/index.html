@@ -2,23 +2,24 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#101734"><title>转角夜市 · 拆开今晚的好物</title>
+<meta name="theme-color" content="#0a102b"><title>转角夜市 · 引力星空盲袋奇境</title>
 <link rel="stylesheet" href="night.css">
 </head>
 <body>
 <canvas id="sky" aria-hidden="true"></canvas>
+<div class="nebula" aria-hidden="true"><span></span><span></span></div>
 <header><a class="brand" href="/home"><i>↗</i> 转角夜市</a>
-<nav><button id="motion" type="button" aria-pressed="true">动效开</button><a href="/home">回到集市 ↗</a></nav></header>
+<nav><button id="sound" type="button" aria-pressed="false">音效关</button><button id="motion" type="button" aria-pressed="true">动效开</button><a href="/home">回到集市 ↗</a></nav></header>
 <main>
 <section class="story">
 <div class="edition"><span>✦</span> 校园夜间好物 · 限时开放</div>
 <h1>今晚，<br>拆个<span>盲袋</span><b>。</b></h1>
-<p>也许是隔壁楼的耳机，也许是学长的旧课本。<br>点开纸袋，看看今晚有什么校园好物。</p>
+<p>也许是隔壁楼的耳机，也许是学长的旧课本。<br>轻触纸袋爆出实拍好物，或者长按夜空召唤星云爆发。</p>
 <div class="story-actions">
 <button class="open" id="open" type="button">拆开看看 <span>↗</span></button>
 <button class="reroll" id="reroll" type="button" hidden>再拆一袋 ↻</button>
 </div>
-<small class="bag-meta" id="bag-meta" aria-live="polite">移动鼠标牵起星空连线，点击纸袋拆出校园好物</small>
+<small class="bag-meta" id="bag-meta" aria-live="polite">移动牵星，长按空白夜空可聚拢星云并松手爆发</small>
 </section>
 <div class="stage">
 <svg class="orbit" viewBox="0 0 500 500" aria-hidden="true">
@@ -56,14 +57,14 @@
 <path clip-path="url(#edge)" filter="url(#grain)" opacity=".21" d="M0 0H350V380H0Z"/>
 </g></svg></button>
 <div class="tickets" hidden>
-<a href="/home/books" style="--x:5%;--y:10%;--r:-10deg;--c:#b0f6d1;--d:0ms"><small>好物频道</small><span class="t-title">教材书籍</span><b class="t-price">去逛逛 ↗</b></a>
-<a href="/home/electronics" style="--x:61%;--y:16%;--r:10deg;--c:#ffb294;--d:60ms"><small>好物频道</small><span class="t-title">数码耳机</span><b class="t-price">去逛逛 ↗</b></a>
-<a href="/home/living" style="--x:2%;--y:67%;--r:7deg;--c:#cfc0ff;--d:120ms"><small>好物频道</small><span class="t-title">宿舍生活</span><b class="t-price">去逛逛 ↗</b></a>
-<a href="/home/sports" style="--x:58%;--y:74%;--r:-8deg;--c:#fff5af;--d:180ms"><small>好物频道</small><span class="t-title">运动好物</span><b class="t-price">去逛逛 ↗</b></a>
+<a href="/home/books" style="--x:2%;--y:7%;--r:-9deg;--c:#b0f6d1;--d:0ms"><div class="t-body"><small>好物频道</small><span class="t-title">教材书籍</span><b class="t-price">去逛逛 ↗</b></div></a>
+<a href="/home/electronics" style="--x:58%;--y:11%;--r:9deg;--c:#ffb294;--d:60ms"><div class="t-body"><small>好物频道</small><span class="t-title">数码耳机</span><b class="t-price">去逛逛 ↗</b></div></a>
+<a href="/home/living" style="--x:-1%;--y:64%;--r:7deg;--c:#cfc0ff;--d:120ms"><div class="t-body"><small>好物频道</small><span class="t-title">宿舍生活</span><b class="t-price">去逛逛 ↗</b></div></a>
+<a href="/home/sports" style="--x:56%;--y:69%;--r:-7deg;--c:#fff5af;--d:180ms"><div class="t-body"><small>好物频道</small><span class="t-title">运动好物</span><b class="t-price">去逛逛 ↗</b></div></a>
 </div>
 </div>
 </main>
-<footer><span id="hint">移动鼠标，牵起附近的星星；移开即放开</span><span class="rule"></span><button id="trail" type="button" aria-pressed="false">试试票根拖尾 ＋</button></footer>
+<footer><span id="hint">移动牵星，移开即放；按住夜空蓄力，松手触发星云爆发</span><span class="rule"></span><button id="trail" type="button" aria-pressed="false">试试票根拖尾 ＋</button></footer>
 <script src="night.js"></script>
 </body>
 </html>
