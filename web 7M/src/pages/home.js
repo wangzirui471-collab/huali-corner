@@ -128,22 +128,43 @@ function quickBar(){
   const gradeTerm=String(state.gradeTerm||'');
   const isBooks=state.filter.category==='books';
   const history=readSearchHistory();
+  const campus=String(state.campus||'gz-huali');
+  const advancedCount = (cap?1:0) + (zone?1:0) + (verifiedOnly?1:0) + (bundleOnly?1:0) + (gradeTerm?1:0);
+  const expanded = Boolean(state.homeFilterOpen || isBooks || advancedCount > 0);
+  const hasAny=Boolean(q||cap||zone||preferZone||bundleOnly||verifiedOnly||droppedOnly||swapOnly||gradeTerm);
+
   const historyRow=history.length
     ? `<div class="quick-group"><span class="quick-label">最近搜索</span>${history.map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${e(word)}">${e(word)}</button>`).join('')}<button type="button" class="quick-pill quick-clear" data-action="clear-search-history">清空记录</button></div>`
     : '';
   const termRow=isBooks
     ? `<div class="quick-group"><span class="quick-label">教材学期</span>${GRADE_TERMS.map(t=>`<button type="button" class="quick-pill${gradeTerm===t?' active':''}" data-action="term-filter" data-value="${e(t)}">${e(t||'全部学期')}</button>`).join('')}</div><div class="quick-group"><span class="quick-label">必修课直达</span>${COURSE_PACKS.map(([kw,label])=>`<button type="button" class="quick-pill${q===kw?' active':''}" data-action="quick-search" data-value="${e(kw)}">${e(label)}</button>`).join('')}</div>`
     : '';
-  const campus=String(state.campus||'gz-huali');
-  const hasAny=Boolean(q||cap||zone||preferZone||bundleOnly||verifiedOnly||droppedOnly||swapOnly||gradeTerm);
-  return `<div class="home-quick-bar" aria-label="快捷搜索与筛选">
-    <div class="quick-group"><span class="quick-label">校区联盟</span>${CAMPUSES.map(([val,label])=>`<button type="button" class="quick-pill${campus===val?' active':''}" data-action="campus-switch" data-value="${val}">${label}</button>`).join('')}<button type="button" class="quick-pill" data-go="eco/carbon">🌿 碳积分榜</button><button type="button" class="quick-pill" data-go="eco/services">🛡️ 校园严选</button></div>
-    <div class="quick-group"><span class="quick-label">校园热搜</span>${HOT_WORDS.map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${word}">${word}</button>`).join('')}</div>
-    ${historyRow}
-    <div class="quick-group"><span class="quick-label">特色优选</span><button type="button" class="quick-pill${preferZone?' active':''}" data-action="toggle-prefer-zone">${myZone?`同区优先（${e(myZone)}）`:'设置我的片区'}</button>${myZone?`<button type="button" class="quick-pill" data-action="set-my-zone">换片区</button>`:''}<button type="button" class="quick-pill${droppedOnly?' active':''}" data-action="toggle-dropped-only">今日降价捡漏</button><button type="button" class="quick-pill${swapOnly?' active':''}" data-action="toggle-swap-only">以物换物</button><button type="button" class="quick-pill${verifiedOnly?' active':''}" data-action="toggle-verified-only">已认证校友</button><button type="button" class="quick-pill${bundleOnly?' active':''}" data-action="toggle-bundle-only">毕业清仓 / 打包</button></div>
-    ${termRow}
-    <div class="quick-group"><span class="quick-label">自提片区</span>${ZONES.map(([val,label])=>`<button type="button" class="quick-pill${zone===val?' active':''}" data-action="zone-filter" data-value="${val}">${label}</button>`).join('')}</div>
-    <div class="quick-group"><span class="quick-label">预算</span>${PRICE_CAPS.map(([val,label])=>`<button type="button" class="quick-pill${cap===val?' active':''}" data-action="price-cap" data-value="${val}">${label}</button>`).join('')}${hasAny?`<button type="button" class="quick-pill quick-clear" data-action="clear-home-filter">清空筛选</button>`:''}</div>
+
+  return `<div class="home-quick-bar${expanded?' is-expanded':''}" aria-label="快捷搜索与筛选">
+    <div class="quick-bar-primary">
+      <div class="quick-group quick-campus-group">
+        ${CAMPUSES.map(([val,label])=>`<button type="button" class="quick-pill${campus===val?' active':''}" data-action="campus-switch" data-value="${val}">${label}</button>`).join('')}
+      </div>
+      <div class="quick-divider" aria-hidden="true"></div>
+      <div class="quick-group quick-hot-group">
+        <button type="button" class="quick-pill${preferZone?' active':''}" data-action="toggle-prefer-zone">${myZone?`同区·${e(myZone)}`:'同区优先'}</button>
+        <button type="button" class="quick-pill${droppedOnly?' active':''}" data-action="toggle-dropped-only">降价捡漏</button>
+        <button type="button" class="quick-pill${swapOnly?' active':''}" data-action="toggle-swap-only">以物换物</button>
+        ${HOT_WORDS.slice(0,3).map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${word}"># ${word}</button>`).join('')}
+      </div>
+      <div class="quick-bar-right">
+        ${hasAny?`<button type="button" class="quick-pill quick-clear" data-action="clear-home-filter">重置</button>`:''}
+        <button type="button" class="quick-pill quick-more-btn${expanded?' active':''}" data-action="toggle-home-filters" aria-expanded="${expanded}">${expanded?'收起筛选 ▴':'更多筛选 ▾'}${advancedCount?` <em>${advancedCount}</em>`:''}</button>
+      </div>
+    </div>
+    <div class="quick-bar-drawer"${expanded?'':' hidden'}>
+      <div class="quick-group"><span class="quick-label">校园热搜</span>${HOT_WORDS.map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${word}">${word}</button>`).join('')}</div>
+      ${historyRow}
+      <div class="quick-group"><span class="quick-label">精选与服务</span>${myZone?`<button type="button" class="quick-pill" data-action="set-my-zone">更换我的片区（${e(myZone)}）</button>`:''}<button type="button" class="quick-pill${verifiedOnly?' active':''}" data-action="toggle-verified-only">已认证校友</button><button type="button" class="quick-pill${bundleOnly?' active':''}" data-action="toggle-bundle-only">毕业清仓 / 打包</button><button type="button" class="quick-pill" data-go="eco/carbon">绿色碳积分榜</button><button type="button" class="quick-pill" data-go="eco/services">校园严选服务</button></div>
+      ${termRow}
+      <div class="quick-group"><span class="quick-label">自提片区</span>${ZONES.map(([val,label])=>`<button type="button" class="quick-pill${zone===val?' active':''}" data-action="zone-filter" data-value="${val}">${label}</button>`).join('')}</div>
+      <div class="quick-group"><span class="quick-label">预算范围</span>${PRICE_CAPS.map(([val,label])=>`<button type="button" class="quick-pill${cap===val?' active':''}" data-action="price-cap" data-value="${val}">${label}</button>`).join('')}</div>
+    </div>
   </div>`;
 }
 
@@ -209,14 +230,14 @@ export async function home(favorite=false){
   const renderCard=favorite?card:browseCard;
 
   const showGuide = !favorite && !readMyZone() && (() => { try { return localStorage.getItem('hc-guide-dismissed') !== '1'; } catch { return false; } })();
-  const welcomeStrip = showGuide ? `<section class="welcome-guide-bar" id="welcome-guide-bar" aria-label="新同学十秒引导">
+  const welcomeStrip = showGuide ? `<section class="welcome-guide-bar is-compact" id="welcome-guide-bar" aria-label="新同学十秒引导">
     <div class="welcome-guide-main">
-      <strong>欢迎来逛华立转角 · 校内安全面交三条红线</strong>
-      <p>① 选择教学楼/图书馆/宿舍楼下公共区交接；② 电子数码务必当面开机验货；③ 验货满意再付钱核对确认码。</p>
+      <strong>安全面交提示</strong>
+      <p>优先选教学楼/图书馆/宿舍楼下公共区交接，数码当面验机后再付款核对确认码。</p>
     </div>
     <div class="welcome-guide-actions">
-      <button type="button" class="btn primary sm" data-action="set-my-zone">选我的片区（同区优先）</button>
-      <button type="button" class="btn ghost sm" data-action="dismiss-welcome">知道了</button>
+      <button type="button" class="btn primary sm" data-action="set-my-zone">选我的片区</button>
+      <button type="button" class="btn secondary sm" data-action="dismiss-welcome">知道了</button>
     </div>
   </section>` : '';
 

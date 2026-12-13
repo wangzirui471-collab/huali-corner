@@ -105,3 +105,61 @@
 @media (prefers-reduced-motion:reduce) {
   .campus-trade-image { animation:none; transition:none; }
 }
+
+/* 夜间深色模式适配 · 校园 3D 导览与体验弹窗 */
+html[data-theme="dark"] .campus-dialog {
+  background: #151e1a;
+  border-color: rgba(196, 224, 209, .18);
+  color: #eef6f1;
+}
+html[data-theme="dark"] .campus-dialog > header small,
+html[data-theme="dark"] .campus-controls output,
+html[data-theme="dark"] .campus-map-note,
+html[data-theme="dark"] .campus-place-heading p,
+html[data-theme="dark"] .campus-place-heading span,
+html[data-theme="dark"] .campus-place-note,
+html[data-theme="dark"] .campus-reference-card figcaption {
+  color: #a6beb1;
+}
+html[data-theme="dark"] .campus-dialog .campus-close,
+html[data-theme="dark"] .campus-controls button,
+html[data-theme="dark"] .campus-photo-groups button {
+  background: #1f2b25;
+  border-color: rgba(196, 224, 209, .2);
+  color: #e4f0e9;
+}
+html[data-theme="dark"] .campus-controls button[aria-pressed="true"],
+html[data-theme="dark"] .campus-photo-groups [aria-pressed="true"] {
+  background: #237c52;
+  border-color: #237c52;
+  color: #fff;
+}
+html[data-theme="dark"] .campus-place-panel,
+html[data-theme="dark"] .campus-map-selection {
+  color: #edf5f0;
+}
+html[data-theme="dark"] .campus-source {
+  color: #6ce0a6;
+}
+html[data-theme="dark"] .campus-place-content,
+html[data-theme="dark"] .campus-reference-card {
+  background: #1b2621;
+  border-color: rgba(196, 224, 209, .14);
+}
+html[data-theme="dark"] .campus-place-tools input,
+html[data-theme="dark"] .campus-place-tools select,
+html[data-theme="dark"] .campus-book-meta select {
+  background: #101714;
+  border-color: rgba(196, 224, 209, .2);
+  color: #edf5f0;
+}
+html[data-theme="dark"] .campus-view-switch {
+  background: #101714;
+}
+html[data-theme="dark"] .campus-view-switch button {
+  color: #adc5b8;
+}
+html[data-theme="dark"] .campus-view-switch button[aria-pressed="true"] {
+  background: #21342b;
+  color: #f0f8f3;
+}

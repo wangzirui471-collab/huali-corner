@@ -1,18 +1,18 @@
-/* 逛逛页 · 薄荷双专题，沿用站点顶栏、产品卡动作和五槽手机导航。 */
-html:has(.mint-browse), body:has(.mint-browse) { background: #f8fbf8; }
-.mint-browse { --mint-ink: #1d352e; --mint-accent: #27674e; --mint-muted: #506b60; }
-.mint-hero { color: var(--mint-ink); margin-bottom: 16px; }
-.mint-opening { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 15px; }
-.mint-opening h1 { margin: 4px 0 0; font-size: clamp(25px, 3vw, 38px); line-height: 1.22; letter-spacing: -.035em; }
-.mint-opening small, .mint-slide-copy small { color: var(--mint-accent); font-size: 11px; font-weight: 750; letter-spacing: .11em; }
+/* 逛逛页 · 薄荷双专题，双主题统一视觉精修 */
+html:has(.mint-browse), body:has(.mint-browse) { background: var(--ho-canvas, #f7f9f7); }
+.mint-browse { --mint-ink: var(--ho-ink, #163329); --mint-accent: var(--ho-accent, #1d6f49); --mint-muted: var(--ho-mute, #586f65); }
+.mint-hero { color: var(--mint-ink); margin-bottom: 14px; }
+.mint-opening { display: flex; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 12px; }
+.mint-opening h1 { margin: 2px 0 0; font-size: clamp(24px, 2.7vw, 34px); line-height: 1.2; letter-spacing: -.035em; color: var(--mint-ink); }
+.mint-opening small, .mint-slide-copy small { color: var(--mint-accent); font-size: 11px; font-weight: 750; letter-spacing: .1em; }
 .mint-opening p { color: var(--mint-muted); margin: 0 0 3px; font-size: 13px; }
-.mint-topics { --mint-height: 274px; display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(0, 1fr); gap: 15px; }
+.mint-topics { --mint-height: 248px; display: grid; grid-template-columns: minmax(0, 2.25fr) minmax(0, 1fr); gap: 14px; }
 /* 专题控件独立于照片。 */
 .mint-carousel { min-width: 0; }
 .mint-carousel-stage {
   overflow: hidden;
-  border-radius: 24px;
-  box-shadow: 0 22px 46px -22px rgba(17, 42, 34, .42), inset 0 0 0 1px rgba(255, 255, 255, .14);
+  border-radius: 22px;
+  box-shadow: 0 20px 44px -22px rgba(14, 38, 30, .42), inset 0 0 0 1px rgba(255, 255, 255, .14);
 }
 .mint-carousel-controls {
   display: flex;
@@ -23,56 +23,101 @@ html:has(.mint-browse), body:has(.mint-browse) { background: #f8fbf8; }
   color: var(--mint-ink);
 }
 .mint-carousel-controls button {
-  min-height: 40px;
-  border: 1px solid #d8e6dd;
-  background: #fff;
-  color: #2c5042;
+  min-height: 36px;
+  border: 1px solid var(--ho-line-strong, #d5e4da);
+  background: var(--ho-surface, #fff);
+  color: var(--ho-ink-2, #2c5042);
   border-radius: 10px;
+  transition: background .18s ease, border-color .18s ease;
 }
-.mint-carousel-controls button:hover { background: #edf6ef; }
-.mint-carousel-arrow { width: 40px; flex: none; font-size: 24px; line-height: 1; }
-.mint-carousel-playback { padding: 4px 8px; font-size: 12px; font-weight: 650; }
-.mint-hero button:focus-visible, .mint-browse .home-channel:focus-visible { outline: 2px solid #27674e; outline-offset: -2px; }
-.mint-slide { position: relative; min-width: 0; height: var(--mint-height); display: flex; align-items: center; overflow: hidden; border-radius: 22px; background: #244139; }
-/* 照片直接加载，保留深色背景承载标题和专题链接。 */
-.mint-slide-copy { position: relative; z-index: 1; width: 67%; padding: 12px 8px 12px 30px; color: #fff; }
-.mint-slide-copy small { color: #e4f3e9; }
-.mint-slide-copy h2 { font-size: clamp(24px, 2.8vw, 38px); line-height: 1.16; letter-spacing: -.04em; margin: 7px 0 9px; white-space: pre-line; }
-.mint-slide-copy p { margin: 0 0 14px; color: #f2f7f3; font-size: 13px; line-height: 1.55; }
-.mint-topic-link { display: inline-flex; align-items: center; gap: 11px; border-radius: 20px; padding: 9px 13px; background: #e2f2e8; color: #214c3b; font-size: 13px; font-weight: 700; }
-.mint-topic-link:hover { background: #fff; }
+.mint-carousel-controls button:hover { background: var(--ho-mint-2, #edf6ef); border-color: var(--ho-accent, #1d6f49); }
+.mint-carousel-arrow { width: 38px; flex: none; font-size: 22px; line-height: 1; }
+.mint-carousel-playback { padding: 4px 10px; font-size: 12px; font-weight: 650; }
+.mint-hero button:focus-visible, .mint-browse .home-channel:focus-visible { outline: 2px solid var(--ho-accent, #1d6f49); outline-offset: -2px; }
+.mint-slide { position: relative; min-width: 0; height: var(--mint-height); display: flex; align-items: center; overflow: hidden; border-radius: 22px; background: #1c362e; }
+.mint-slide-copy { position: relative; z-index: 1; width: 67%; padding: 12px 8px 12px 28px; color: #fff; }
+.mint-slide-copy small { color: #dcf3e6; }
+.mint-slide-copy h2 { font-size: clamp(23px, 2.6vw, 35px); line-height: 1.16; letter-spacing: -.04em; margin: 6px 0 8px; white-space: pre-line; color: #ffffff; }
+.mint-slide-copy p { margin: 0 0 13px; color: rgba(242, 249, 245, .92); font-size: 13px; line-height: 1.55; }
+.mint-topic-link { display: inline-flex; align-items: center; gap: 9px; border-radius: 999px; padding: 8px 15px; background: rgba(235, 248, 240, .96); color: #163d2d; font-size: 13px; font-weight: 750; transition: transform .15s ease, background .18s ease; }
+.mint-topic-link:hover { background: #fff; transform: translateY(-1px); }
 .mint-slide-photo, .mint-side-photo { position: absolute; inset: 0; }
 .mint-cover { display: block; width: 100%; height: 100%; object-fit: cover; object-position: var(--photo-focus, center); }
-.mint-slide-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #102d25ee 0%, #102d25c2 34%, #102d2545 67%, #102d2512 100%); }
+.mint-slide-photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #0d261ef0 0%, #0d261ec4 35%, #0d261e45 68%, #0d261e14 100%); }
 .mint-hero [data-art="gate"] { --photo-focus: 50% 52%; }
 .mint-hero [data-art="books"] { --photo-focus: 55% 53%; }
 .mint-hero [data-art="dorm"] { --photo-focus: 60% 43%; }
 .mint-hero [data-art="swap"] { --photo-focus: 56% 26%; }
 .mint-side { display: grid; grid-template-rows: repeat(2,minmax(0,1fr)); gap: 12px; height: var(--mint-height); }
-.mint-side > button { position: relative; min-width: 0; overflow: hidden; padding: 11px 14px; text-align: left; border-radius: 18px; background: #e9effa; }
-.mint-side > button + button { background: #fff0d7; }
+.mint-side > button {
+  position: relative; min-width: 0; overflow: hidden; padding: 14px 16px; text-align: left;
+  border-radius: 18px; border: 1px solid rgba(30, 68, 52, .08);
+  background: linear-gradient(135deg, #ebf1fc 0%, #e1eaf9 100%);
+  transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+.mint-side > button + button { background: linear-gradient(135deg, #fff3df 0%, #fce8c7 100%); }
+.mint-side > button:hover { transform: translateY(-2px); box-shadow: 0 12px 24px -16px rgba(18, 45, 34, .34); }
 .mint-side > button > :not(.mint-side-photo) { position: relative; z-index: 1; display: block; }
-.mint-side-photo { left: 59%; }
-.mint-side small { font-size: 10px; letter-spacing: .08em; color: #405d56; }
-.mint-side strong { font-size: 20px; margin: 3px 0; }
-.mint-side span:not(.mint-side-photo) { font-size: 11px; color: #3d584f; }
-.mint-browse .home-channels { gap: 8px; padding: 0; border: 0; background: transparent; }
-.mint-browse .home-channel { background: #fff; border: 1px solid #e3ece6; border-radius: 11px; }
-.mint-browse .home-channel[aria-pressed="true"] { background: #e0f1e8; border-color: #cfe5d8; box-shadow: none; }
-.mint-browse .product-grid { gap: 16px; }
-.mint-browse .product-card { background: #fff; border: 1px solid #e3ece6; overflow: hidden; border-radius: 16px; }
-.mint-browse .product-card:hover { border: 1px solid #cfe4d6; box-shadow: 0 5px 18px #24463612; }
-.mint-browse .card-photo { aspect-ratio: 1.57; border-radius: 0; }
-.mint-browse .card-content { padding: 10px 12px; }
-.mint-browse .card-title { min-height: 0; }
-.mint-browse .price-line, .mint-browse .price-line b { color: #27674e; }
+.mint-side-photo { left: 58%; }
+.mint-side small { font-size: 10.5px; letter-spacing: .06em; color: #365249; }
+.mint-side strong { font-size: 19px; margin: 2px 0 4px; color: #163329; font-weight: 800; }
+.mint-side span:not(.mint-side-photo) { font-size: 11.5px; color: #345247; font-weight: 500; }
+.mint-browse .home-channels { gap: 8px; padding: 0; border: 0; background: transparent; margin-bottom: 12px; }
+.mint-browse .home-channel {
+  background: var(--ho-surface, #fff); border: 1px solid var(--ho-line, #e3ece6); border-radius: 12px;
+  color: var(--ho-ink-2, #345247); box-shadow: var(--ho-shadow-sm, none);
+  transition: all .18s ease;
+}
+.mint-browse .home-channel:hover { border-color: var(--ho-line-strong, #c9dcd0); background: var(--ho-mint-2, #edf6f0); color: var(--ho-ink, #163329); transform: translateY(-1px); }
+.mint-browse .home-channel[aria-pressed="true"] { background: var(--ho-mint, #dcf0e4); border-color: rgba(29, 111, 73, .32); color: var(--ho-ink, #163329); box-shadow: none; font-weight: 750; }
+.mint-browse .product-grid { gap: 18px; }
+.mint-browse .product-card {
+  background: var(--ho-surface, #fff); border: 1px solid var(--ho-line, #e3ece6); overflow: hidden; border-radius: 16px;
+  box-shadow: var(--ho-shadow-sm, 0 2px 8px -4px rgba(18, 45, 34, .06));
+  transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+}
+.mint-browse .product-card:hover {
+  transform: translateY(-3px); border: 1px solid var(--ho-line-strong, #c2dccb);
+  box-shadow: var(--ho-shadow-md, 0 12px 26px -14px rgba(18, 45, 34, .2));
+}
+.mint-browse .card-photo { aspect-ratio: 1.42; border-radius: 0; background: var(--ho-surface-soft, #eef2ee); }
+.mint-browse .card-content { padding: 12px 13px 11px; }
+.mint-browse .card-title { min-height: 40px; max-height: 42px; color: var(--ho-ink, #163329); }
+.mint-browse .price-line, .mint-browse .price-line b { color: var(--ho-accent, #1d6f49); }
+
+/* 夜间深色精修（确保覆盖薄荷样式表本身的浅色值） */
+html[data-theme="dark"] .mint-side > button {
+  background: linear-gradient(135deg, #17272e 0%, #162229 100%);
+  border-color: rgba(164, 210, 232, .16);
+}
+html[data-theme="dark"] .mint-side > button + button {
+  background: linear-gradient(135deg, #2a2217 0%, #241d13 100%);
+  border-color: rgba(240, 200, 140, .18);
+}
+html[data-theme="dark"] .mint-side strong { color: #f2f8f5; }
+html[data-theme="dark"] .mint-side small,
+html[data-theme="dark"] .mint-side span:not(.mint-side-photo) { color: #c5d9cf; }
+html[data-theme="dark"] .mint-topic-link { background: rgba(235, 250, 242, .94); color: #123627; }
+html[data-theme="dark"] .mint-topic-link:hover { background: #ffffff; }
+html[data-theme="dark"] .mint-browse .home-channel[aria-pressed="true"] {
+  background: #1d4432; border-color: #367d5b; color: #f0fbf5;
+}
+html[data-theme="dark"] .mint-browse .product-card:hover {
+  border-color: rgba(82, 216, 150, .38);
+}
+html[data-theme="dark"] .mint-browse .price-line,
+html[data-theme="dark"] .mint-browse .price-line b,
+html[data-theme="dark"] .mint-browse .price-line .cur {
+  color: #6ce4a8;
+}
+
 @media (max-width: 760px) {
   .mint-hero { margin-bottom: 10px; }
   .mint-topics { --mint-height: 156px; grid-template-columns: minmax(0,1fr); gap: 6px; }
   .mint-opening { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
   .mint-opening small { display: none; }
   .mint-opening h1 { font-size: 18px; margin: 0; }
-  .mint-opening p { font-size: 12px; margin: 0; color: #3d5249; }
+  .mint-opening p { font-size: 12px; margin: 0; color: var(--mint-muted); }
   .mint-slide { align-items: flex-end; }
   .mint-slide-copy { padding: 10px 14px 12px; width: 100%; }
   .mint-slide-copy h2 { font-size: clamp(18px, 5vw, 22px); text-wrap: balance; margin: 2px 0; }
@@ -85,7 +130,7 @@ html:has(.mint-browse), body:has(.mint-browse) { background: #f8fbf8; }
   .mint-side { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: 1fr; height: 56px; gap: 6px; }
   .mint-side > button { border-radius: 12px; padding: 6px 10px; }
   .mint-side strong { font-size: 14px; margin: 0; }
-  .mint-side small, .mint-side span:not(.mint-side-photo) { font-size: 11px; color: #2b443b; }
+  .mint-side small, .mint-side span:not(.mint-side-photo) { font-size: 11px; color: var(--ho-ink-2); }
   .mint-browse .product-grid { gap: 10px; }
-  .mint-browse .card-content { padding: 8px; }
+  .mint-browse .card-content { padding: 9px; }
 }

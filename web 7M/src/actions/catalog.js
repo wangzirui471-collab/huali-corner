@@ -146,6 +146,21 @@ export const clicks = {
     state.homeLimit = 40;
     go(routePath().startsWith('home') ? routePath() : 'home');
   },
+  'toggle-home-filters': b => {
+    state.homeFilterOpen = !state.homeFilterOpen;
+    const bar = b.closest('.home-quick-bar');
+    const drawer = bar?.querySelector('.quick-bar-drawer');
+    if (bar && drawer) {
+      bar.classList.toggle('is-expanded', state.homeFilterOpen);
+      drawer.hidden = !state.homeFilterOpen;
+      b.classList.toggle('active', state.homeFilterOpen);
+      b.setAttribute('aria-expanded', String(state.homeFilterOpen));
+      const badge = b.querySelector('em');
+      b.innerHTML = `${state.homeFilterOpen ? '收起筛选 ▴' : '更多筛选 ▾'}${badge ? ' ' + badge.outerHTML : ''}`;
+    } else {
+      go(routePath().startsWith('home') ? routePath() : 'home');
+    }
+  },
   'search-to-want': b => {
     if (!needLogin()) return;
     const kw = b.dataset.keyword || '';

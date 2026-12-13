@@ -20,7 +20,7 @@ import * as userProfile from './user-profile.js';
 import * as eco from './eco.js';
 
 // 公开演示版只放行这些只读交互，其余一律弹说明、不渲染任何表单。
-const DEMO_CLICK_ALLOWED = ['load-more','home-top','home-channel','quick-search','zone-filter','price-cap','clear-home-filter','feed-sort','category','login','close','photo','zoom-photo','share','share-poster','go-back','open-privacy','toggle-theme','clear-search-history','clear-recent-items','campus-switch','campus-map-spot'];
+const DEMO_CLICK_ALLOWED = ['load-more','home-top','home-channel','quick-search','zone-filter','price-cap','clear-home-filter','toggle-home-filters','feed-sort','category','login','close','photo','zoom-photo','share','share-poster','go-back','open-privacy','toggle-theme','clear-search-history','clear-recent-items','campus-switch','campus-map-spot'];
 
 const clicks = {...ui.clicks, ...catalog.clicks, ...trade.clicks, ...social.clicks, ...friend.clicks, ...forum.clicks, ...support.clicks, ...account.clicks, ...staff.clicks, ...admin.clicks, ...userProfile.clicks, ...eco.clicks};
 const submits = {...catalog.submits, ...trade.submits, ...social.submits, ...friend.submits, ...forum.submits, ...support.submits, ...account.submits, ...staff.submits, ...admin.submits, ...userProfile.submits, ...eco.submits};
