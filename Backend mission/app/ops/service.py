@@ -47,10 +47,16 @@ class OpsService(ValidationMixin):
                 with zipfile.ZipFile(staging,'w',zipfile.ZIP_DEFLATED,compresslevel=1) as archive:
                     archive.write(dump,'market.sql')
                     count = 0
-                    for file in uploads.iterdir():
-                        if file.is_file() and not file.is_symlink():
-                            archive.write(file,'uploads/'+file.name)
-                            count += 1
+                    # 迁移来的商品图片仍使用项目根下的 media/ 相对路径。
+                    sources = [('uploads', uploads)]
+                    legacy = self.root.parent/'media'
+                    if self.root.name in ('var','var-trial') and legacy.is_dir() and not legacy.is_symlink():
+                        sources.append(('media',legacy))
+                    for prefix,folder in sources:
+                        for file in folder.rglob('*'):
+                            if file.is_file() and not file.is_symlink():
+                                archive.write(file,prefix+'/'+file.relative_to(folder).as_posix())
+                                count += 1
                     archive.writestr('manifest.json',json.dumps(dict(database='mysql',created=time.time(),files=count)))
                 staging.chmod(0o600)
                 staging.replace(path)

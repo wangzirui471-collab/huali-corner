@@ -170,8 +170,15 @@ class PlatformProTests(unittest.TestCase):
             with patch('subprocess.run',side_effect=OSError),self.assertRaises(DomainError):
                 self.m._mysql_backup()
             self.assertEqual(list(Path(path).parent.iterdir()),[Path(path)])
-            with patch('subprocess.run',side_effect=dump):
+            trial = Path(self.tmp.name)/'var-trial'
+            (trial/'uploads').mkdir(parents=True)
+            media = trial.parent/'media'/'seed'
+            media.mkdir(parents=True)
+            (media/'sample.webp').write_bytes(b'test')
+            with patch.object(self.m,'root',trial), patch('subprocess.run',side_effect=dump):
                 daily = self.m._mysql_backup(automatic=True)
+                with zipfile.ZipFile(daily) as archive:
+                    self.assertEqual(archive.read('media/seed/sample.webp'),b'test')
                 self.assertEqual(daily,self.m._mysql_backup(automatic=True))
             self.assertTrue(Path(path).is_file())
             self.assertNotEqual(daily,path)
