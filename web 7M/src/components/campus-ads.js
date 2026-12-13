@@ -28,7 +28,7 @@ export function campusAdArt(topic) {
 
 /** 用双层相片表现快捷广告的厚度，整张卡仍是原业务按钮。 */
 export function campusSideArt(image) {
-  return `<span class="mint-side-photo campus-side-art" aria-hidden="true"><span class="campus-side-print"><img class="mint-cover" src="${e(image)}" alt="" decoding="async"></span></span>`;
+  return `<span class="mint-side-photo campus-side-art" aria-hidden="true"><span class="campus-side-print"><img class="mint-cover" src="${e(image)}" width="480" height="360" alt="" decoding="async"></span></span>`;
 }
 
 /** 鼠标移动时改变广告图层视角，触屏走入场动画并保留原点击操作。 */

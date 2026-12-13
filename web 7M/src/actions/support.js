@@ -5,7 +5,7 @@ import { $, toast, e } from '../core/dom.js';
 import { money } from '../core/format.js';
 import { api } from '../core/http.js';
 import { go, render } from '../core/nav.js';
-import { modal, closeModal } from '../core/shell.js';
+import { modal, closeModal, confirmDialog, promptDialog } from '../core/shell.js';
 import { state, statusNames } from '../core/state.js';
 import { subscribeSession } from '../core/session.js';
 import { isOwner } from '../core/roles.js';
@@ -303,7 +303,7 @@ export const clicks = {
       violation, dry_run:true, reason:'预览'
     });
     const hint = $('#credit-hint');
-    if (hint) hint.innerHTML = `建议扣 <b>${r.suggested}</b> 分（${r.label}基础 ${r.base} ＋ 金额档 ${r.extra}；订单金额 ¥${money(r.amount)}）。可在此基础上手改分值。`;
+    if (hint) hint.innerHTML = `建议扣 <b>${e(r.suggested)}</b> 分（${e(r.label)}基础 ${e(r.base)} ＋ 金额档 ${e(r.extra)}；订单金额 ¥${money(r.amount)}）。可在此基础上手改分值。`;
     const delta = form.querySelector('[name=delta]');
     if (delta && !delta.value) delta.value = -r.suggested;
   },
@@ -325,10 +325,10 @@ export const clicks = {
 
   ban: async (b, id) => {
     const banning = b.dataset.value === 'true';
-    if (!confirm(banning ? `确认封禁用户 #${id}？封禁后立即下线、在售商品下架、无法登录。` : `确认解封用户 #${id}？`)) return;
+    if (!await confirmDialog(banning ? `确认封禁用户 #${id}？封禁后立即下线、在售商品下架、无法登录。` : `确认解封用户 #${id}？`, {title: banning ? '确认封禁账号' : '确认解封账号', okText: banning ? '继续封禁' : '确认解封', danger: banning})) return;
     let reason = '';
     if (banning){
-      reason = (prompt('封禁理由（会写入审计记录）：') || '').trim();
+      reason = ((await promptDialog('封禁理由（会写入审计记录）：', '', {title:'填写封禁理由', placeholder:'请输入具体封禁原因'})) || '').trim();
       if (!reason){ toast('需要填写封禁理由'); return; }
     }else{
       reason = '解封';
@@ -397,7 +397,7 @@ export const clicks = {
   // 收起/展开工作指令：状态存本地，重开面板不会又铺满
   'ai-pet-chips-toggle': () => togglePetChips(petMode),
   'ai-work-confirm': async b => {
-    if (!window.confirm('再次确认执行这个不可逆操作？')) return;
+    if (!await confirmDialog('再次确认执行这个不可逆操作？', {title:'确认执行操作', danger:true})) return;
     b.disabled = true; b.textContent = '执行中…';
     try{
       const r = await api('/ai/work/confirm', {token: b.dataset.token});
@@ -409,7 +409,7 @@ export const clicks = {
   'ai-office-confirm': async b => {
     const kind=b.dataset.kind, target=Number(b.dataset.target), role=b.dataset.role||'', name=b.dataset.name||'该账号';
     const verb = kind==='disable' ? '注销' : kind==='ban' ? '封禁' : kind==='revoke' ? '强制下线' : '调整角色';
-    if (!window.confirm(`再次确认：${verb}「${name}」？\n此操作会撤销其登录会话，不可逆。`)) return;
+    if (!await confirmDialog(`再次确认：${verb}「${name}」？\n此操作会撤销其登录会话，不可逆。`, {title:`确认${verb}`, okText:`确认${verb}`, danger:true})) return;
     b.disabled=true; b.textContent='执行中…';
     try{
       const r=await api('/ai/office/confirm',{kind,target,role});
@@ -420,7 +420,7 @@ export const clicks = {
   // 生成演示商品：只生成预览，L1 确认后才入库。
   'ai-office-gen': async b => {
     const log=$('#ai-pet-log'); if(!log) return;
-    const topic = window.prompt('生成什么主题的演示商品？（例如：宿舍好物、二手书、运动器材）', b.dataset.q || '宿舍好物');
+    const topic = await promptDialog('生成什么主题的演示商品？（例如：宿舍好物、二手书、运动器材）', b.dataset.q || '宿舍好物', {title:'生成演示商品主题', okText:'开始生成'});
     if (!topic) return;
     petAppend(petText('生成演示商品：' + topic), 'user');
     const wait=petAppend('<span class="ai-pet-typing">正在生成预览…</span>','bot');
@@ -445,7 +445,7 @@ export const clicks = {
   },
   'ai-office-publish': async b => {
     if (!pendingProducts.length) return;
-    if (!window.confirm(`确认把这 ${pendingProducts.length} 件演示商品入库？会出现在首页商品列表。`)) return;
+    if (!await confirmDialog(`确认把这 ${pendingProducts.length} 件演示商品入库？会出现在首页商品列表。`, {title:'确认商品入库', okText:'确认入库'})) return;
     b.disabled=true; b.textContent='入库中…';
     try{
       const r = await api('/ai/office/publish', {items: pendingProducts});

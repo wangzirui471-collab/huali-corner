@@ -23,7 +23,11 @@ class CatalogService(ValidationMixin):
         except (UnidentifiedImageError,OSError,ValueError,Image.DecompressionBombError):raise DomainError('请上传有效的JPEG/PNG/WebP图片')
         digest=hashlib.sha256(out.getvalue()).hexdigest();fid=secrets.token_hex(16)
         path=self.root/'uploads'/(fid+'.webp');path.write_bytes(out.getvalue())
-        with self.tx() as c:c.execute('INSERT INTO uploads VALUES(?,?,?,?,?,?)',(fid,u,str(path),digest,angle,int(private)))
+        try:
+            with self.tx() as c:c.execute('INSERT INTO uploads VALUES(?,?,?,?,?,?)',(fid,u,str(path),digest,angle,int(private)))
+        except Exception:
+            path.unlink(missing_ok=True)
+            raise
         return {'id':fid,'url':'/media/'+fid,'angle':angle,'private':private}
 
     def publish(self,u,d):
@@ -115,7 +119,8 @@ class CatalogService(ValidationMixin):
             p['under_review']=bool(mod and not mod.get('reviewed'))
             base.append(p)
         if f.get('favorite'):
-            base=[p for p in base if self.row('SELECT 1 FROM reactions WHERE product_id=? AND user_id=? AND kind=?',(p['id'],u,'favorite'))]
+            fav_ids={r['product_id'] for r in self.rows("SELECT product_id FROM reactions WHERE user_id=? AND kind='favorite'",(u,))} if u else set()
+            base=[p for p in base if p['id'] in fav_ids]
         q=str(f.get('q') or '').lower().split()
         if q:
             base=[p for p in base if all(w in ' '.join(str(p.get(k,'')) for k in ['title','description','isbn','publisher','major','edition']).lower() for w in q)]
@@ -128,13 +133,23 @@ class CatalogService(ValidationMixin):
         # 「小转推荐」轨：按看得见好坏的程度排，同类打散（与 Worker 同一份规则）。
         if f.get('rec'):base=recommend_order(base,now)
         page_items=base[(page-1)*limit:page*limit] if limit else base
-        # 诚信客户按页批量算：只查这一页涉及的卖家，避免全量商品的 N+1。
+        # 诚信客户与点赞/收藏按页批量查询，避免逐件发 3 次子查询的 N+1 性能风暴。
         trusted=self.trusted_map([p['seller_id'] for p in page_items])
+        likes_map={};liked_set=set();fav_set=set()
+        if page_items:
+            pids=[p['id'] for p in page_items]
+            marks=','.join('?'*len(pids));pargs=tuple(pids)
+            for r in self.rows(f"SELECT product_id,COUNT(*) n FROM reactions WHERE kind='like' AND product_id IN ({marks}) GROUP BY product_id",pargs):
+                likes_map[r['product_id']]=r['n']
+            if u:
+                for r in self.rows(f"SELECT product_id,kind FROM reactions WHERE user_id=? AND kind IN ('like','favorite') AND product_id IN ({marks})",(u,*pargs)):
+                    if r['kind']=='like':liked_set.add(r['product_id'])
+                    elif r['kind']=='favorite':fav_set.add(r['product_id'])
         for p in page_items:
             p['seller_trusted']=trusted.get(p['seller_id'],False)
-            p['likes']=self.row("SELECT COUNT(*) n FROM reactions WHERE product_id=? AND kind='like'",(p['id'],))['n']
-            p['liked']=bool(u and self.row("SELECT 1 FROM reactions WHERE product_id=? AND user_id=? AND kind='like'",(p['id'],u)))
-            p['favorited']=bool(u and self.row("SELECT 1 FROM reactions WHERE product_id=? AND user_id=? AND kind='favorite'",(p['id'],u)))
+            p['likes']=likes_map.get(p['id'],0)
+            p['liked']=p['id'] in liked_set
+            p['favorited']=p['id'] in fav_set
         return page_items
 
     def my_products(self,u,status=None):

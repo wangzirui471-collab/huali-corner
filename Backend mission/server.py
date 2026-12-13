@@ -1,4 +1,4 @@
-import argparse,base64,ipaddress,json,mimetypes,os,secrets,socket,time,threading,traceback
+import argparse,base64,hashlib,ipaddress,json,mimetypes,os,secrets,socket,time,threading,traceback
 from decimal import Decimal
 from pathlib import Path
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
@@ -31,12 +31,19 @@ class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup();self.connection.settimeout(20)
     def log_message(self,*args):pass
-    def respond(self,data,status=200,kind='application/json; charset=utf-8'):
+    def respond(self,data,status=200,kind='application/json; charset=utf-8',cache='no-store',etag=None,head_only=False):
         body=json.dumps(data,ensure_ascii=False,default=_json_number).encode() if kind.startswith('application/json') else data
+        if etag and status==200 and self.headers.get('If-None-Match','').strip()==etag:
+            self.send_response(304);self.send_header('Cache-Control',cache);self.send_header('ETag',etag)
+            self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY')
+            self.send_header('Referrer-Policy','same-origin');self.end_headers();return
         self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)))
-        self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY')
-        self.send_header('Referrer-Policy','same-origin');self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
-        self.end_headers();self.wfile.write(body)
+        self.send_header('Cache-Control',cache);self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY')
+        if etag:self.send_header('ETag',etag)
+        self.send_header('Referrer-Policy','same-origin');self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
+        self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+        self.end_headers()
+        if not head_only:self.wfile.write(body)
     def discard_body(self,length,cap=32*1024*1024):
         """超限请求也要先把 body 读掉，再回 413。
 
@@ -71,8 +78,11 @@ class Handler(BaseHTTPRequestHandler):
         try:return self.uid()
         except DomainError:return None
     def do_GET(self):self.handle_request('GET')
+    def do_HEAD(self):self.handle_request('HEAD')
     def do_POST(self):self.handle_request('POST')
     def handle_request(self,method):
+        head_only=(method=='HEAD')
+        req_method='GET' if head_only else method
         m=self.server.market;p=urlsplit(self.path).path;query={k:v[0] for k,v in parse_qs(urlsplit(self.path).query).items()}
         try:
             origin=self.headers.get('Origin')
@@ -142,9 +152,12 @@ class Handler(BaseHTTPRequestHandler):
                 # 头像必须优先分流：它们不登记在旧 uploads 表里，落到下面那条通用查询
                 # 只会得到 404。授权完全在 user_avatar_bytes 里判（当前公开的任何人可读，
                 # 其余只有启用中的本人可读），这里不做第二次放行，也不走客服越权那套。
-                return self.respond(m.user_avatar_bytes(self.optional_user(),p.split('/')[-1]),kind='image/webp')
+                raw=m.user_avatar_bytes(self.optional_user(),p.split('/')[-1])
+                etag='"'+hashlib.sha256(raw).hexdigest()[:16]+'"'
+                return self.respond(raw,kind='image/webp',cache='private, max-age=86400',etag=etag,head_only=head_only)
             if p.startswith('/media/'):
                 fid=p.split('/')[-1];upload=m.row('SELECT * FROM uploads WHERE id=?',(fid,));m.require(upload,'图片不存在',404)
+                cache='no-store'
                 if upload['private']:
                     uid=self.uid();m.require(uid==upload['user_id'] or m.profile(uid)['role'] in ['admin','support'],'无权读取私密图片',403)
                 else:
@@ -155,7 +168,10 @@ class Handler(BaseHTTPRequestHandler):
                     listed=bool(m.row("SELECT 1 FROM products WHERE status<>'removed' AND data LIKE ?",('%'+needle+'%',))) \
                         or bool(m.row("SELECT 1 FROM orders WHERE items LIKE ?",('%'+needle+'%',)))
                     uid=self.optional_user();m.require(listed or uid==upload['user_id'],'图片尚未发布',403)
-                return self.respond(Path(upload['path']).read_bytes(),kind='image/webp')
+                    if listed:cache='public, max-age=604800'
+                raw=Path(upload['path']).read_bytes()
+                etag=('"'+hashlib.sha256(raw).hexdigest()[:16]+'"') if cache!='no-store' else None
+                return self.respond(raw,kind='image/webp',cache=cache,etag=etag,head_only=head_only)
             if not p.startswith('/api/'):
                 web=self.server.web
                 file=(web/(unquote(p).lstrip('/') if p!='/' else 'index.html')).resolve()
@@ -163,10 +179,10 @@ class Handler(BaseHTTPRequestHandler):
                 try:inside=os.path.commonpath([root,str(file)])==root
                 except ValueError:inside=False
                 m.require(inside,'页面不存在',404)
-                if not file.is_file() and method=='GET' and not file.suffix:
+                if not file.is_file() and req_method=='GET' and not file.suffix:
                     file=(web/'index.html').resolve()
                 m.require(file.is_file(),'页面不存在',404)
-                return self.respond(file.read_bytes(),kind=ASSET_TYPES.get(file.suffix.lower()) or mimetypes.guess_type(str(file))[0] or 'application/octet-stream')
+                return self.respond(file.read_bytes(),kind=ASSET_TYPES.get(file.suffix.lower()) or mimetypes.guess_type(str(file))[0] or 'application/octet-stream',head_only=head_only)
             u=self.uid()
             # 用户中心：资料读写。写接口只认白名单字段（昵称/专业/简介/学历/在读状态/版本），
             # 出现 education、college、role、score 等未列字段直接 400，不静默忽略——
@@ -347,6 +363,9 @@ class Server(ThreadingHTTPServer):
     def limit(self,ip,path):
         now=time.time();key=(ip,path)
         with self.rate_lock:
+            if len(self.rates)>2000:
+                stale=[k for k,v in self.rates.items() if not v or now-v[-1]>=60]
+                for k in stale:self.rates.pop(k,None)
             hist=[t for t in self.rates.get(key,[]) if now-t<60]
             cap=20 if path.startswith('/api/auth') else 120
             if len(hist)>=cap:raise DomainError('操作过于频繁，请稍后再试',429)

@@ -101,11 +101,17 @@ shell(`${heading('发布闲置','给闲置一个新去处','一次填一项，�
   if(bookStep)bookStep.hidden=!isBook;
   if(handoverNum)handoverNum.textContent=isBook?'05':'04';
  };
+ let frontPreviewUrl = '';
  const updatePreview=()=>{
   const box=$('#publish-preview');if(!box||!form)return;
   const fd=new FormData(form);const cat=fd.get('category')||'books';
-  const seed={...previewSeed,title:fd.get('title')||previewSeed.title,category:cat,price:Math.round(Number(fd.get('price')||0)*100),original_price:Math.round(Number(fd.get('original_price')||0)*100),delivery:fd.get('delivery')||'pickup',delivery_fee:Math.round(Number(fd.get('delivery_fee')||0)*100),condition:fd.get('condition')||previewSeed.condition,edition:cat==='books'?(fd.get('edition')||'版次'):'',region:(fd.get('building')||'')+' · '+(fd.get('point')||'')};
+  const seed={...previewSeed,photos:[{url:frontPreviewUrl||'/assets/item0.svg'}],title:fd.get('title')||previewSeed.title,category:cat,price:Math.round(Number(fd.get('price')||0)*100),original_price:Math.round(Number(fd.get('original_price')||0)*100),delivery:fd.get('delivery')||'pickup',delivery_fee:Math.round(Number(fd.get('delivery_fee')||0)*100),condition:fd.get('condition')||previewSeed.condition,edition:cat==='books'?(fd.get('edition')||'版次'):'',region:(fd.get('building')||'')+' · '+(fd.get('point')||'')};
   box.innerHTML=card(seed);
+ };
+ let previewTimer=null;
+ const schedulePreview=()=>{
+  clearTimeout(previewTimer);
+  previewTimer=setTimeout(updatePreview, 100);
  };
  let draftTimer=null;
  const persistDraft=()=>{
@@ -122,5 +128,19 @@ shell(`${heading('发布闲置','给闲置一个新去处','一次填一项，�
  };
  syncCategoryFields();
  updatePreview();
- form?.addEventListener('input',ev=>{if(ev.target?.type==='file')return;updatePreview();persistDraft();});
- form?.addEventListener('change',ev=>{if(ev.target?.type==='file')return;syncCategoryFields();updatePreview();persistDraft();});}
+ form?.addEventListener('input',ev=>{if(ev.target?.type==='file')return;schedulePreview();persistDraft();});
+ form?.addEventListener('change',ev=>{
+  if(ev.target?.type==='file'){
+   if(ev.target.name==='front'){
+    const f=ev.target.files?.[0];
+    if(f){
+     if(frontPreviewUrl){try{URL.revokeObjectURL(frontPreviewUrl);state.mediaURLs.delete(frontPreviewUrl);}catch{}}
+     frontPreviewUrl=URL.createObjectURL(f);
+     state.mediaURLs.add(frontPreviewUrl);
+     updatePreview();
+    }
+   }
+   return;
+  }
+  syncCategoryFields();updatePreview();persistDraft();
+ });}

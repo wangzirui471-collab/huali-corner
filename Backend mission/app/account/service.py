@@ -2,13 +2,9 @@
 
 密码认证来自原 auth.py 的 PasswordAuth，账号接口来自原 market.py。
 """
-import hashlib
-import re
-import secrets
-import time
+import hashlib, re, secrets, time
 
 ROUNDS=600000
-import hashlib, re, secrets, time
 from ..core.errors import ValidationMixin, DomainError
 from ..core.config import COLLEGES, GRADES
 from ..core.session_policy import SESSION_TTL

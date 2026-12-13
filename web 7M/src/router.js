@@ -6,7 +6,7 @@ import {routePath} from './core/route-path.js';
 import { toast } from './core/dom.js';
 import { state, bumpRenderId, clearPoll, demoFeatures } from './core/state.js';
 import { shell, heading, empty } from './core/shell.js';
-import { go, setRenderer } from './core/nav.js';
+import { go, setRenderer, takeTargetScroll } from './core/nav.js';
 import { startProgress, stopProgress } from './core/progress.js';
 import { refreshBadges } from './core/badges.js';
 import { needLogin, loginModal } from './auth/login.js';
@@ -33,7 +33,7 @@ const AUTH_ROUTES = ['favorites', 'publish', 'cart', 'orders', 'listings', 'mess
 
 function publicDemoFeature(route){
   const [title, description] = demoFeatures[route] || ['功能预览', '该操作只在本地模拟版中提供。'];
-  shell(`${heading('PUBLIC PREVIEW',title,description)}<section class="panel" data-public-demo-feature><h2>公开演示 · 无需注册</h2><p>仅展示虚构样例，不收集手机号、收货地址或聊天内容，不接收商品发布、付款或客服工单。</p><button class="btn primary" data-go="home">返回逛逛</button></section>`, route);
+  shell(`${heading('公开演示',title,description)}<section class="panel" data-public-demo-feature><h2>公开演示 · 无需注册</h2><p>仅展示虚构样例，不收集手机号、收货地址或聊天内容，不接收商品发布、付款或客服工单。</p><button class="btn primary" data-go="home">返回逛逛</button></section>`, route);
 }
 
 // blob: URL 只对本次渲染有意义（头像本地预览）。换页统一回收，
@@ -53,7 +53,7 @@ function renderError(err){
   const forbidden = status === 403 || /权限|无权|仅.{0,12}可/.test(message);
   const missing = status === 404;
   if (forbidden){
-    shell(heading('NO ACCESS', '这个页面不对你开放',
+    shell(heading('访问受限', '这个页面不对你开放',
       '当前账号没有访问权限。如果你觉得这里应该能进，可以在「帮助与客服」里提交问题。')
       + `<section class="panel error-actions">
            <button class="btn primary" data-go="home">回到首页</button>
@@ -62,7 +62,7 @@ function renderError(err){
     return;
   }
   if (missing){
-    shell(heading('NOT FOUND', '内容不存在或已被删除',
+    shell(heading('未找到内容', '内容不存在或已被删除',
       message && message !== '请求失败' ? message : '这条内容可能已被作者删除，或者链接已经失效。')
       + `<section class="panel error-actions">
            <button class="btn primary" data-go="home">回到首页</button>
@@ -70,13 +70,43 @@ function renderError(err){
          </section>`, 'home');
     return;
   }
-  shell(heading('SOMETHING WENT WRONG', '暂时无法打开',
+  shell(heading('加载遇到问题', '暂时无法打开',
     '服务这次没有响应成功，请重新加载试试。你的登录状态和已有数据都还在。')
     + `<section class="panel error-actions">
          <button class="btn primary" data-action="reload-page">重新加载</button>
          <button class="btn secondary" data-go="home">回到首页</button>
        </section>`, 'home');
 }
+
+const ROUTE_TITLES = {
+  home: '转角 · 校园二手好物集',
+  favorites: '我的收藏 - 转角校园二手',
+  publish: '发布闲置 - 转角校园二手',
+  cart: '取货清单 - 转角校园二手',
+  orders: '我的订单 - 转角校园二手',
+  listings: '我发布的闲置 - 转角校园二手',
+  community: '校园社区 - 转角校园二手',
+  forum: '校园论坛 - 转角校园二手',
+  'forum-post': '帖子详情 - 转角校园二手',
+  'forum-want': '求购详情 - 转角校园二手',
+  'forum-compose': '发帖与求购 - 转角校园二手',
+  messages: '校园聊天 - 转角校园二手',
+  profile: '同学主页 - 转角校园二手',
+  me: '个人中心 - 转角校园二手',
+  support: '帮助与客服 - 转角校园二手',
+  staff: '客服工作台 - 转角校园二手',
+  admin: '管理员工作台 - 转角校园二手',
+  dossier: '用户档案 - 转角校园二手',
+  credit: '信誉与申诉 - 转角校园二手',
+  ticket: '工单详情 - 转角校园二手',
+};
+const CHANNEL_TITLES = {
+  books: '教材书籍 - 转角校园二手',
+  living: '宿舍生活 - 转角校园二手',
+  electronics: '电子数码 - 转角校园二手',
+  sports: '运动好物 - 转角校园二手',
+  free: '免费好物 - 转角校园二手',
+};
 
 /** 通过兼容路由调用原页面，保留权限、资源回收、进度和过期响应保护。 */
 export async function render(){
@@ -89,15 +119,19 @@ export async function render(){
   state.homeView?.dispose();
   clearPoll();
   releaseMediaURLs();
+  const fullPath = routePath();
+  const targetScrollY = takeTargetScroll(fullPath);
   window.scrollTo(0, 0);
   // 路由一变就亮进度条（含浏览器前进/后退触发的导航，不只是点按钮）。
   startProgress();
-  if (typeof document !== 'undefined') document.title = '转角 · 校园二手好物集';
-  const [route, id] = routePath().split('/');
+  const [route, id] = fullPath.split('/');
+  if (typeof document !== 'undefined') {
+    document.title = (route === 'home' && CHANNEL_TITLES[id]) || ROUTE_TITLES[route] || '转角 · 校园二手好物集';
+  }
   try{
     if (window.HUALI_STATIC_DEMO && !DEMO_ROUTES.includes(route)){ publicDemoFeature(route); return; }
     if (!state.me && AUTH_ROUTES.includes(route)){
-      shell(heading('WELCOME BACK', '请先登录', '登录后继续使用个人功能。'));
+      shell(heading('欢迎回来', '请先登录', '登录后继续使用个人功能。'));
       loginModal();
       return;
     }
@@ -126,7 +160,14 @@ export async function render(){
       ticket: () => ticketPage(id)
     };
     if (!funcs[route]) go('home');
-    else await funcs[route]();
+    else {
+      await funcs[route]();
+      if (rid === state.renderId && targetScrollY > 0) {
+        requestAnimationFrame(() => {
+          if (rid === state.renderId) window.scrollTo(0, targetScrollY);
+        });
+      }
+    }
     // 页面画完再刷角标：消息页 / 我的页刚发生过「标记已读」，强制绕过缓存。
     refreshBadges(route === 'messages' || route === 'me');
   }catch(err){

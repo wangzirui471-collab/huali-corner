@@ -12,10 +12,10 @@ const coverURLs = {
   swap: new URL('../../assets/home-mint/campus-hd/hero-sports-hall.jpg', import.meta.url).href
 };
 
-// 快捷卡用用户提供的高清校园照片，轮播主视觉独立保留。
+// 快捷卡用轻量高清缩略图，兼顾清晰度与首屏速度，轮播主视觉独立保留。
 const sidePhotos = {
-  books: new URL('../../assets/home-mint/campus-hd/reading-room.jpg', import.meta.url).href,
-  free: new URL('../../assets/home-mint/campus-hd/shaded-garden.jpg', import.meta.url).href,
+  books: new URL('../../assets/home-mint/campus-hd/reading-room-card.webp', import.meta.url).href,
+  free: new URL('../../assets/home-mint/campus-hd/shaded-garden-card.webp', import.meta.url).href,
 };
 
 // 轮播标题用可缩放的页面文字。
@@ -91,6 +91,7 @@ export function mountHomeHero(root){
     if (timer || paused || (reduce && reduce.matches)) return;
     timer = setInterval(() => {
       if (!carousel.isConnected){ clearInterval(timer); timer = 0; return; }
+      if (document.hidden) return;
       show(current + 1);
     }, 2500);
   }

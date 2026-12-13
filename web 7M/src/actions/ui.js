@@ -3,12 +3,43 @@
 
 import { $, toast } from '../core/dom.js';
 import { state } from '../core/state.js';
+import { goBack } from '../core/nav.js';
 import { modal, closeModal } from '../core/shell.js';
 import { selectField } from '../components/forms.js';
 import { openPhotoLightbox } from '../components/lightbox.js';
 
+async function copyText(text){
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function'){
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  ta.remove();
+  return ok;
+}
+
 export const clicks = {
   close: () => closeModal(),
+
+  'go-back': () => goBack('home'),
+
+  'toggle-password': b => {
+    const wrap = b.closest('.password-input-wrap');
+    const inp = wrap?.querySelector('input');
+    if (!inp) return;
+    const showing = inp.type === 'text';
+    inp.type = showing ? 'password' : 'text';
+    b.textContent = showing ? '显示' : '隐藏';
+    b.setAttribute('aria-label', showing ? '显示密码' : '隐藏密码');
+    b.setAttribute('aria-pressed', String(!showing));
+    inp.focus();
+  },
 
   // 错误页的「重新加载」：整页重来一次，比让用户自己找刷新按钮直接。
   'reload-page': () => location.reload(),
@@ -31,8 +62,8 @@ export const clicks = {
   },
 
   async share(){
-    await navigator.clipboard.writeText(location.href);
-    toast('商品链接已复制，分享不包含私密信息');
+    const ok = await copyText(location.href);
+    toast(ok ? '商品链接已复制，分享不包含私密信息' : '当前浏览器不支持自动复制，请手动复制地址栏链接');
   },
 
   'open-filter'(){

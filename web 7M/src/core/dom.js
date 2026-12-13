@@ -6,6 +6,13 @@ export const $ = s => document.querySelector(s);
 
 export const e = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+/** 安全提取昵称首字，兼容空值与表情符号，避免头像显示异常字符。 */
+export function initialChar(text, fallback = '同'){
+  const clean = String(text ?? '').trim();
+  if (!clean) return fallback;
+  return Array.from(clean)[0] || fallback;
+}
+
 export const icons = {
   home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
   community:'M4 4h16v12H8l-4 4z',
@@ -46,10 +53,18 @@ export const icons = {
 
 export const icon = (name, cls='') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]||icons.bag}"/></svg>`;
 
+let toastTimer = null;
+
 export function toast(text){
-  $('#toast').textContent = text;
-  $('#toast').classList.add('show');
-  setTimeout(() => $('#toast').classList.remove('show'), 3500);
+  const el = $('#toast');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.remove('show');
+    toastTimer = null;
+  }, 3500);
 }
 
 // 幂等请求标识。crypto.randomUUID 只在安全上下文（https / localhost / 127.0.0.1）里存在，

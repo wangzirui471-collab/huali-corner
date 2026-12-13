@@ -35,16 +35,26 @@ export function registerActions(){
   document.addEventListener('change', userProfile.avatarFileChange, {signal});
   document.addEventListener('error', userProfile.avatarImageError, {capture: true, signal});
   document.addEventListener('click', async ev => {
+    if (!(ev.target instanceof Element)) return;
     const goBtn = ev.target.closest('[data-go]');
     if (goBtn){
+      // 如果本身是超链接且用户按住了新标签页修饰键或中键，保留浏览器原生打开行为。
+      if (goBtn.tagName === 'A' && (ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey)) return;
       // 整行可点时，行内还嵌着「改身份 / 停用 / 重置密码」这类操作按钮：
       // 按钮优先。否则点按钮会先命中整行的 data-go，操作永远触发不了。
       const act = ev.target.closest('[data-action]');
-      if (!(act && act !== goBtn && goBtn.contains(act))){ go(goBtn.dataset.go); return; }
+      if (!(act && act !== goBtn && goBtn.contains(act))){
+        if (goBtn.tagName === 'A') ev.preventDefault();
+        go(goBtn.dataset.go);
+        return;
+      }
     }
     const b = ev.target.closest('[data-action]');
     if (b){
+      if (b.disabled || b.dataset.busy === '1') return;
       const a = b.dataset.action, id = Number(b.dataset.id);
+      const wasDisabled = Boolean(b.disabled);
+      b.dataset.busy = '1';
       try{
         if (window.HUALI_STATIC_DEMO){
           if (a === 'comments'){ await social.demoComments(id); return; }
@@ -53,7 +63,10 @@ export function registerActions(){
         const handler = clicks[a];
         if (handler) await handler(b, id);
       }catch(err){ toast(err.message); }
-      finally{ b.disabled = false; }
+      finally{
+        delete b.dataset.busy;
+        if (!wasDisabled) b.disabled = false;
+      }
       return;
     }
     const link = ev.target.closest('a[href]');
@@ -70,14 +83,20 @@ export function registerActions(){
     const form = ev.target;
     if (!form.id) return;
     ev.preventDefault();
+    if (form.dataset.submitting === '1') return;
     if (window.HUALI_STATIC_DEMO && form.id !== 'search-form'){ publicDemoNotice(); return; }
-    const fd = new FormData(form), d = Object.fromEntries(fd), button = ev.submitter;
+    const fd = new FormData(form), d = Object.fromEntries(fd);
+    const button = ev.submitter || form.querySelector('button[type="submit"], button:not([type])');
+    form.dataset.submitting = '1';
     if (button) button.disabled = true;
     try{
       const handler = submits[form.id];
       if (handler) await handler({form, d, fd, button});
     }catch(err){ toast(err.message); }
-    finally{ if (button) button.disabled = false; }
+    finally{
+      delete form.dataset.submitting;
+      if (button) button.disabled = false;
+    }
   }, {signal});
   return () => controller.abort();
 }

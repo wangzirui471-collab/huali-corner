@@ -1,6 +1,6 @@
 /** 原站初始化与数据预热；由 Vue 管理启动与释放。 */
 import {routePath} from '../core/route-path.js';
-import { $ } from '../core/dom.js';
+import { $, toast } from '../core/dom.js';
 import { state, loadCart, clearPoll } from '../core/state.js';
 import { isStaff } from '../core/roles.js';
 import { subscribeSession } from '../core/session.js';
@@ -8,6 +8,7 @@ import { clearAccount } from '../auth/login.js';
 import { api, prefetch } from '../core/http.js';
 import { render } from '../router.js?v=market-carousel-v2';
 import { productsURL } from '../pages/home.js?v=market-carousel-v2';
+import { refreshBadges } from '../core/badges.js';
 import { closeModal } from '../core/shell.js';
 import { mountPet } from '../components/ai-pet.js';
 import { registerActions } from '../actions/index.js';
@@ -91,6 +92,7 @@ export function startApplication(){
   applicationActive = true;
   let alive = true;
   let syncingAccount = false;
+  let badgeTimer = null;
   const controller = new AbortController();
   const {signal} = controller;
   const disposeActions = registerActions();
@@ -104,6 +106,29 @@ export function startApplication(){
     history.replaceState(null, '', '/home');
     location.reload();
   });
+  const syncOnlineBanner = () => {
+    const existing = document.getElementById('huali-offline-banner');
+    if (navigator.onLine === false) {
+      if (!existing) {
+        const bar = document.createElement('div');
+        bar.id = 'huali-offline-banner';
+        bar.className = 'offline-banner';
+        bar.setAttribute('role', 'alert');
+        bar.textContent = '当前网络已断开，部分功能暂不可用，恢复联网后可继续操作';
+        document.body.appendChild(bar);
+      }
+    } else if (existing) {
+      existing.remove();
+      toast('网络已恢复连接');
+    }
+  };
+  window.addEventListener('offline', syncOnlineBanner, {signal});
+  window.addEventListener('online', syncOnlineBanner, {signal});
+  window.addEventListener('unhandledrejection', ev => {
+    const msg = ev?.reason?.message || '';
+    if (msg && !/页面或账号已切换/.test(msg)) toast('操作未能完成：' + msg);
+  }, {signal});
+  syncOnlineBanner();
   window.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeModal(); }, {signal});
   window.addEventListener('resize', () => {
     const m = document.querySelector('.market-header');
@@ -114,8 +139,10 @@ export function startApplication(){
   document.addEventListener('focusin', warmFromEvent, {signal});
   (async () => {
   try{
-    // /config 与 /me 互不依赖，并行请求，少等一个往返，首屏更快。
+    // /config 与 /me 互不依赖，并行请求，少等一个往返；若首屏是首页且未登录，顺手并行预热首屏商品流。
     const token = state.token;
+    const bootRoute = routePath();
+    if (!token && (!bootRoute || bootRoute === 'home')) prefetch(productsURL());
     const mePromise = token
       ? api('/me').then(me => ({ me })).catch(err => {
           if (!alive) throw err;
@@ -133,6 +160,12 @@ export function startApplication(){
     if (!alive) return;
     mountPet();
     schedulePrefetch();
+    // 登录后每 45 秒静默刷新未读提醒（切后台暂停），逛首页也能及时看到新私信红点。
+    badgeTimer = setInterval(() => {
+      if (!alive || document.hidden || !state.me) return;
+      if (routePath().startsWith('messages')) return;
+      refreshBadges(true);
+    }, 45000);
   }catch(err){
     if (alive) $('#app').textContent = '服务暂不可用：'+err.message;
   }
@@ -141,6 +174,8 @@ export function startApplication(){
   return () => {
     alive = false;
     applicationActive = false;
+    clearInterval(badgeTimer);
+    document.getElementById('huali-offline-banner')?.remove();
     cancelPrefetch();
     controller.abort();
     disposeSession();

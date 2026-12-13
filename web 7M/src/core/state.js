@@ -30,18 +30,28 @@ export const demoFeatures = {
 export function bumpRenderId(){ return ++state.renderId; }
 
 export function clearPoll(){
-  clearInterval(state.poll); state.poll = null;
-  clearInterval(state.poll2); state.poll2 = null;
+  clearInterval(state.poll); clearTimeout(state.poll); state.poll = null;
+  clearInterval(state.poll2); clearTimeout(state.poll2); state.poll2 = null;
 }
 
 export function saveCart(){
   syncPendingWant();
-  sessionStorage.setItem('hc-cart-'+state.me.id, JSON.stringify(state.cart));
+  if (!state.me?.id) return;
+  try {
+    sessionStorage.setItem('hc-cart-'+state.me.id, JSON.stringify(state.cart));
+  } catch {}
 }
 
 export function loadCart(){
-  state.cart = JSON.parse(sessionStorage.getItem('hc-cart-'+state.me.id) || '[]');
+  state.cart = [];
   state.pendingWant = null;
+  if (!state.me?.id) return;
+  try {
+    const parsed = JSON.parse(sessionStorage.getItem('hc-cart-'+state.me.id) || '[]');
+    if (Array.isArray(parsed)) state.cart = parsed;
+  } catch {
+    state.cart = [];
+  }
 }
 
 // 求购关联只对「来源商品仍在清单里」有效；商品被移除或清空清单后自动作废。

@@ -973,7 +973,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .photo-sprite {
   width: 100%;
   height: 100%;
-  background-image: url('/assets/market-demo-photos.png');
+  background-image: url('/assets/market-demo-photos.webp');
   background-size: 400% 400%;
   background-repeat: no-repeat;
 }
@@ -2879,4 +2879,66 @@ button.me-notice { width: 100%; text-align: left; cursor: pointer; border: 0; fo
   display: inline-flex; align-items: center; justify-content: center;
   width: 64px; height: 64px; border-radius: 8px; background: #f4f4f6;
   color: #a0a0a8; font-size: 11px; flex: none;
+}
+
+/* --- 2026-12-13 体验与无障碍加固：防滚动穿透、统一确认弹窗、标准链接、大触控热区 --- */
+html.modal-open, html.modal-open body { overflow: hidden; }
+a.card-photo, a.card-title, .card-user a, a.seller-box {
+  text-decoration: none; color: inherit; display: flex;
+}
+a.card-photo { display: block; width: 100%; }
+a.card-title { display: -webkit-box; }
+.card-user a {
+  align-items: center; gap: 6px; min-width: 0; font: inherit;
+  padding: 2px 0; cursor: pointer;
+}
+a.seller-box { width: 100%; box-sizing: border-box; }
+a.card-photo:focus-visible, a.card-title:focus-visible, .card-user a:focus-visible, a.seller-box:focus-visible,
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid #2e8b57; outline-offset: 2px;
+}
+
+/* 自定义确认 / 输入对话框（独立层级，绝不覆盖底层业务弹窗） */
+#dialog-layer .dialog-backdrop { z-index: 460; }
+.dialog-modal { max-width: 420px; width: min(92vw, 420px); }
+.dialog-body { margin: 10px 0 20px; color: #3a443e; font-size: 14px; line-height: 1.65; }
+.dialog-body p { margin: 0 0 8px; }
+.dialog-body p:last-child { margin-bottom: 0; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+.btn.danger { background: #d64545; color: #fff; border-color: #d64545; }
+.btn.danger:hover { background: #bc3636; border-color: #bc3636; }
+
+/* 密码输入显示/隐藏切换 */
+.password-input-wrap { position: relative; display: flex; align-items: center; }
+.password-input-wrap input { width: 100%; padding-right: 60px; }
+.password-toggle {
+  position: absolute; right: 6px; min-height: 32px; padding: 4px 10px;
+  border: 0; background: transparent; color: #4f6458; font-size: 12.5px;
+  font-weight: 600; cursor: pointer; border-radius: 8px;
+}
+.password-toggle:hover { background: rgba(46, 139, 87, .08); color: #1f4d35; }
+.auth-mode-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+
+/* 网络离线顶部提示条 */
+.offline-banner {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 500;
+  padding: 8px 16px; text-align: center; font-size: 13px; font-weight: 600;
+  background: #fff3cd; color: #7a4f01; border-bottom: 1px solid #f0d78c;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .06);
+}
+
+/* 移动端大触控热区加固，减少误触并让顶部更紧凑 */
+@media (max-width: 850px) {
+  .market-header .header-inner { padding-top: 8px; padding-bottom: 8px; gap: 8px; }
+  .header-message, .cart-button {
+    min-width: 40px; min-height: 40px; padding: 6px;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .account-button {
+    min-height: 38px; padding: 6px 12px; display: inline-flex; align-items: center;
+  }
+  .market-search button[type="submit"] { min-height: 38px; padding: 0 14px; }
+  .home-channel { min-height: 40px; padding: 8px 14px; }
+  .mint-topic-link, .campus-experience-button { min-height: 38px; padding: 8px 14px; }
+  .favorite-button { min-width: 38px; min-height: 38px; }
 }

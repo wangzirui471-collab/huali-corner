@@ -5,7 +5,7 @@ import { toast, uid } from '../core/dom.js';
 import { state, saveCart } from '../core/state.js';
 import { api } from '../core/http.js';
 import { go, render } from '../core/nav.js';
-import { modal, closeModal } from '../core/shell.js';
+import { modal, closeModal, confirmDialog } from '../core/shell.js';
 import { field, selectField } from '../components/forms.js';
 import { orderEditModal } from '../pages/orders.js';
 import { ticketModal } from '../pages/support.js';
@@ -14,9 +14,13 @@ export const clicks = {
   order: async (b, id) => {
     const action = b.dataset.value;
     // 收货和取消不可逆，先让买家/卖家确认一次。
-    if (['receive','cancel'].includes(action) && !confirm(action === 'receive'
+    if (['receive','cancel'].includes(action) && !await confirmDialog(action === 'receive'
       ? '请先检查实物、版次和缺陷，确认收到后进入模拟结算。'
-      : '确认取消此订单？已模拟支付的款项将模拟退款。')) return;
+      : '确认取消此订单？已模拟支付的款项将模拟退款。', {
+        title: action === 'receive' ? '确认收到商品' : '确认取消订单',
+        okText: action === 'receive' ? '确认收货' : '确认取消',
+        danger: action === 'cancel'
+      })) return;
     await api('/order/action', {id, action});
     toast('订单已更新 · 模拟交易');
     await render();

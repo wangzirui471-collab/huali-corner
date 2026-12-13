@@ -6,7 +6,7 @@ import { $, e, icon, toast, uid } from '../core/dom.js';
 import { date } from '../core/format.js';
 import { state, clearPoll } from '../core/state.js';
 import { api } from '../core/http.js';
-import { shell, empty } from '../core/shell.js';
+import { shell, empty, confirmDialog } from '../core/shell.js';
 import { isAdmin } from '../core/roles.js';
 import { needLogin } from '../auth/login.js';
 import { refreshBadges } from '../core/badges.js';
@@ -286,7 +286,7 @@ async function roomAction(kind, id, ...args){
       await api('/rooms/pin', {room_id: id, pinned: args[0]});
       toast(args[0] ? '已置顶' : '已取消置顶');
     }else if (kind === 'clear'){
-      if (!confirm('删除与该会话的全部聊天记录？\n\n仅自己这边看不见，对方不受影响。')) return;
+      if (!await confirmDialog('删除与该会话的全部聊天记录？\n仅自己这边看不见，对方不受影响。', {title:'清空聊天记录', okText:'确认删除', danger:true})) return;
       await api('/rooms/clear', {room_id: id});
       toast('已清空聊天记录');
     }else if (kind === 'block'){
@@ -325,7 +325,7 @@ export const chatClicks = {
   // 结束客服会话：用户聊完就走，客服下班前收尾。结束即归档消息，
   // 双方会话列表都不再显示这条记录，下次咨询开新会话。
   'close-support': async (b, id) => {
-    if (!confirm('结束本次客服会话？\n\n结束后这段聊天记录会从会话列表消失，下次咨询会开启新的会话。')) return;
+    if (!await confirmDialog('结束本次客服会话？\n结束后这段聊天记录会从会话列表消失，下次咨询会开启新的会话。', {title:'结束客服会话', okText:'结束会话', danger:true})) return;
     try{
       await api('/support/close', {room_id:Number(id)});
       toast('会话已结束');
@@ -864,20 +864,34 @@ function waitForPostCard(id, timeout = 3000){
   stream.addEventListener('touchmove', cancelPress);
   stream.addEventListener('touchcancel', cancelPress);
 
-  // 轮询：页面在后台时不发请求（省流量，也不和其它页面的接口抢带宽）；
-  // 回执比消息低频——消息 3 秒一次，回执 9 秒一次就够，别人刚读的延迟可以接受。
+  // 防叠压串行轮询：每次请求结束后再计时下一次，弱网不并发雪崩；切后台暂停省流量。
   let tick = 0;
-  state.poll = setInterval(async () => {
-    if (document.hidden) return;
-    try{ await pullNew(); }catch{ /* 轮询失败静默，下个周期再试 */ }
-    if (tick++ % 3 === 0) pullReceipts();
-  }, 3000);
-  // 会话列表的摘要与角标低频刷新（不重绘页面，搜索词不丢）。
-  state.poll2 = setInterval(async () => {
-    if (document.hidden) return;
-    try{
-      Object.assign(rooms, await api('/rooms'));
-      renderRoomList(rooms, notices, activeId);
-    }catch{ /* 同上 */ }
-  }, 8000);
+  const pollEpoch = state.renderId;
+  const schedulePull = () => {
+    if (pollEpoch !== state.renderId) return;
+    state.poll = setTimeout(async () => {
+      if (pollEpoch !== state.renderId) return;
+      if (!document.hidden){
+        try{ await pullNew(); }catch{ /* 轮询失败静默，下个周期再试 */ }
+        if (tick++ % 3 === 0) pullReceipts();
+      }
+      schedulePull();
+    }, 3000);
+  };
+  schedulePull();
+  // 会话列表的摘要与角标低频串行刷新（不重绘页面，搜索词不丢）。
+  const scheduleRooms = () => {
+    if (pollEpoch !== state.renderId) return;
+    state.poll2 = setTimeout(async () => {
+      if (pollEpoch !== state.renderId) return;
+      if (!document.hidden){
+        try{
+          Object.assign(rooms, await api('/rooms'));
+          renderRoomList(rooms, notices, activeId);
+        }catch{ /* 同上 */ }
+      }
+      scheduleRooms();
+    }, 8000);
+  };
+  scheduleRooms();
 }

@@ -5,7 +5,7 @@
 import { e, icon } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { api } from '../core/http.js';
-import { modal } from '../core/shell.js';
+import { modal, confirmDialog } from '../core/shell.js';
 import { userAvatar } from '../components/user-avatar.js';
 import { userProfileSummary, userProfileComparison, userProfileValues } from '../components/user-profile.js';
 import { openPetSettings } from '../components/pet-settings.js';
@@ -141,7 +141,7 @@ function keepInputs(button){
 
 async function resetProfile(button){
   await operation(button,'profile',async scope=>{
-    if (!confirm('重新载入会替换尚未保存的资料输入，是否继续？')) {
+    if (!await confirmDialog('重新载入会替换尚未保存的资料输入，是否继续？', {title:'重新载入资料', okText:'继续载入'})) {
       feedback(scope,'profile','已保留当前输入。');
       return;
     }
@@ -290,7 +290,7 @@ async function selectAvatar(button, remove=false){
     const form = avatarForm(scope.root);
     const uploadId = remove ? null : field(form,'upload_id').value;
     if (!remove && !AVATAR_ID.test(uploadId)) throw new Error('请先上传并预览头像');
-    if (remove && !confirm('移除当前头像后将显示默认头像，是否继续？')) {
+    if (remove && !await confirmDialog('移除当前头像后将显示默认头像，是否继续？', {title:'移除头像', okText:'确认移除', danger:true})) {
       feedback(scope,'avatar','已保留当前头像。');
       return;
     }

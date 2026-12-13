@@ -6,7 +6,7 @@ import { toast, $, e } from '../core/dom.js';
 import { state, saveCart } from '../core/state.js';
 import { api } from '../core/http.js';
 import { go, render } from '../core/nav.js';
-import { modal, closeModal } from '../core/shell.js';
+import { modal, closeModal, confirmDialog } from '../core/shell.js';
 import { field } from '../components/forms.js';
 import { needLogin } from '../auth/login.js';
 import { compressImage } from '../core/image-compress.js';
@@ -172,13 +172,13 @@ export const clicks = {
   },
 
   delist: async (b, id) => {
-    if (!confirm('下架后买家看不到这件商品，可以随时重新上架。确认下架？')) return;
+    if (!await confirmDialog('下架后买家看不到这件商品，可以随时重新上架。确认下架？', {title:'确认下架商品', okText:'确认下架'})) return;
     await api('/product/status', {id, action:'delist'});
     toast('已下架，可在「我发布的」里重新上架');
     await render();
   },
   relist: async (b, id) => {
-    if (!confirm('重新上架后买家可以再次看到并下单。确认上架？')) return;
+    if (!await confirmDialog('重新上架后买家可以再次看到并下单。确认上架？', {title:'确认重新上架', okText:'确认上架'})) return;
     await api('/product/status', {id, action:'relist'});
     toast('已重新上架');
     await render();
@@ -189,7 +189,7 @@ export const clicks = {
     await render();
   },
   'mark-sold': async (b, id) => {
-    if (!confirm('确认标记为「已出」？已出商品会保留记录并加盖「已出」印章，不再接受新联系和下单。')) return;
+    if (!await confirmDialog('确认标记为「已出」？已出商品会保留记录并加盖「已出」印章，不再接受新联系和下单。', {title:'标记商品已出', okText:'确认标记已出'})) return;
     await api('/product/mark-sold', {id});
     toast('已标记为「已出」');
     await render();

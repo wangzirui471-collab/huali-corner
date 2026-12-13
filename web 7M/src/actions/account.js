@@ -17,6 +17,7 @@ import { $, toast } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { api } from '../core/http.js';
 import { go, render } from '../core/nav.js';
+import { confirmDialog } from '../core/shell.js';
 import { loginModal, trialLoginModal, changePasswordModal, recoveryNotice, setLogin, clearAccount } from '../auth/login.js';
 import { pbkdf2Hex, randomSaltHex } from '../core/pbkdf2.js';
 
@@ -58,7 +59,7 @@ export const clicks = {
   },
 
   deactivate: async () => {
-    if (!confirm('注销后账号立即下线、在售商品全部下架、无法再登录；订单、工单与信誉记录会保留以便追溯。有未完成订单或未结案工单时无法注销。确认注销账号？')) return;
+    if (!await confirmDialog('注销后账号立即下线、在售商品全部下架、无法再登录；订单、工单与信誉记录会保留以便追溯。有未完成订单或未结案工单时无法注销。确认注销账号？', {title:'确认注销账号', okText:'确认注销', danger:true})) return;
     await api('/auth/deactivate', {});
     clearAccount();
     toast('账号已注销');

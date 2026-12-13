@@ -151,7 +151,10 @@ export const clicks = {
     box.querySelectorAll('.comment-inline').forEach(el => el.remove());
     const wrap = document.createElement('div');
     wrap.className = 'comment-inline';
-    wrap.innerHTML = `<form id="comment-reply-form" data-post="${b.dataset.post}" data-parent="${id}" data-nick="${b.dataset.nick}"><div class="comment-composer inline"><span class="reply-hint">回复 @${b.dataset.nick}：</span><textarea name="body" required maxlength="1000" placeholder="回复 @${b.dataset.nick}…"></textarea><button class="btn primary sm">回复</button><button type="button" class="btn ghost sm" data-action="cancel-inline-reply">取消</button></div></form>`;
+    const safePost = e(b.dataset.post || '');
+    const safeParent = e(id);
+    const safeNick = e(b.dataset.nick || '');
+    wrap.innerHTML = `<form id="comment-reply-form" data-post="${safePost}" data-parent="${safeParent}" data-nick="${safeNick}"><div class="comment-composer inline"><span class="reply-hint">回复 @${safeNick}：</span><textarea name="body" required maxlength="1000" placeholder="回复 @${safeNick}…"></textarea><button class="btn primary sm">回复</button><button type="button" class="btn ghost sm" data-action="cancel-inline-reply">取消</button></div></form>`;
     item.after(wrap);
     wrap.querySelector('textarea').focus();
   },
