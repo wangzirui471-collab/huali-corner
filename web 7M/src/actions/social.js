@@ -6,7 +6,7 @@ import { money, date } from '../core/format.js';
 import { state, saveCart, clearPendingWant } from '../core/state.js';
 import { api } from '../core/http.js';
 import { go, render } from '../core/nav.js';
-import { modal, closeModal } from '../core/shell.js';
+import { modal, closeModal, confirmDialog } from '../core/shell.js';
 import { field } from '../components/forms.js';
 import { needLogin } from '../auth/login.js';
 import { isStaff } from '../core/roles.js';
@@ -230,6 +230,32 @@ export const clicks = {
     closeModal();
     go('cart');
     toast('已加入取货清单，结算时记入 5% 撮合服务费');
+  },
+
+  'filter-community-topic': async b => {
+    const topic = b.dataset.value || '';
+    const bar = b.closest('.community-topic-bar');
+    if (bar) bar.querySelectorAll('.quick-pill').forEach(btn => btn.classList.toggle('active', btn === b));
+    const url = '/posts?limit=20' + (topic ? '&topic=' + encodeURIComponent(topic) : '');
+    const posts = await api(url);
+    state.postsFeed = posts;
+    const list = $('#post-list');
+    if (list) list.innerHTML = posts.length ? posts.map(postCard).join('') : `<div class="community-empty">${icon('message')}<b>该分区暂时还没有帖子</b><p>来发第一条吧！</p></div>`;
+    const more = $('#post-more');
+    if (more) more.hidden = posts.length < 20;
+  },
+
+  'block-user': async (b, id) => {
+    if (!needLogin()) return;
+    if (!await confirmDialog('拉黑后，对方的商品、社区帖子和评论都将对你隐藏，且双方无法互发私信。确认拉黑？', { title: '确认拉黑该同学', okText: '确认拉黑', danger: true })) return;
+    await api('/block', { target: id, enabled: true });
+    toast('已拉黑该同学，对方内容已自动为你屏蔽');
+    go('home');
+  },
+
+  'jump-chat-room': (b, id) => {
+    closeModal();
+    go('messages/' + id);
   }
 };
 
@@ -307,5 +333,21 @@ export const submits = {
     closeModal();
     toast(r.matches.length ? `求购已发布，已匹配 ${r.matches.length} 件在售商品` : '求购已发布，暂时没有匹配商品');
     await render();
+  },
+
+  'chat-history-search-form': async ({ d }) => {
+    const kw = String(d.q || '').trim();
+    const box = $('#chat-history-results');
+    if (!kw || !box) return;
+    box.innerHTML = '<p class="muted">正在搜索聊天记录…</p>';
+    const rows = await api('/messages/search?q=' + encodeURIComponent(kw));
+    if (!rows.length) {
+      box.innerHTML = '<p class="muted">没有找到包含该关键词的历史消息。</p>';
+      return;
+    }
+    box.innerHTML = rows.map(r => `<button type="button" class="chat-search-hit" data-action="jump-chat-room" data-id="${r.room_id}">
+      <div class="chat-search-meta"><b>${e(r.room_name || '会话')}</b><small>${e(r.nickname)} · ${date(r.created)}</small></div>
+      <p>${e(r.body)}</p>
+    </button>`).join('');
   }
 };

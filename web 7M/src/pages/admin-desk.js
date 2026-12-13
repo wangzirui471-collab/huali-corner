@@ -28,6 +28,7 @@ import { needLogin } from '../auth/login.js';
 
 const SECTIONS = [
   ['overview', '概览', 'home'],
+  ['growth', '运营看盘', 'chart'],
   ['people', '人员与权限', 'user'],
   ['shops', '店铺处置', 'tag'],
   ['words', '敏感词库', 'shield'],
@@ -37,6 +38,7 @@ const SECTIONS = [
 
 const BLURBS = {
   overview: '只放需要管理员决定的事：谁在岗、哪些店铺要整体处置、词库有没有要补的。',
+  growth: '查看近 7 天校园交易漏斗与搜不到货的热词缺口，一键配置首页活动专题，审批在校生身份核验。',
   people: '建号、停用、重置密码、强制下线。每一步都留审计，谁给谁开了权限都能查。',
   shops: '整店导流的处置入口：一次下架该卖家全部在售商品，只留一条审计和一条通知。',
   words: '改词条立即生效，不用改代码也不用重启。改动写在数据目录，不污染仓库。',
@@ -449,6 +451,61 @@ function aiSection(data) {
   </section>`;
 }
 
+function growthSection(data) {
+  const ov = data.overview || {};
+  const w7 = data.last_7d || {};
+  const camp = data.campaign || {};
+  const gaps = Array.isArray(data.search_gaps) ? data.search_gaps : [];
+  const queue = Array.isArray(data.verify_queue) ? data.verify_queue : [];
+  const kpis = [
+    ['活跃用户', ov.total_users || 0, `已认证在校生 ${ov.verified_users || 0} 人`, 'ok', 'user', ''],
+    ['近7天上架', w7.new_products || 0, `当前在售 ${ov.available_products || 0} 件 · 已出 ${ov.sold_products || 0} 件`, 'info', 'tag', ''],
+    ['近7天互动', (w7.contact_unlocks || 0) + (w7.qa_questions || 0), `解锁联系 ${w7.contact_unlocks || 0} 次 · 公开提问 ${w7.qa_questions || 0} 条`, 'violet', 'message', ''],
+    ['待审核认证', ov.pending_verifies || 0, `待处理爽约报备 ${ov.pending_no_shows || 0} 条 · 求购 ${ov.open_wants || 0} 条`, ov.pending_verifies ? 'warn' : 'ok', 'shield', ''],
+  ];
+  const verifyRows = queue.length
+    ? queue.map(item => `<div class="desk-row">
+        <div class="desk-row-main">
+          <b>${e(item.nickname)}（#${item.user_id}）</b>
+          <small>${e(item.college || '')} ${e(item.major || '')} · 说明：${e(item.detail?.student_hint || item.subject)}</small>
+          ${item.detail?.campus_email ? `<small>校园邮箱：${e(item.detail.campus_email)}</small>` : ''}
+          <small>申请时间：${date(item.created)}</small>
+        </div>
+        <div class="desk-row-actions">
+          <button type="button" class="btn primary sm" data-action="verify-campus-decide" data-id="${item.id}" data-approved="1">通过认证</button>
+          <button type="button" class="btn secondary sm" data-action="verify-campus-decide" data-id="${item.id}" data-approved="0">驳回</button>
+        </div>
+      </div>`).join('')
+    : deskEmpty('当前没有待审核的在校生身份认证申请');
+  const gapRows = gaps.length
+    ? `<div class="gap-tag-list">${gaps.map(g => `<span class="gap-tag"><b>${e(g.keyword)}</b><em>${g.count} 次搜不到</em></span>`).join('')}</div>`
+    : deskEmpty('近期暂无搜不到货的缺口热词', '当同学搜索关键词返回 0 件商品时，会自动汇总到这里');
+  return `<div class="kpi-grid">${kpis.map(kpiCard).join('')}</div>
+    <section class="desk-panel">
+      ${panelHead('校园运营活动专题横幅（首页即时生效）')}
+      <form id="campaign-settings-form" class="growth-campaign-form">
+        <label class="bundle-check"><input type="checkbox" name="enabled" value="1"${camp.enabled ? ' checked' : ''}><span>在首页频道上方开启校园活动专题横幅</span></label>
+        <div class="form-grid">
+          <label class="field"><span>专题角标（最多12字）</span><input name="badge" type="text" maxlength="12" value="${e(camp.badge || '校园专题')}" placeholder="如 毕业季清仓"></label>
+          <label class="field"><span>专题标题（最多40字）</span><input name="title" type="text" maxlength="40" value="${e(camp.title || '')}" placeholder="如：期末教材大换血，高数线代 5 元起"></label>
+          <label class="field"><span>副标题说明（最多80字）</span><input name="subtitle" type="text" maxlength="80" value="${e(camp.subtitle || '')}" placeholder="如：学长学姐带笔记教材与宿舍神器集中转让"></label>
+          <label class="field"><span>点击跳转分类</span><select name="category">${[['','全部好物'],['books','教材书籍'],['living','宿舍生活'],['electronics','电子数码'],['sports','运动好物']].map(([v,l])=>`<option value="${v}"${(camp.category||'')===v?' selected':''}>${l}</option>`).join('')}</select></label>
+          <label class="field"><span>预设筛选关键词（选填）</span><input name="keyword" type="text" maxlength="24" value="${e(camp.keyword || '')}" placeholder="如：高数 / 台灯"></label>
+        </div>
+        <label class="bundle-check"><input type="checkbox" name="bundle_only" value="1"${camp.bundle_only ? ' checked' : ''}><span>点击专题时仅看「毕业清仓 / 多件打包特惠」商品</span></label>
+        <button type="submit" class="btn primary">保存活动专题设置</button>
+      </form>
+    </section>
+    <section class="desk-panel">
+      ${panelHead(`待审核在校生认证（${queue.length}）`)}
+      ${verifyRows}
+    </section>
+    <section class="desk-panel">
+      ${panelHead('供需缺口热词榜（同学们想买但还没人卖）')}
+      ${gapRows}
+    </section>`;
+}
+
 export async function adminDesk(raw = '') {
   if (!needLogin()) return;
   if (!['admin', 'developer', 'owner'].includes(state.me.role)) {
@@ -472,6 +529,8 @@ export async function adminDesk(raw = '') {
       api('/admin/content'), api('/admin/staff'), api('/admin/sellers'), api('/audit?limit=6')
     ]);
     body = overviewSection({ content, staff, sellers, audit });
+  } else if (key === 'growth') {
+    body = growthSection(await api('/admin/analytics'));
   } else if (key === 'people') {
     // scope=all 是全量注册账号（含普通用户），默认仍看运营账号。
     const scope = params.get('scope') === 'all' ? 'all' : 'staff';

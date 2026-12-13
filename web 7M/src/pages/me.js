@@ -107,11 +107,20 @@ export async function profile(id){
         ? `<button class="btn primary" data-action="add-friend" data-id="${u.id}" data-name="${e(u.nickname)}">对方申请了你，点此处理</button>`
         : `<button class="btn primary" data-action="add-friend" data-id="${u.id}" data-name="${e(u.nickname)}">加好友</button>`;
 
+  const rep = u.reputation || {};
+  const repLine = [
+    `已成交 ${Number(rep.sold_count || 0)} 件`,
+    rep.good_rate != null ? `好评率 ${rep.good_rate}%` : '新晋卖家',
+    rep.avg_reply_min ? `平均 ${rep.avg_reply_min} 分钟内回复` : '',
+    Number(rep.follower_count || 0) ? `${rep.follower_count} 人关注` : '',
+    Number(rep.no_show_count || 0) > 0 ? `近30天爽约 ${rep.no_show_count} 次` : ''
+  ].filter(Boolean).join(' · ');
+
   shell(`${heading('同学主页','同学的转角','看看这位同学的公开信息和在售好物。')}
   <section class="panel profile-card">
     ${userAvatar(u,'large')}
-    <div><h2>${e(u.nickname)}${u.trusted?'<span class="trusted-pill">诚信客户</span>':''}</h2><p>${e(u.college)} · ${e(u.major)} · ${e(u.education)}</p><p>${e(u.bio||'让闲置遇到真正需要它的人。')}</p><span class="tag">信誉 ${u.score}/100 · 不是交易担保</span></div>
-    ${connectBtn}
+    <div><h2>${e(u.nickname)}${u.campus_verified?'<span class="campus-badge is-verified">已认证在校生</span>':''}${u.warm_senior?'<span class="campus-badge is-warm">暖心学长</span>':''}${u.trusted?'<span class="trusted-pill">诚信客户</span>':''}</h2><p>${e(u.college)}${u.major?' · '+e(u.major):''}${u.education?' · '+e(u.education):''}</p><p>${e(u.bio||'让闲置遇到真正需要它的人。')}</p><div class="profile-rep-line"><span class="tag">信誉 ${u.score}/100</span><small>${e(repLine)}</small></div></div>
+    <div class="profile-card-actions">${connectBtn}<button type="button" class="btn ${u.following?'secondary':'primary'}" data-action="toggle-follow" data-id="${u.id}" data-on="${!u.following}">${u.following?'已关注':'+ 关注'}</button>${state.me?`<button type="button" class="btn ghost sm" data-action="block-user" data-id="${u.id}">拉黑此人</button>`:''}</div>
   </section>
   <h2>在售商品</h2>
   <div class="product-grid">${products}</div>`,'me');
@@ -196,7 +205,7 @@ export async function mine(){
     <section class="me-card me-hero">
       ${userAvatar(state.me,'large')}
       <div class="me-hero-main">
-        <h2>${e(state.me.nickname)}</h2>
+        <h2>${e(state.me.nickname)}${state.me.campus_verified?'<span class="campus-badge is-verified">已认证在校生</span>':(state.me.verify_pending?'<span class="campus-badge">认证审核中</span>':'')}</h2>
         <p>${e(state.me.college||'学院未填写')}${state.me.education?` · ${e(state.me.education)}`:''}</p>
         <span class="tag ${state.me.score<60?'danger':''}">信誉 ${state.me.score}/100${state.me.score<60?' · 暂不能发布':''}</span>
       </div>
@@ -244,6 +253,8 @@ export async function mine(){
       ${tile('forum/account','book','我的帖子',0,'','',false)}
       ${tile('forum','community','校园论坛',0,'','',false)}
       ${tile('profile/'+state.me.id,'user','公开主页',0)}
+      ${tile('','check',state.me.campus_verified?'已认证在校生':'在校生认证',0,'data-action="campus-verify"','',false)}
+      ${tile('','heart','我关注的卖家',0,'data-action="my-follows"','',false)}
       ${state.config.trial?tile('','shield','账号与安全',0,'data-action="change-password"'):''}
       ${tile('','ai','桌宠设置',0,'data-action="pet-settings"')}
       ${tile('support','message','帮助与客服',0)}

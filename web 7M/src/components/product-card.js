@@ -56,14 +56,19 @@ function renderCard(p, browse){
   const rate = orig > p.price ? Math.round(p.price/orig*1000)/100 : 0;
   const trusted = p.seller_trusted ? '<span class="trusted-tag">诚信卖家</span>' : '';
   const verified = trusted ? '' : ((p.seller_verified || p.campus_verified)
-    ? '<span class="campus-badge is-verified" data-campus-badge>校园认证</span>'
-    : '');
+    ? '<span class="campus-badge is-verified" data-campus-badge>已认证</span>'
+    : (p.warm_senior ? '<span class="campus-badge is-warm">暖心学长</span>' : ''));
   const activity = activeAgo(p.refreshed_at || p.created, { recentOnly: true });
   const statusTag = p.status === 'sold'
     ? '<span class="sold-stamp" aria-label="已出">已出</span>'
     : (p.status !== 'available' ? `<span class="sold-tag">${e(statusNames[p.status])}</span>` : '');
-  const secondPill = activity
+  const specialTag = p.same_region
+    ? '<span class="mini-tag near-pill">就在附近</span>'
+    : (p.bundle_tag
+      ? '<span class="mini-tag bundle-pill">打包特惠</span>'
+      : (p.grade_term ? `<span class="mini-tag term-pill">${e(p.grade_term)}</span>` : ''));
+  const secondPill = specialTag || (activity
     ? `<span class="mini-tag active-pill">${e(activity)}</span>`
-    : `<span class="mini-tag">${e(shipLabel(p))}</span>`;
+    : `<span class="mini-tag">${e(shipLabel(p))}</span>`);
   return `<article class="product-card${p.status==='sold'?' is-sold':''}" data-product-id="${p.id}"><a class="card-photo" href="/item/${p.id}" data-go="item/${p.id}" aria-label="查看${e(p.title)}">${productPicture(p)}${condBadge(p)}${p.under_review?`<span class="review-tag">审核中</span>`:''}${(p.promoted_until||0)>Date.now()/1000&&p.status==='available'?`<span class="promote-tag">置顶</span>`:''}${p.simulation?`<span class="demo-tag">${demoTag(p)}</span>`:''}${statusTag}</a><div class="card-content"><a class="card-title" href="/item/${p.id}" data-go="item/${p.id}">${e(p.title)}</a><div class="book-meta">${e(p.category==='books'?[p.notes,p.missing].filter(Boolean).join(' · '):p.condition||'日常闲置')}</div><div class="price-line"><i class="cur" ${free?'hidden':''}>¥</i><b${free?' class="browse-free-price"':''}>${free?'免费送':money(p.price)}</b>${!free&&orig>p.price?`<s>¥${money(orig)}</s><em>${rate}折</em>`:''}</div><div class="card-tags"><span class="mini-tag ghost zone-pill">${icon('pin')}${e(p.region)}</span>${secondPill}</div><div class="card-user"><a href="/profile/${p.seller_id}" data-go="profile/${p.seller_id}"><span class="avatar">${e(initialChar(p.nickname))}</span><span class="seller-name">${e(p.nickname)}</span>${verified}${trusted}</a><button class="favorite-button ${p.favorited?'selected':''}" aria-label="${p.favorited?'取消收藏':'收藏'}${e(p.title)}" aria-pressed="${!!p.favorited}" data-title="${e(p.title)}" data-action="favorite" data-id="${p.id}" data-on="${!p.favorited}">${icon('heart')}</button></div></div></article>`;
 }

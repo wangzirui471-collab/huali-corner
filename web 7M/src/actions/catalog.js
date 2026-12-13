@@ -11,7 +11,7 @@ import { field } from '../components/forms.js';
 import { needLogin } from '../auth/login.js';
 import { compressImage } from '../core/image-compress.js';
 import { clearPublishDraft, rememberLastWechat } from '../pages/publish.js';
-import { pushSearchHistory } from '../core/theme.js';
+import { pushSearchHistory, readMyZone, saveMyZone } from '../core/theme.js';
 
 export const clicks = {
   // 发布页「AI 帮我写」：按标题/分类/成色生成商品介绍，填进介绍框。
@@ -51,7 +51,84 @@ export const clicks = {
     }catch(err){ toast(err.message || '估价失败'); }
     finally{ b.disabled = false; b.textContent = label; }
   },
-  // 逛逛页的频道行：每个频道都有自己的地址（#home/books / #home/free），
+  'ai-recognize-photo': async b => {
+    const form = b.closest('form'); if (!form) return;
+    const frontFile = form.querySelector('input[name="front"]')?.files?.[0];
+    const hintEl = $('#photo-recognize-hint');
+    const hint = String(hintEl?.value || form.title?.value || '').trim();
+    const cat = form.querySelector('input[name=category]:checked')?.value || '';
+    b.disabled = true; const label = b.textContent; b.textContent = '识别中…';
+    try {
+      const r = await api('/ai/recognize-photo', {
+        filename: frontFile?.name || '',
+        hint,
+        category: cat,
+      });
+      if (r.category) {
+        const radio = form.querySelector(`input[name="category"][value="${r.category}"]`);
+        if (radio) radio.checked = true;
+      }
+      if (form.title && r.title) form.title.value = r.title;
+      if (form.description && r.description) form.description.value = r.description;
+      if (form.price && r.price !== undefined) form.price.value = (Number(r.price) / 100).toFixed(2);
+      if (form.grade_term && r.grade_term) form.grade_term.value = r.grade_term;
+      form.dispatchEvent(new Event('change', { bubbles: true }));
+      toast('已根据照片与信息自动填好草稿，请核对后再发布');
+    } catch (err) {
+      toast(err.message || '智能填表失败，请手动填写');
+    } finally {
+      b.disabled = false; b.textContent = label;
+    }
+  },
+  'apply-campaign': b => {
+    const cat = b.dataset.cat || '';
+    state.filter.category = cat;
+    state.filter.q = b.dataset.q || '';
+    state.bundleOnly = b.dataset.bundle === '1';
+    state.freeShelf = false;
+    state.homeLimit = 40;
+    go(cat ? 'home/' + cat : 'home');
+  },
+  'toggle-prefer-zone': () => {
+    const cur = readMyZone();
+    if (!cur) {
+      clicks['set-my-zone']();
+      return;
+    }
+    state.preferMyZone = !state.preferMyZone;
+    state.freeShelf = false;
+    go(routePath().startsWith('home') ? routePath() : 'home');
+  },
+  'set-my-zone': () => {
+    const cur = readMyZone();
+    const options = ['A', 'B', 'C', 'D', 'G', 'L', '教学综合区'];
+    modal(`<h2>设置我常住的宿舍/学习片区</h2>
+      <p class="muted">设置后，首页开启「同区优先」会把同片区同学的好物置顶显示，楼下就能快速面交。</p>
+      <div class="zone-pick-grid">${options.map(z => `<button type="button" class="btn ${cur===z?'primary':'secondary'}" data-action="save-my-zone" data-value="${z}">${z==='教学综合区'?z:z+'区'}</button>`).join('')}
+      ${cur?'<button type="button" class="btn ghost" data-action="save-my-zone" data-value="">清除片区设置</button>':''}</div>`);
+  },
+  'save-my-zone': b => {
+    const val = saveMyZone(b.dataset.value || '');
+    state.preferMyZone = Boolean(val);
+    closeModal();
+    toast(val ? `已设为 ${val==='教学综合区'?val:val+'区'}，同片区商品将优先置顶` : '已清除片区偏好');
+    go(routePath().startsWith('home') ? routePath() : 'home');
+  },
+  'toggle-verified-only': () => {
+    state.verifiedOnly = !state.verifiedOnly;
+    state.freeShelf = false;
+    go(routePath().startsWith('home') ? routePath() : 'home');
+  },
+  'toggle-bundle-only': () => {
+    state.bundleOnly = !state.bundleOnly;
+    state.freeShelf = false;
+    go(routePath().startsWith('home') ? routePath() : 'home');
+  },
+  'term-filter': b => {
+    const t = b.dataset.value || '';
+    state.gradeTerm = state.gradeTerm === t ? '' : t;
+    go(routePath().startsWith('home') ? routePath() : 'home/books');
+  },
   // 点哪个就落到哪个，浏览器返回键能退回上一个频道；
   // 不再像旧版那样所有入口都 go('home')，让用户觉得「点什么都是同一个页面」。
   'home-channel': b => {
@@ -96,6 +173,10 @@ export const clicks = {
     state.filter.q = '';
     state.priceMax = 0;
     state.zone = '';
+    state.gradeTerm = '';
+    state.bundleOnly = false;
+    state.verifiedOnly = false;
+    state.preferMyZone = false;
     state.homeLimit = 40;
     go(routePath().startsWith('home') ? routePath() : 'home');
   },
@@ -215,6 +296,32 @@ export const clicks = {
     toast('已标记为「已出」');
     await render();
   },
+  'quick-price': (b, id) => {
+    const curYuan = b.dataset.price || '0';
+    modal(`<h2>快速调价</h2>
+      <p class="muted">如果下调售价，系统会自动给所有收藏和点赞过这件商品的同学发送降价提醒！</p>
+      <form id="quick-price-form" data-id="${id}">
+        ${field('新售价（元，填 0 表示免费送）', 'price', 'number', curYuan, 'required min="0" max="10000" step="0.01"')}
+        <button class="btn primary full">确认修改价格</button>
+      </form>`);
+  },
+  'toggle-follow': async (b, id) => {
+    if (!needLogin()) return;
+    const on = b.dataset.on === 'true';
+    const r = await api('/follow', { seller_id: id, on });
+    toast(r.following ? '已关注该同学，对方上架新闲置会第一时间通知你' : '已取消关注');
+    await render();
+  },
+  'reply-qa': (b, id) => {
+    if (!needLogin()) return;
+    const qid = b.dataset.qid || '';
+    modal(`<h2>公开回复买家提问</h2>
+      <p class="muted">回复后所有浏览这件商品的同学都能看到，省去反复私聊解释。</p>
+      <form id="qa-answer-form" data-id="${id}" data-qid="${e(qid)}">
+        <label class="field"><span>回复内容 *</span><textarea name="answer" required maxlength="300" placeholder="写明成色、配件、交付时间等清晰信息，勿含微信号或外部链接"></textarea></label>
+        <button class="btn primary full">发布公开回复</button>
+      </form>`);
+  },
   'unlock-contact': async (b, id) => {
     if (!needLogin()) return;
     const res = await api('/product/contact?id=' + id);
@@ -304,6 +411,9 @@ export const submits = {
     const payload = {
       ...d,
       contact_wechat: contactWechat,
+      bundle_tag: Boolean(d.bundle_tag),
+      bundle_note: String(d.bundle_note || '').trim(),
+      grade_term: String(d.grade_term || '').trim(),
       photos:uploads,
       price:Math.round(Number(d.price)*100),
       delivery_fee:Math.round(Number(d.delivery_fee)*100),
@@ -343,6 +453,24 @@ export const submits = {
     const r = await api('/product/promote', {id:Number(form.dataset.id), tier:d.tier});
     closeModal();
     toast(`已置顶 ${r.days} 天（模拟支付 ¥${(r.price/100).toFixed(2)}）`);
+    await render();
+  },
+  'quick-price-form': async ({ form, d }) => {
+    const r = await api('/product/price', { id: Number(form.dataset.id), price: Math.round(Number(d.price) * 100) });
+    closeModal();
+    toast(r.dropped && r.notified ? `已降价并通知了 ${r.notified} 位收藏/点赞同学！` : '商品价格已更新');
+    await render();
+  },
+  'qa-ask-form': async ({ form, d }) => {
+    if (!needLogin()) return;
+    await api('/product/qa', { id: Number(form.dataset.id), question: d.question });
+    toast('公开提问已发布，卖家回复后会通知你');
+    await render();
+  },
+  'qa-answer-form': async ({ form, d }) => {
+    await api('/product/qa/answer', { id: Number(form.dataset.id), qa_id: form.dataset.qid, answer: d.answer });
+    closeModal();
+    toast('公开回复已发布');
     await render();
   }
 };

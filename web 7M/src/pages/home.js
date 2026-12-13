@@ -14,7 +14,7 @@ import { state } from '../core/state.js';
 import { api } from '../core/http.js';
 import { shell, empty } from '../core/shell.js';
 import { money } from '../core/format.js';
-import { readSearchHistory, readRecentItems } from '../core/theme.js';
+import { readSearchHistory, readRecentItems, readMyZone } from '../core/theme.js';
 import { createProductFeed } from '../core/product-feed.js';
 import { browseCard, card } from '../components/product-card.js';
 import { mountHomeFeed } from '../actions/home-feed.js?v=market-carousel-v2';
@@ -61,8 +61,13 @@ function homeParams(favorite=false){
   const free=state.freeShelf&&!favorite;
   const capped=!favorite&&!free&&Number(state.priceMax)>0;
   const zoned=!favorite&&Boolean(state.zone);
+  const myZone=!favorite&&state.preferMyZone?readMyZone():'';
   const params=new URLSearchParams({...filter,...(favorite?{favorite:'1'}:{})});
   if(!favorite&&!free) params.set('include_sold','1');
+  if(!favorite&&state.gradeTerm) params.set('grade_term',state.gradeTerm);
+  if(!favorite&&state.bundleOnly) params.set('bundle','1');
+  if(!favorite&&state.verifiedOnly) params.set('verified','1');
+  if(myZone) params.set('prefer_region',myZone);
   if(!(free||favorite||capped||zoned)){params.set('limit',String(PAGE_SIZE));params.set('page','1');}
   return params;
 }
@@ -71,6 +76,7 @@ export function productsURL(favorite=false){ return '/products?'+homeParams(favo
 const HOT_WORDS=['高数','台灯','羽毛球拍','耳机','四六级'];
 const PRICE_CAPS=[[0,'全部价格'],[1000,'10元内'],[3000,'30元内']];
 const ZONES=[['','全部区域'],['教学综合区','教学综合区'],['A','A区'],['B','B区'],['C','C区'],['D','D区'],['G','G区'],['L','L区']];
+const GRADE_TERMS=['','大一上','大一下','大二上','大二下','大三上','大三下','大四/毕业','考研/考公'];
 
 function matchZone(region, zone){
   if(!zone) return true;
@@ -83,15 +89,27 @@ function quickBar(){
   const q=String(state.filter.q||'').trim();
   const cap=Number(state.priceMax)||0;
   const zone=String(state.zone||'');
+  const myZone=readMyZone();
+  const preferZone=Boolean(state.preferMyZone && myZone);
+  const bundleOnly=Boolean(state.bundleOnly);
+  const verifiedOnly=Boolean(state.verifiedOnly);
+  const gradeTerm=String(state.gradeTerm||'');
+  const isBooks=state.filter.category==='books';
   const history=readSearchHistory();
   const historyRow=history.length
     ? `<div class="quick-group"><span class="quick-label">最近搜索</span>${history.map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${e(word)}">${e(word)}</button>`).join('')}<button type="button" class="quick-pill quick-clear" data-action="clear-search-history">清空记录</button></div>`
     : '';
+  const termRow=isBooks
+    ? `<div class="quick-group"><span class="quick-label">教材学期</span>${GRADE_TERMS.map(t=>`<button type="button" class="quick-pill${gradeTerm===t?' active':''}" data-action="term-filter" data-value="${e(t)}">${e(t||'全部学期')}</button>`).join('')}</div>`
+    : '';
+  const hasAny=Boolean(q||cap||zone||preferZone||bundleOnly||verifiedOnly||gradeTerm);
   return `<div class="home-quick-bar" aria-label="快捷搜索与筛选">
     <div class="quick-group"><span class="quick-label">校园热搜</span>${HOT_WORDS.map(word=>`<button type="button" class="quick-pill${q===word?' active':''}" data-action="quick-search" data-value="${word}">${word}</button>`).join('')}</div>
     ${historyRow}
+    <div class="quick-group"><span class="quick-label">特色优选</span><button type="button" class="quick-pill${preferZone?' active':''}" data-action="toggle-prefer-zone">${myZone?`同区优先（${e(myZone)}）`:'设置我的片区'}</button>${myZone?`<button type="button" class="quick-pill" data-action="set-my-zone">换片区</button>`:''}<button type="button" class="quick-pill${verifiedOnly?' active':''}" data-action="toggle-verified-only">仅看已认证校友</button><button type="button" class="quick-pill${bundleOnly?' active':''}" data-action="toggle-bundle-only">毕业清仓 / 打包特惠</button></div>
+    ${termRow}
     <div class="quick-group"><span class="quick-label">自提片区</span>${ZONES.map(([val,label])=>`<button type="button" class="quick-pill${zone===val?' active':''}" data-action="zone-filter" data-value="${val}">${label}</button>`).join('')}</div>
-    <div class="quick-group"><span class="quick-label">预算</span>${PRICE_CAPS.map(([val,label])=>`<button type="button" class="quick-pill${cap===val?' active':''}" data-action="price-cap" data-value="${val}">${label}</button>`).join('')}${(q||cap||zone)?`<button type="button" class="quick-pill quick-clear" data-action="clear-home-filter">清空筛选</button>`:''}</div>
+    <div class="quick-group"><span class="quick-label">预算</span>${PRICE_CAPS.map(([val,label])=>`<button type="button" class="quick-pill${cap===val?' active':''}" data-action="price-cap" data-value="${val}">${label}</button>`).join('')}${hasAny?`<button type="button" class="quick-pill quick-clear" data-action="clear-home-filter">清空筛选</button>`:''}</div>
   </div>`;
 }
 
@@ -156,7 +174,7 @@ export async function home(favorite=false){
   const head=favorite?'':homeHero();
   const renderCard=favorite?card:browseCard;
 
-  shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${head}${favorite?'':navigation()}${favorite?'':quickBar()}
+  shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${head}${favorite?'':'<div data-home-campaign></div>'}${favorite?'':navigation()}${favorite?'':quickBar()}
     <div data-home-catalog aria-busy="true">${skeletonGrid(8)}</div>
     ${favorite?'':recentRail()}
     ${favorite?'':`<section class="home-cta"><div class="home-cta-copy"><small>好物循环 · 校园流转</small><strong>你闲置的，正是别人需要的。</strong><p>发布一本旧书、一盏台灯，让好物在校园里继续传递。</p></div><button class="btn primary" data-go="publish">${icon('plus')}发布我的闲置</button>${CTA_ART}</section>`}
@@ -164,6 +182,16 @@ export async function home(favorite=false){
   const root = $('.home-page');
   const catalog = root.querySelector('[data-home-catalog]');
   mountHomeHero(root);
+  if (!favorite && !window.HUALI_STATIC_DEMO) {
+    api('/campaign').then(camp => {
+      const box = root.querySelector('[data-home-campaign]');
+      if (!box || !camp?.enabled || !camp.title || !root.isConnected) return;
+      box.innerHTML = `<section class="campaign-banner" aria-label="校园运营活动专题">
+        <div class="campaign-copy"><span class="campaign-badge">${e(camp.badge || '校园专题')}</span><strong>${e(camp.title)}</strong>${camp.subtitle?`<p>${e(camp.subtitle)}</p>`:''}</div>
+        <button type="button" class="btn primary sm" data-action="apply-campaign" data-cat="${e(camp.category||'')}" data-bundle="${camp.bundle_only?'1':'0'}" data-q="${e(camp.keyword||'')}">立即逛专题</button>
+      </section>`;
+    }).catch(() => {});
+  }
 
   // 商品列表慢或请求失败时，首屏专题和频道仍能浏览。
   let products;

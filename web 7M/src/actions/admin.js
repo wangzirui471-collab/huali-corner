@@ -168,6 +168,17 @@ export const clicks = {
     await api('/admin/ai/reload', {});
     toast('知识库已重新载入');
     await render();
+  },
+
+  'verify-campus-decide': async (b, id) => {
+    const approved = b.dataset.approved === '1';
+    await api('/admin/verify/campus', {
+      ticket_id: id,
+      approved,
+      reason: approved ? '审核通过，已点亮在校生认证徽章' : '材料信息不完整，请补充班级或邮箱后重试'
+    });
+    toast(approved ? '已通过该同学的在校生身份认证' : '已驳回该认证申请');
+    await render();
   }
 };
 
@@ -181,6 +192,20 @@ export const submits = {
       staff_daily_limit: Number(d.staff_daily_limit)
     });
     toast(r.settings.enabled ? 'AI 客服设置已保存' : 'AI 客服已关闭');
+    await render();
+  },
+
+  'campaign-settings-form': async ({ d, fd }) => {
+    const r = await api('/admin/campaign', {
+      enabled: fd.has('enabled'),
+      badge: d.badge || '校园专题',
+      title: d.title || '',
+      subtitle: d.subtitle || '',
+      category: d.category || '',
+      keyword: d.keyword || '',
+      bundle_only: fd.has('bundle_only')
+    });
+    toast(r.enabled ? '首页校园活动专题已开启并生效' : '首页校园活动专题已关闭');
     await render();
   },
 

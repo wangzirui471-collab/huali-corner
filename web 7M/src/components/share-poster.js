@@ -3,6 +3,7 @@
 
 import { e, toast } from '../core/dom.js';
 import { modal } from '../core/shell.js';
+import { drawQrToCanvas } from '../core/qrcode.js';
 
 function loadImage(src){
   return new Promise(resolve => {
@@ -122,14 +123,37 @@ export async function openSharePoster({ title, priceText, region, condition, pho
   const metaText = `自提区域：${region || '校内公共区域'}   |   成色：${condition || '正常使用'}`;
   ctx.fillText(metaText.slice(0, 36), 80, metaY);
 
-  // 底部直达链接说明
-  ctx.fillStyle = '#384b42';
-  ctx.font = 'bold 24px system-ui, "PingFang SC", sans-serif';
-  ctx.fillText('长按保存图片转发宿舍群 / 专业群，复制下方链接直达详情：', 44, 944);
+  // 底部直达扫码与链接说明（右侧绘制真实可扫标准二维码）
+  const targetUrl = String(url || location.href);
+  const qrSize = 136;
+  const qrX = W - 44 - qrSize;
+  const qrY = 898;
+  ctx.save();
+  drawRoundedRect(ctx, qrX - 6, qrY - 6, qrSize + 12, qrSize + 12, 14);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#d3e2d8';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  try {
+    drawQrToCanvas(ctx, targetUrl, qrX, qrY, qrSize);
+  } catch {
+    ctx.fillStyle = '#1d6b47';
+    ctx.font = 'bold 20px system-ui, sans-serif';
+    ctx.fillText('扫码查看', qrX + 26, qrY + 74);
+  }
+  ctx.restore();
+
+  ctx.fillStyle = '#192922';
+  ctx.font = 'bold 26px system-ui, "PingFang SC", sans-serif';
+  ctx.fillText('长按识别右侧二维码直达详情', 44, 940);
+  ctx.fillStyle = '#53675d';
+  ctx.font = '21px system-ui, "PingFang SC", sans-serif';
+  ctx.fillText('转发宿舍群 / 专业群，同学扫码就能看实物和留言', 44, 976);
   ctx.fillStyle = '#1d6b47';
-  ctx.font = '21px ui-monospace, Consolas, monospace';
-  const shortUrl = String(url || location.href).slice(0, 58);
-  ctx.fillText(shortUrl, 44, 984);
+  ctx.font = '19px ui-monospace, Consolas, monospace';
+  const shortUrl = targetUrl.slice(0, 44);
+  ctx.fillText(shortUrl, 44, 1012);
 
   const dataUrl = canvas.toDataURL('image/png');
   const fileName = `华立转角-${String(title || '好物').replace(/[\\/:*?"<>|]/g, '').slice(0, 16)}.png`;

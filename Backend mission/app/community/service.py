@@ -552,23 +552,28 @@ class CommunityService(ValidationMixin):
             # 清完顺手把已读位点也拨到当下，避免「记录没了，角标还在」的怪相。
             c.execute('UPDATE members SET last_read_id=COALESCE((SELECT MAX(id) FROM messages WHERE room_id=?),0) WHERE room_id=? AND user_id=?',(int(rid),int(rid),u))
         return {'ok':True}
-    def posts(self,topic='',limit=20,offset=0,filters=None):
+    def posts(self,topic='',limit=20,offset=0,filters=None,u=None):
         # 分页：前端「加载更多」按 limit 递增 offset 取更早的帖子。
         # 公开帖子列表剥离内部 moderation 命中词详情，只暴露布尔态 under_review，避免泄露审核词表。
         from .forum_read import posts_query
         sql,args=posts_query(topic,limit,offset,filters,hide_removed_comments=True)
         rows=self.rows(sql,args)
+        blocked=self.blocked_user_ids(u) if u else set()
+        out=[]
         for r in rows:
+            if blocked and int(r['user_id']) in blocked:
+                continue
             mod=r.pop('moderation',None)
             r['under_review']=bool(mod)
-        return rows
+            out.append(r)
+        return out
     def add_post(self,u,d):
         body=self.text(d.get('body'),2000,'帖子内容');topic=d.get('topic','交流')
-        self.require(topic in ['交流','求购','毕业季','互助','交换人生','代拿快递'],'分区不正确')
+        self.require(topic in ['交流','求购','毕业季','互助','交换人生','代拿快递','拼车拼单','寻物启事','考研资料'],'分区不正确')
         # 帖子是公开的引流入口，尺度按最严的来：联系方式也算高危。
         report=scan_text(body)
         self.require(not report['blocked'],'帖子不能发布：'+message_for(report),422)
-        recent_dup=self.row('SELECT 1 FROM posts WHERE user_id=? AND body=? AND created>?',(u,body,time.time()-30))
+        recent_dup=self.row('SELECT 1 FROM posts WHERE user_id=? AND topic=? AND body=? AND created>?',(u,topic,body,time.time()-30))
         self.require(not recent_dup,'请勿短时间内重复发送相同内容的帖子',429)
         mark=flag_of(report)
         with self.tx() as c:
@@ -577,7 +582,7 @@ class CommunityService(ValidationMixin):
             self._notify_mentions(c,u,self.profile(u)['nickname'],body,pid)
         return {'id':pid,'moderation':mark}
 
-    def comments(self,p,before=None,limit=100,after=None,order='desc'):
+    def comments(self,p,before=None,limit=100,after=None,order='desc',u=None):
         # 取「最新」评论：老实现 ORDER BY c.id LIMIT 100 是升序取最旧 100 条，
         # 一条超过 100 条评论的帖子，最新回复（含用户刚发的）反而看不到。
         # 这里 DESC 取最新 100 条再倒序返回，保证最新评论一定可见；
@@ -594,12 +599,17 @@ class CommunityService(ValidationMixin):
             LEFT JOIN users pu ON pu.id=pc.user_id
             WHERE c.post_id=? AND c.removed=0'''
         if order=='asc':
-            return self.rows(base+' AND c.id>? ORDER BY c.id ASC LIMIT ?',(p,int(after or 0),limit))
-        if before:
-            rows=self.rows(base+' AND c.id<? ORDER BY c.id DESC LIMIT ?',(p,int(before),limit))
+            rows=self.rows(base+' AND c.id>? ORDER BY c.id ASC LIMIT ?',(p,int(after or 0),limit))
         else:
-            rows=self.rows(base+' ORDER BY c.id DESC LIMIT ?',(p,limit))
-        rows.reverse()
+            if before:
+                rows=self.rows(base+' AND c.id<? ORDER BY c.id DESC LIMIT ?',(p,int(before),limit))
+            else:
+                rows=self.rows(base+' ORDER BY c.id DESC LIMIT ?',(p,limit))
+            rows.reverse()
+        if u:
+            blocked=self.blocked_user_ids(u)
+            if blocked:
+                rows=[r for r in rows if int(r['user_id']) not in blocked]
         return rows
 
     def comment(self,u,p,body,parent_id=0):

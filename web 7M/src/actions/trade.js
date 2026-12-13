@@ -1,7 +1,7 @@
 'use strict';
 // 事件层 · 订单流转、付款前改单、结算、改约、评价
 
-import { toast, uid } from '../core/dom.js';
+import { e, toast, uid } from '../core/dom.js';
 import { state, saveCart } from '../core/state.js';
 import { api } from '../core/http.js';
 import { go, render } from '../core/nav.js';
@@ -46,6 +46,34 @@ export const clicks = {
 
   review(b, id){
     modal(`<h2>订单评价</h2><form id="review-form" data-id="${id}">${selectField('评分','rating',['5','4','3','2','1'])}<label class="field"><span>评价</span><textarea name="body" required></textarea></label><p class="muted">当前订单为模拟，仅用于验证评价权限，不作真实成交背书。</p><button class="btn primary">提交评价</button></form>`);
+  },
+
+  'handover-code': async (b, id) => {
+    const r = await api('/order/handover-code?id=' + id);
+    modal(`<div class="handover-modal">
+      <span class="eyebrow">当面交接核验</span>
+      <h2>订单 #${id} 面交确认码</h2>
+      <div class="handover-pin-box"><strong>${e(r.code || '----')}</strong><small>请当面验收实物满意后再把这 4 位数字告知卖家</small></div>
+      <ul class="handover-checklist">${(r.checklist || []).map(item => `<li>${e(item)}</li>`).join('')}</ul>
+    </div>`);
+  },
+
+  'verify-handover-code': (b, id) => {
+    modal(`<h2>核验买家 4 位面交确认码</h2>
+      <p class="muted">请与买家当面核对实物后，输入买家订单页展示的 4 位数字确认码，核验通过即自动完成交接记录。</p>
+      <form id="verify-handover-form" data-id="${id}">
+        ${field('4 位数字面交确认码', 'code', 'text', '', 'required pattern="\\d{4}" maxlength="4" placeholder="如 3829"')}
+        <button class="btn primary full">核验并完成交接</button>
+      </form>`);
+  },
+
+  'report-no-show': (b, id) => {
+    modal(`<h2>报备放鸽子 / 爽约</h2>
+      <p class="muted">若对方超过约定交接时间未到场且未提前沟通改约，可在此报备。系统会通知对方并交由客服核实留痕。</p>
+      <form id="no-show-form" data-id="${id}">
+        <label class="field"><span>情况说明 *</span><textarea name="reason" required maxlength="300" placeholder="说明等待地点、等待时长与联系情况…"></textarea></label>
+        <button class="btn danger full">提交爽约报备</button>
+      </form>`);
   }
 };
 
@@ -113,5 +141,17 @@ export const submits = {
     await api('/review', {order_id:Number(form.dataset.id), rating:Number(d.rating), body:d.body});
     closeModal();
     toast('模拟订单评价已保存');
+  },
+  'verify-handover-form': async ({ form, d }) => {
+    await api('/order/verify-code', { id: Number(form.dataset.id), code: d.code });
+    closeModal();
+    toast('4 位确认码核验成功，已完成当面交接！');
+    await render();
+  },
+  'no-show-form': async ({ form, d }) => {
+    const r = await api('/order/no-show', { id: Number(form.dataset.id), reason: d.reason });
+    closeModal();
+    toast(`已提交爽约报备（工单 #${r.ticket_id}），请留意通知`);
+    await render();
   }
 };

@@ -51,6 +51,13 @@ class CatalogService(ValidationMixin):
         if d['category']=='books':
             for k,label in [('edition','版次'),('publisher','出版社'),('notes','笔记情况'),('missing','缺页情况'),('accessories','附件情况')]:self.text(d.get(k),100,label)
         clean={k:d.get(k,'') for k in ['edition','publisher','notes','missing','accessories','bought','condition','author','isbn','course','major','college']}
+        grade_term=str(d.get('grade_term') or '').strip()[:20]
+        if grade_term:clean['grade_term']=grade_term
+        bundle_tag=bool(d.get('bundle_tag'))
+        bundle_note=str(d.get('bundle_note') or '').strip()[:80]
+        if bundle_tag or bundle_note:
+            clean['bundle_tag']=True
+            clean['bundle_note']=bundle_note
         wechat=str(d.get('contact_wechat') or '').strip()
         if wechat:
             self.require(WECHAT_RE.fullmatch(wechat),'微信号格式不正确（仅支持字母、数字及 _.-@，2~40 个字符）')
@@ -71,6 +78,11 @@ class CatalogService(ValidationMixin):
         if marked:clean['moderation']=marked
         with self.tx() as c:
             pid=c.execute('INSERT INTO products(seller_id,title,category,price,delivery_fee,delivery,region,data,created) VALUES(?,?,?,?,?,?,?,?,?)',(u,title,d['category'],price,fee,delivery,region,json.dumps(clean,ensure_ascii=False),time.time())).lastrowid
+        try:
+            self.notify_matching_wants(u,pid,title,description,d['category'],price)
+            self.notify_followers_on_publish(u,pid,title)
+        except Exception:
+            pass
         return {'id':pid,'moderation':{'action':report['action'],'message':message_for(report)} if marked else None}
 
     def product(self,p,u=None):
@@ -92,6 +104,12 @@ class CatalogService(ValidationMixin):
         r['likes']=self.row("SELECT COUNT(*) n FROM reactions WHERE product_id=? AND kind='like'",(p,))['n']
         r['liked']=bool(u and self.row("SELECT 1 FROM reactions WHERE product_id=? AND user_id=? AND kind='like'",(p,u)))
         r['favorited']=bool(u and self.row("SELECT 1 FROM reactions WHERE product_id=? AND user_id=? AND kind='favorite'",(p,u)))
+        r['qa']=r.get('qa') if isinstance(r.get('qa'),list) else []
+        rep=self.seller_reputation(r['seller_id'])
+        r['reputation']=rep
+        r['campus_verified']=rep['campus_verified']
+        r['warm_senior']=rep['warm_senior']
+        r['following']=self.is_following(u,r['seller_id'])
         return r
 
     def products(self,u=None,filters=None):
@@ -127,12 +145,33 @@ class CatalogService(ValidationMixin):
         if f.get('favorite'):
             fav_ids={r['product_id'] for r in self.rows("SELECT product_id FROM reactions WHERE user_id=? AND kind='favorite'",(u,))} if u else set()
             base=[p for p in base if p['id'] in fav_ids]
-        q=str(f.get('q') or '').lower().split()
+        # 拉黑彻底隔离：列表中隐藏已被当前用户拉黑的卖家商品。
+        if u and not f.get('seller'):
+            blocked=self.blocked_user_ids(u)
+            if blocked:
+                base=[p for p in base if int(p['seller_id']) not in blocked]
+        verified_ids=self.verified_user_ids()
+        if str(f.get('verified') or '')=='1':
+            base=[p for p in base if int(p['seller_id']) in verified_ids]
+        if str(f.get('bundle') or '')=='1':
+            base=[p for p in base if bool(p.get('bundle_tag'))]
+        grade_term=str(f.get('grade_term') or '').strip()
+        if grade_term:
+            base=[p for p in base if str(p.get('grade_term') or '')==grade_term]
+        raw_q=str(f.get('q') or '').strip()
+        q=raw_q.lower().split()
         if q:
-            base=[p for p in base if all(w in ' '.join(str(p.get(k,'')) for k in ['title','description','isbn','publisher','major','edition']).lower() for w in q)]
+            base=[p for p in base if all(w in ' '.join(str(p.get(k,'')) for k in ['title','description','isbn','publisher','major','edition','grade_term','course','bundle_note','region']).lower() for w in q)]
+            if not base and page==1:
+                self.record_search_gap(raw_q)
+        prefer_region=str(f.get('prefer_region') or '').strip()
         now=time.time()
         if f.get('sort')=='price':base.sort(key=lambda p:p['price']+(p['delivery_fee'] if p['delivery']=='delivery' else 0))
         else:base.sort(key=lambda p:max(float(p.get('refreshed_at') or 0),float(p.get('created') or 0)),reverse=True)
+        if prefer_region:
+            for p in base:
+                p['same_region']=prefer_region in str(p.get('region') or '')
+            base.sort(key=lambda p:0 if p.get('same_region') else 1)
         # 置顶商品提到最前（稳定排序：置顶组内仍保持上面的价格/最新顺序）。
         base.sort(key=lambda p:0 if (p['status']=='available' and (p.get('promoted_until') or 0)>now) else 1)
         if include_sold:base.sort(key=lambda p:0 if p['status']=='available' else 1)
@@ -141,6 +180,7 @@ class CatalogService(ValidationMixin):
         page_items=base[(page-1)*limit:page*limit] if limit else base
         # 诚信客户与点赞/收藏按页批量查询，避免逐件发 3 次子查询的 N+1 性能风暴。
         trusted=self.trusted_map([p['seller_id'] for p in page_items])
+        gifted=self.free_gifted_map([p['seller_id'] for p in page_items])
         likes_map={};liked_set=set();fav_set=set()
         if page_items:
             pids=[p['id'] for p in page_items]
@@ -153,6 +193,8 @@ class CatalogService(ValidationMixin):
                     elif r['kind']=='favorite':fav_set.add(r['product_id'])
         for p in page_items:
             p['seller_trusted']=trusted.get(p['seller_id'],False)
+            p['campus_verified']=int(p['seller_id']) in verified_ids
+            p['warm_senior']=gifted.get(int(p['seller_id']),0)>=1
             p['likes']=likes_map.get(p['id'],0)
             p['liked']=p['id'] in liked_set
             p['favorited']=p['id'] in fav_set

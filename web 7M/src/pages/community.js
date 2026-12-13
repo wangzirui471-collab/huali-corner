@@ -14,8 +14,12 @@ const TOPICS = {
   '交流':   { tone: 'info',   icon: 'message' },
   '求购':   { tone: 'warn',   icon: 'search' },
   '毕业季': { tone: 'violet', icon: 'heart' },
-  '互助':   { tone: 'ok',     icon: 'check' }
+  '互助':   { tone: 'ok',     icon: 'check' },
+  '拼车拼单': { tone: 'warn', icon: 'truck' },
+  '寻物启事': { tone: 'danger', icon: 'alert' },
+  '考研资料': { tone: 'violet', icon: 'book' }
 };
+const COMMUNITY_FILTERS = ['', '交流', '拼车拼单', '寻物启事', '考研资料', '毕业季', '互助'];
 
 // 一张帖子卡：作者行（头像 + 名字 + 时间）、正文、底部操作条。
 // 正文用 pre-wrap 保留换行——同学发「第一行求、第二行条件」很常见，
@@ -78,7 +82,7 @@ export async function community(){
                 <h2>跟同学说点什么</h2>
                 <p>分享一个小发现，或者说说你最近在忙什么。</p>
               </div>
-              ${selectField('分区','topic',['交流','毕业季','互助'])}
+              ${selectField('分区','topic',['交流','拼车拼单','寻物启事','考研资料','毕业季','互助'])}
             </div>
             <textarea name="body" required maxlength="2000" placeholder="想找一本书，或者分享一个小发现…"></textarea>
             <div class="composer-foot">
@@ -91,6 +95,7 @@ export async function community(){
             <h2>最新动态</h2>
             <span>和同学聊聊校园里的事</span>
           </div>
+          <div class="community-topic-bar" role="group" aria-label="社区分区筛选">${COMMUNITY_FILTERS.map(tp => `<button type="button" class="quick-pill${!tp?' active':''}" data-action="filter-community-topic" data-value="${e(tp)}">${e(tp || '全部动态')}</button>`).join('')}</div>
           <div class="community-feed" id="post-list">${posts.length ? posts.map(postCard).join('') : `<div class="community-empty">${icon('message')}<b>还没有人发帖</b><p>来说第一句吧，让社区热闹起来。</p></div>`}</div>
           ${posts.length>=20?`<button class="btn secondary full load-more" id="post-more" data-action="load-more-posts">${icon('plus')}加载更多</button>`:''}
         </section>

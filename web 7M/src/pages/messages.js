@@ -6,7 +6,7 @@ import { $, e, icon, toast, uid } from '../core/dom.js';
 import { date } from '../core/format.js';
 import { state, clearPoll } from '../core/state.js';
 import { api } from '../core/http.js';
-import { shell, empty, confirmDialog } from '../core/shell.js';
+import { shell, empty, confirmDialog, modal, closeModal } from '../core/shell.js';
 import { isAdmin } from '../core/roles.js';
 import { needLogin } from '../auth/login.js';
 import { refreshBadges } from '../core/badges.js';
@@ -29,6 +29,14 @@ const SUPPORT_FAQS = [
   '订单多久能交付？',
   '卖家一直不回复怎么办？',
   '怎么取消订单？'
+];
+
+// 校园二手交易快捷常用语：买卖双方沟通时一键填入，省去反复打字。
+const TRADE_QUICK_PHRASES = [
+  '同学你好，请问这件还在吗？',
+  '诚心想要，可以小刀一下吗？',
+  '图书馆 / 教学楼门口方便面交吗？',
+  '方便现在发一下细节或约定时间吗？'
 ];
 
 // 头像底色：按用户/房间 id 取模轮换 6 组配色，稳定且不刺眼。
@@ -368,6 +376,15 @@ export const chatClicks = {
       toast('已取消屏蔽');
       go('messages/' + r.id);
     }catch(err){ toast(err.message || '操作失败'); }
+  },
+  'search-chat-history': () => {
+    modal(`<h2>搜索历史聊天记录</h2>
+      <p class="muted">仅搜索你参与的未删除聊天内容，点击结果可直达对应会话。</p>
+      <form id="chat-history-search-form" class="qa-form">
+        <input type="search" name="q" required minlength="1" maxlength="40" placeholder="输入商品名、楼栋、约定时间等关键词…">
+        <button type="submit" class="btn primary sm">搜索</button>
+      </form>
+      <div id="chat-history-results" class="chat-search-results"></div>`);
   }
 };
 
@@ -396,7 +413,7 @@ export async function chats(roomId){
   const side = `<aside class="wx-side">`+
     `<div class="wx-search">${icon('search')}<input id="wx-search-input" type="search" placeholder="搜索会话" value="${e(searchWord)}"></div>`+
     `<div class="wx-list" id="wx-list"></div>`+
-    `<div class="wx-side-foot"><button class="text-button" data-go="community">去社区找同学 →</button></div></aside>`;
+    `<div class="wx-side-foot"><button class="text-button" data-action="search-chat-history">${icon('search')}搜聊天记录</button><button class="text-button" data-go="community">去社区 →</button></div></aside>`;
 
 // 通知类型 → 图标与配色：一眼分清是订单节点、售后还是社区的回复/@。
 const NOTE_META = {
@@ -414,7 +431,12 @@ const NOTE_META = {
   order_reschedule: ['refresh', 'info'], order_handover: ['check', 'info'],
   order_timeout: ['close', 'mute'],
   product_moderate: ['alert', 'danger'], product_review: ['check', 'ok'],
-  support_reply: ['message', 'info']
+  support_reply: ['message', 'info'],
+  qa_question: ['message', 'info'], qa_answer: ['message', 'ok'],
+  price_drop: ['tag', 'ok'], want_match: ['search', 'ok'],
+  seller_new: ['plus', 'info'], handover_remind: ['clock', 'warn'],
+  campus_verify: ['shield', 'ok'], no_show_report: ['alert', 'danger'],
+  contact_unlock: ['user', 'info']
 };
 
 // 每条通知点进去该落到哪。按「引用越精确越优先」：
@@ -427,6 +449,7 @@ function noticeTarget(n){
   if (n.product_id) return { go: 'product/' + n.product_id };
   if (n.post_id) return { post: n.post_id, go: 'community' };
   if (n.order_id) return { go: 'orders' };
+  if (n.kind === 'campus_verify') return { go: 'me' };
   if (n.kind === 'credit') return { go: 'credit' };
   if (['product_moderate', 'product_review'].includes(n.kind)) return { go: 'listings' };
   if (['refund', 'refund_approved', 'refund_rejected', 'refund_done',
@@ -497,7 +520,7 @@ function waitForPostCard(id, timeout = 3000){
           ? (['support','admin','developer','owner'].includes(state.me?.role)
               ? `<div class="wx-quick" id="wx-quick">${QUICK_REPLIES.map(t=>`<button type="button" class="wx-quick-chip" data-quick="${e(t)}">${e(t)}</button>`).join('')}</div>`
               : `<div class="wx-quick" id="wx-quick" hidden><span class="wx-quick-label">猜你想问</span>${SUPPORT_FAQS.map(t=>`<button type="button" class="wx-quick-chip" data-quick="${e(t)}">${e(t)}</button>`).join('')}</div>`)
-          : ''}
+          : `<div class="wx-quick" id="wx-quick">${TRADE_QUICK_PHRASES.map(t=>`<button type="button" class="wx-quick-chip" data-quick="${e(t)}">${e(t)}</button>`).join('')}</div>`}
         <span class="wx-count" id="wx-count"></span>
       </div>
       <div class="wx-composer" id="wx-composer" data-room="${room.id}">

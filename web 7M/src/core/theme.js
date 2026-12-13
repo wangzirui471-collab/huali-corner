@@ -82,3 +82,18 @@ export function pushRecentItem(uid, product){
 export function clearRecentItems(uid){
   try { localStorage.removeItem(RECENT_KEY_PREFIX + (uid || 'guest')); } catch {}
 }
+
+const MY_ZONE_KEY = 'hc-my-campus-zone';
+
+export function readMyZone(){
+  try { return String(localStorage.getItem(MY_ZONE_KEY) || '').trim(); } catch { return ''; }
+}
+
+export function saveMyZone(zone){
+  const clean = String(zone || '').trim();
+  try {
+    if (clean) localStorage.setItem(MY_ZONE_KEY, clean);
+    else localStorage.removeItem(MY_ZONE_KEY);
+  } catch {}
+  return clean;
+}

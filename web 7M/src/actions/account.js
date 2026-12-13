@@ -13,11 +13,12 @@
 //                   何时走这条：state.config.auth_mode === 'client_kdf'。
 // 详见 `core/pbkdf2.js` 顶部注释。
 
-import { $, toast } from '../core/dom.js';
+import { $, e, toast } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { api } from '../core/http.js';
 import { go, render } from '../core/nav.js';
-import { confirmDialog } from '../core/shell.js';
+import { confirmDialog, modal, closeModal } from '../core/shell.js';
+import { field } from '../components/forms.js';
 import { loginModal, trialLoginModal, changePasswordModal, recoveryNotice, setLogin, clearAccount } from '../auth/login.js';
 import { pbkdf2Hex, randomSaltHex } from '../core/pbkdf2.js';
 
@@ -69,6 +70,38 @@ export const clicks = {
   'copy-recovery': async () => {
     await navigator.clipboard.writeText($('#recovery-code').textContent);
     toast('已复制，请私下保存');
+  },
+
+  'campus-verify': async () => {
+    const st = await api('/verify/campus');
+    if (st.verified) {
+      modal(`<h2>在校生身份已核验</h2><p class="muted">你的主页与发布的全部商品均已点亮「已认证在校生」徽章，交易可信度更高。</p><div class="dialog-actions"><button type="button" class="btn primary" data-action="close-modal">我知道了</button></div>`);
+      return;
+    }
+    if (st.pending) {
+      modal(`<h2>认证申请审核中</h2><p class="muted">你的在校生认证工单 #${st.ticket?.id || ''} 正在等待客服核验，结果会通过站内通知发送给你。</p><div class="dialog-actions"><button type="button" class="btn primary" data-action="close-modal">好的</button></div>`);
+      return;
+    }
+    modal(`<h2>申请在校生身份核验</h2>
+      <p class="muted">通过审核后点亮「已认证在校生」专属徽章。仅用于校内身份核验，请勿提交身份证原件或敏感密码。</p>
+      <form id="campus-verify-form">
+        ${field('学院、班级或学号后四位说明 *', 'student_hint', 'text', '', 'required maxlength="80" placeholder="例如：计算机工程学院 23计科2班 学号尾号 0418"')}
+        ${field('校园邮箱（选填）', 'campus_email', 'email', '', 'maxlength="80" placeholder="可选填写学校邮箱加速审核"')}
+        <button class="btn primary full">提交核验申请</button>
+      </form>`);
+  },
+
+  'my-follows': async () => {
+    const list = await api('/follows');
+    modal(`<h2>我关注的校园卖家 <small>${list.length} 人</small></h2>
+      <p class="muted">对方上架新闲置时，系统会自动在消息通知里提醒你。</p>
+      ${list.length ? `<div class="follows-list">${list.map(s => `<div class="follow-row">
+        <a href="/profile/${s.seller_id}" data-go="profile/${s.seller_id}" class="follow-main">
+          <b>${e(s.nickname)}${s.campus_verified?'<span class="campus-badge is-verified">已认证</span>':''}</b>
+          <small>${e(s.college)} · 在售 ${s.available_count} 件${s.latest_product?` · 最新：${e(s.latest_product.title)}`:''}</small>
+        </a>
+        <button type="button" class="btn ghost sm" data-action="toggle-follow" data-id="${s.seller_id}" data-on="false">取关</button>
+      </div>`).join('')}</div>` : '<p class="muted">还没有关注任何同学。在商品详情或同学主页点「+ 关注」即可追踪毕业清仓与教材上新。</p>'}`);
   }
 };
 
@@ -112,6 +145,13 @@ export const submits = {
   'profile-form': async ({ d }) => {
     state.me = await api('/me', d);
     toast('资料已保存');
+    await render();
+  },
+
+  'campus-verify-form': async ({ d }) => {
+    const r = await api('/verify/campus', { student_hint: d.student_hint, campus_email: d.campus_email || '' });
+    closeModal();
+    toast(`认证申请已提交（工单 #${r.ticket_id}），审核结果将站内通知你`);
     await render();
   }
 };

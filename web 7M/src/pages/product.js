@@ -4,7 +4,7 @@
 // 业务规则不变：金额整数分、状态名、演示图标注、审核提示、管理下架入口都保持原样。
 
 import { $, e, icon, initialChar } from '../core/dom.js';
-import { money, activeAgo } from '../core/format.js';
+import { money, activeAgo, date } from '../core/format.js';
 import { state, statusNames } from '../core/state.js';
 import { api } from '../core/http.js';
 import { shell } from '../core/shell.js';
@@ -65,8 +65,27 @@ export async function product(id){
   const isDemoSprite = demoPhoto(p) !== null;
   const activity = activeAgo(p.refreshed_at || p.created, { recentOnly: true });
   const verifiedBadge = (p.seller_verified || p.campus_verified)
-    ? '<span class="campus-badge is-verified" data-campus-badge>校园认证</span>'
+    ? '<span class="campus-badge is-verified" data-campus-badge>已认证在校生</span>'
     : '<span class="campus-badge" data-campus-badge>校内认证试点</span>';
+  const warmBadge = p.warm_senior ? '<span class="campus-badge is-warm">暖心学长</span>' : '';
+  const rep = p.reputation || {};
+  const repParts = [
+    `已成交 ${Number(rep.sold_count || 0)} 件`,
+    rep.good_rate != null ? `好评率 ${rep.good_rate}%` : '新晋卖家',
+    rep.avg_reply_min ? `平均 ${rep.avg_reply_min} 分钟内回复` : '',
+    Number(rep.no_show_count || 0) > 0 ? `近30天爽约 ${rep.no_show_count} 次` : '',
+  ].filter(Boolean).join(' · ');
+  const qaList = Array.isArray(p.qa) ? p.qa : [];
+  const qaSection = `<section class="panel qa-section" aria-label="商品公开问答">
+    <div class="section-heading"><h2>商品公开问答 <small>${qaList.length} 条</small></h2><span class="muted">问过的问题公开展示，大家不用反复私聊</span></div>
+    ${qaList.length ? `<div class="qa-list">${qaList.map(q => `<article class="qa-item">
+      <div class="qa-q"><span class="qa-tag q">问</span><div class="qa-body"><b>${e(q.nickname || '同学')}</b><p>${e(q.question)}</p><small>${date(q.created)}</small></div></div>
+      ${q.answer
+        ? `<div class="qa-a"><span class="qa-tag a">答</span><div class="qa-body"><b>卖家公开回复</b><p>${e(q.answer)}</p><small>${date(q.answered_at || q.created)}</small></div></div>`
+        : (isSeller ? `<div class="qa-reply-bar"><button type="button" class="btn secondary sm" data-action="reply-qa" data-id="${p.id}" data-qid="${e(q.id)}">公开回复此提问</button></div>` : '<p class="qa-wait muted">等待卖家回复中…</p>')}
+    </article>`).join('')}</div>` : '<p class="muted qa-empty">还没有同学提问，关于成色、配件或面交时间都可以公开问卖家。</p>'}
+    ${!isSeller && available ? `<form id="qa-ask-form" class="qa-form" data-id="${p.id}"><input type="text" name="question" required minlength="2" maxlength="200" placeholder="问问卖家：比如还有没有配件？哪栋楼方便面交？"><button type="submit" class="btn primary sm">公开提问</button></form>` : ''}
+  </section>`;
   const zoomData = !isDemoSprite && thumbs.length ? ` data-action="zoom-photo" data-title="${e(p.title)}" data-photos="${e(JSON.stringify(thumbs.map(x => x.url)))}" data-current-index="0"` : '';
   const angleName = x => ({front:'正面', side:'侧面', top:'顶部', extra:'细节'}[x.angle] || '细节');
   const statusLabel = statusNames[p.status] || '不可购买';
@@ -86,11 +105,16 @@ export async function product(id){
     <h1>${e(p.title)}</h1>
     <p class="muted">${e(editionLine(p))}</p>
     <div class="detail-price">${priceLabel(p)}</div>
-    <a class="seller-box" href="/profile/${p.seller_id}" data-go="profile/${p.seller_id}"><span class="avatar large">${e(initialChar(p.nickname))}</span><span><b>${e(p.nickname)}${verifiedBadge}${p.seller_trusted ? '<span class="trusted-tag">诚信卖家</span>' : ''}</b><small>${e(p.seller_college)} · 信誉 ${p.score}/100${activity ? ' · ' + e(activity) : ''}</small></span>${icon('arrow')}</a>
+    <div class="seller-row-wrap">
+      <a class="seller-box" href="/profile/${p.seller_id}" data-go="profile/${p.seller_id}"><span class="avatar large">${e(initialChar(p.nickname))}</span><span><b>${e(p.nickname)}${verifiedBadge}${warmBadge}${p.seller_trusted ? '<span class="trusted-tag">诚信卖家</span>' : ''}</b><small>${e(p.seller_college)} · 信誉 ${p.score}/100${activity ? ' · ' + e(activity) : ''}</small><small class="seller-rep-line">${e(repParts)}</small></span>${icon('arrow')}</a>
+      ${!isSeller ? `<button type="button" class="btn ${p.following ? 'secondary' : 'primary'} sm seller-follow-btn" data-action="toggle-follow" data-id="${p.seller_id}" data-on="${!p.following}">${p.following ? '已关注' : '+ 关注卖家'}</button>` : ''}
+    </div>
     <div class="facts">
       <div><span>自提 / 交付区域</span><b class="fact-region">${icon('pin')}${e(p.region)}</b></div>
       <div><span>购买时间</span><b>${e(p.bought || '未确认')}</b></div>
       <div><span>成色</span><b>${e(p.condition || '见实拍与介绍')}</b></div>
+      ${p.grade_term ? `<div><span>适用学期</span><b>${e(p.grade_term)}</b></div>` : ''}
+      ${p.bundle_tag ? `<div><span>打包/清仓</span><b>${e(p.bundle_note || '支持同卖家多件打包带走')}</b></div>` : ''}
       ${p.category === 'books' ? `<div><span>笔记</span><b>${e(p.notes)}</b></div><div><span>缺页</span><b>${e(p.missing)}</b></div><div><span>附件</span><b>${e(p.accessories)}</b></div>` : ''}
     </div>
     <h3>卖家介绍</h3>
@@ -99,7 +123,7 @@ export async function product(id){
     <div class="notice">${icon('check')} 交付时请核对版次、笔记、缺页和附件。三视图不等于正版鉴定；本平台不承诺包赔。</div>
     ${p.under_review ? `<div class="notice review">${icon('clock')}<span><b>该商品正在人工复核</b><p>复核期间可以正常浏览，但建议先联系客服确认后再下单；若确认违规将被下架。</p></span></div>` : ''}
     ${p.original_price ? `<div class="estimate">同类闲置常见成交 ¥${money(Math.round(p.original_price*.15))}—${money(Math.round(p.original_price*.5))}<small>按原价折旧粗略估算，只作比价参考，不代表平台定价或成交保证。</small></div>` : ''}
-    ${isSeller && available ? `<div class="detail-actions seller-quick-bar"><button class="btn primary" data-action="polish" data-id="${p.id}">${icon('refresh')}一键擦亮</button><button class="btn secondary" data-action="mark-sold" data-id="${p.id}">${icon('check')}标记已出</button><button class="btn secondary" data-action="delist" data-id="${p.id}">${icon('down')}下架</button></div>` : ''}
+    ${isSeller && available ? `<div class="detail-actions seller-quick-bar"><button class="btn primary" data-action="polish" data-id="${p.id}">${icon('refresh')}一键擦亮</button><button class="btn secondary" data-action="quick-price" data-id="${p.id}" data-price="${(p.price/100).toFixed(2)}">快速调价</button><button class="btn secondary" data-action="mark-sold" data-id="${p.id}">${icon('check')}标记已出</button><button class="btn secondary" data-action="delist" data-id="${p.id}">${icon('down')}下架</button></div>` : ''}
     ${!isSeller ? `<div class="detail-primary-cta">
       <button class="btn primary buy-now${available ? '' : ' is-sold-disabled'}" data-action="unlock-contact" data-id="${p.id}" ${available ? '' : 'disabled'}>${icon('message')}${e(contactBtnLabel)}</button>
       <button class="btn secondary buy-order-btn${available ? '' : ' is-sold-disabled'}" data-action="buy-now" data-id="${p.id}" ${available ? '' : 'disabled'}>${available ? '立即下单' : e(closedBuyLabel)}</button>
@@ -118,6 +142,7 @@ export async function product(id){
     </div>
   </section>
 </div>
+${qaSection}
 <div data-product-recommendations></div>
 <div class="product-mobile-bar" role="region" aria-label="快捷交易操作">
   ${isSeller && available ? `

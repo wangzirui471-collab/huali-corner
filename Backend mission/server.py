@@ -136,8 +136,10 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/auth/login' and method=='POST':return self.respond(m.login_password(data.get('phone'),data.get('password')) if m.trial else m.login(data.get('phone'),data.get('code')))
             if p=='/api/auth/register' and method=='POST':return self.respond(m.register_password(data.get('phone'),data.get('password'),data.get('nickname'),data.get('college'),data.get('grade'),data.get('major')))
             if p=='/api/auth/recover' and method=='POST':return self.respond(m.recover_password(data.get('phone'),data.get('recovery_code'),data.get('new_password')))
+            if p=='/api/campaign' and method=='GET':return self.respond(m.get_campaign())
             if p=='/api/products' and method=='GET':return self.respond(m.products(self.optional_user(),query))
             if p=='/api/product' and method=='GET':return self.respond(m.product(int(query['id']),self.optional_user()))
+            if p=='/api/product/qa' and method=='GET':return self.respond(m.product_qa(int(query['id'])))
             if p=='/api/profile' and method=='GET':
                 client_ip=self.client_address[0]
                 if self.server.trust_proxy:
@@ -155,9 +157,14 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     public={'id':profile['id'],'nickname':profile['nickname'],'college':profile['college'],'major':'','education':'','bio':'','score':profile['score'],'avatar_url':profile['avatar_url']}
                 public['trusted']=m.trusted_map([who]).get(who,False)
+                rep=m.seller_reputation(who)
+                public['reputation']=rep
+                public['campus_verified']=rep['campus_verified']
+                public['warm_senior']=rep['warm_senior']
+                public['following']=m.is_following(viewer,who) if viewer else False
                 return self.respond({'user':public,'products':m.products(viewer,{'seller':str(who)})})
-            if p=='/api/posts' and method=='GET':return self.respond(m.posts(query.get('topic',''),query.get('limit','20'),query.get('offset','0'),query))
-            if p=='/api/comments' and method=='GET':return self.respond(m.comments(int(query['id']),query.get('before'),query.get('limit',100),query.get('after'),query.get('order','desc')))
+            if p=='/api/posts' and method=='GET':return self.respond(m.posts(query.get('topic',''),query.get('limit','20'),query.get('offset','0'),query,self.optional_user()))
+            if p=='/api/comments' and method=='GET':return self.respond(m.comments(int(query['id']),query.get('before'),query.get('limit',100),query.get('after'),query.get('order','desc'),self.optional_user()))
             if p=='/api/wants' and method=='GET':return self.respond(m.wants(self.optional_user(),query.get('q',''),query.get('limit',50),query.get('offset',0)))
             if p=='/api/want' and method=='GET':return self.respond(m.want(self.optional_user(),int(query['id'])))
             if p.startswith('/media/ua_'):
@@ -219,6 +226,10 @@ class Handler(BaseHTTPRequestHandler):
                 # 个人页的「诚信客户」pill 读这个字段；它和商品卡上的标签
                 # 必须来自同一套判定（发布≥10 + 至少1笔交付 + 全按时 + 无退款）。
                 me['trusted']=m.trusted_map([u]).get(u,False)
+                vstate=m.campus_verify_status(u)
+                me['campus_verified']=vstate['verified']
+                me['verify_pending']=vstate['pending']
+                me['reputation']=m.seller_reputation(u)
                 return self.respond(me)
             if p=='/api/auth/logout':m.logout(self.token());return self.respond({'ok':True})
             if p=='/api/auth/deactivate' and method=='POST':return self.respond(m.deactivate(u))
@@ -230,6 +241,23 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/product/status' and method=='POST':return self.respond(m.set_product_status(u,int(data['id']),data['action']))
             if p=='/api/product/polish' and method=='POST':return self.respond(m.polish_product(u,int(data['id'])))
             if p=='/api/product/mark-sold' and method=='POST':return self.respond(m.mark_product_sold(u,int(data['id'])))
+            if p=='/api/product/price' and method=='POST':return self.respond(m.update_product_price(u,int(data['id']),data.get('price')))
+            if p=='/api/product/qa' and method=='POST':return self.respond(m.ask_product_qa(u,int(data['id']),data.get('question','')))
+            if p=='/api/product/qa/answer' and method=='POST':return self.respond(m.answer_product_qa(u,int(data['id']),data.get('qa_id',''),data.get('answer','')))
+            if p=='/api/ai/recognize-photo' and method=='POST':return self.respond(m.ai_recognize_photo(u,data))
+            if p=='/api/follows' and method=='GET':return self.respond(m.follows(u))
+            if p=='/api/follow' and method=='POST':return self.respond(m.toggle_follow(u,int(data['seller_id']),bool(data.get('on',True))))
+            if p=='/api/verify/campus':
+                return self.respond(m.campus_verify_status(u) if method=='GET' else m.apply_campus_verify(u,data))
+            if p=='/api/order/handover-code' and method=='GET':return self.respond(m.order_handover_code(u,int(query['id'])))
+            if p=='/api/order/verify-code' and method=='POST':return self.respond(m.verify_handover_code(u,int(data['id']),data.get('code','')))
+            if p=='/api/order/no-show' and method=='POST':return self.respond(m.report_no_show(u,int(data['id']),data.get('reason','')))
+            if p=='/api/messages/search' and method=='GET':return self.respond(m.search_messages(u,query.get('q',''),query.get('limit',30)))
+            if p=='/api/admin/campaign' and method=='POST':return self.respond(m.set_campaign(u,data))
+            if p=='/api/admin/analytics' and method=='GET':return self.respond(m.admin_analytics(u))
+            if p=='/api/admin/verify/campus' and method=='POST':return self.respond(m.review_campus_verify(u,int(data['ticket_id']),bool(data.get('approved',True)),data.get('reason','')))
+            if p=='/api/pet/prefs' and method=='GET':return self.respond(m.get_pet_prefs(u))
+            if p=='/api/pet/prefs/save' and method=='POST':return self.respond(m.save_pet_prefs(u,data))
             if p=='/api/product/contact':
                 if method=='GET':
                     client_ip=self.client_address[0]

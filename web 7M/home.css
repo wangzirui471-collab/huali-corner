@@ -1197,3 +1197,165 @@ html[data-theme="dark"] .home-cta { background: #19241f; border-color: #2b3a32; 
 html[data-theme="dark"] .home-cta-copy strong { color: #eef5f1; }
 html[data-theme="dark"] .home-cta-copy p,
 html[data-theme="dark"] .home-cta-copy small { color: #b4c7bc; }
+
+
+/* === 20项校园交易增长与体验扩展模块统一样式（含夜间深色与移动端适配） === */
+.campaign-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 14px 18px; margin: 10px 0 14px; border-radius: 16px;
+  background: linear-gradient(125deg, #e7f4ec 0%, #f3f9f5 62%, #e9f2fe 100%);
+  border: 1px solid #cbe3d4;
+}
+.campaign-copy { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.campaign-badge {
+  display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px;
+  background: #1b6b46; color: #fff; font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.campaign-copy strong { font-size: 15px; color: #163125; }
+.campaign-copy p { margin: 0; font-size: 13px; color: #476255; width: 100%; }
+
+.campus-badge.is-warm {
+  background: #fff3e0; color: #b55309; border: 1px solid #f6d3a3;
+}
+.mini-tag.near-pill { background: #e3f5eb; color: #15623d; font-weight: 600; }
+.mini-tag.bundle-pill { background: #fef3e2; color: #a85508; font-weight: 600; }
+.mini-tag.term-pill { background: #eaf1fe; color: #2452a6; font-weight: 600; }
+
+.seller-row-wrap {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.seller-row-wrap .seller-box { flex: 1 1 240px; min-width: 0; }
+.seller-rep-line { display: block; color: #2c6d4d; font-weight: 500; margin-top: 2px; }
+.seller-follow-btn { flex: none; white-space: nowrap; }
+
+.qa-section { margin-top: 18px; }
+.qa-list { display: flex; flex-direction: column; gap: 12px; margin: 12px 0 14px; }
+.qa-item {
+  padding: 12px 14px; border-radius: 12px;
+  background: var(--surface-soft, #f6f8f5); border: 1px solid var(--border, #e5ebe6);
+}
+.qa-q, .qa-a { display: flex; align-items: flex-start; gap: 10px; }
+.qa-a { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--border, #dde5df); }
+.qa-tag {
+  flex: none; width: 22px; height: 22px; border-radius: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: #fff; margin-top: 1px;
+}
+.qa-tag.q { background: #2663a8; }
+.qa-tag.a { background: #1d6b47; }
+.qa-body { min-width: 0; flex: 1; }
+.qa-body b { font-size: 13px; display: block; margin-bottom: 2px; }
+.qa-body p { margin: 0 0 4px; font-size: 14px; line-height: 1.55; word-break: break-word; }
+.qa-body small { font-size: 12px; color: var(--muted, #62726a); }
+.qa-reply-bar { margin-top: 8px; padding-left: 32px; }
+.qa-wait { margin: 6px 0 0; padding-left: 32px; font-size: 12px; }
+.qa-form { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.qa-form input {
+  flex: 1; min-width: 0; height: 40px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--border, #d5dfd8); background: var(--surface, #fff); color: inherit;
+}
+
+.smart-photo-bar {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  margin-top: 12px; padding: 10px 12px; border-radius: 12px;
+  background: #f1f7f3; border: 1px dashed #b9d7c5;
+}
+.smart-photo-bar input {
+  flex: 1 1 200px; height: 36px; padding: 0 10px; border-radius: 8px;
+  border: 1px solid #cfe0d6; background: #fff; color: inherit;
+}
+.bundle-box {
+  margin-top: 12px; padding: 12px 14px; border-radius: 12px;
+  background: #faf8f2; border: 1px solid #eadfc8; display: flex; flex-direction: column; gap: 8px;
+}
+.bundle-check {
+  display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; cursor: pointer;
+}
+.bundle-check input[type="checkbox"] { width: 17px; height: 17px; accent-color: #1d6b47; }
+
+.zone-pick-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+
+.handover-pin-box {
+  margin: 14px 0; padding: 18px; border-radius: 14px; text-align: center;
+  background: linear-gradient(135deg, #ecf7f1, #f6fbf8); border: 1px solid #c5e2d2;
+}
+.handover-pin-box strong {
+  display: block; font-size: 38px; letter-spacing: 0.28em; font-weight: 800; color: #165d3b;
+}
+.handover-pin-box small { display: block; margin-top: 6px; color: #4a6357; font-size: 13px; }
+.handover-checklist {
+  margin: 12px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px;
+  font-size: 13px; color: var(--muted, #4e5f56);
+}
+
+.profile-rep-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.profile-rep-line small { color: var(--muted, #5c6e65); font-size: 13px; }
+.profile-card-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.follows-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; max-height: 55vh; overflow: auto; }
+.follow-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; border-radius: 12px; background: var(--surface-soft, #f6f8f5);
+  border: 1px solid var(--border, #e5ebe6);
+}
+.follow-main { text-decoration: none; color: inherit; min-width: 0; flex: 1; }
+.follow-main b { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.follow-main small { display: block; color: var(--muted, #62726a); font-size: 12px; margin-top: 2px; }
+
+.community-topic-bar {
+  display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px;
+}
+
+.chat-search-results { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; max-height: 52vh; overflow: auto; }
+.chat-search-hit {
+  width: 100%; text-align: left; padding: 10px 12px; border-radius: 10px; cursor: pointer;
+  background: var(--surface-soft, #f6f8f5); border: 1px solid var(--border, #e2e9e4); color: inherit;
+}
+.chat-search-hit:hover { border-color: #1d6b47; }
+.chat-search-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 4px; }
+.chat-search-hit p { margin: 0; font-size: 13px; line-height: 1.45; word-break: break-word; }
+
+.growth-campaign-form { display: flex; flex-direction: column; gap: 12px; }
+.gap-tag-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.gap-tag {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+  background: #f5f2e9; border: 1px solid #e3d9c0; font-size: 13px;
+}
+.gap-tag em { font-style: normal; font-size: 12px; color: #8c5a10; }
+
+/* 夜间深色模式适配 */
+html[data-theme="dark"] .campaign-banner {
+  background: linear-gradient(125deg, #1b2c24 0%, #1d2622 65%, #1b2431 100%);
+  border-color: #2f4b3d;
+}
+html[data-theme="dark"] .campaign-copy strong { color: #e8f3ec; }
+html[data-theme="dark"] .campaign-copy p { color: #b5c9be; }
+html[data-theme="dark"] .campus-badge.is-warm { background: #382814; color: #f6ba6a; border-color: #6b491c; }
+html[data-theme="dark"] .mini-tag.near-pill { background: #1c3a2b; color: #7ee2ab; }
+html[data-theme="dark"] .mini-tag.bundle-pill { background: #3b2a16; color: #f5bc70; }
+html[data-theme="dark"] .mini-tag.term-pill { background: #1e2c44; color: #8eb9ff; }
+html[data-theme="dark"] .seller-rep-line { color: #87d6ab; }
+html[data-theme="dark"] .qa-item,
+html[data-theme="dark"] .follow-row,
+html[data-theme="dark"] .chat-search-hit {
+  background: #1d2420; border-color: #2e3a34; color: #e4ede8;
+}
+html[data-theme="dark"] .qa-a { border-top-color: #324039; }
+html[data-theme="dark"] .qa-form input,
+html[data-theme="dark"] .smart-photo-bar input {
+  background: #171d1a; border-color: #324039; color: #edf4f0;
+}
+html[data-theme="dark"] .smart-photo-bar { background: #1b2721; border-color: #314b3d; }
+html[data-theme="dark"] .bundle-box { background: #26231b; border-color: #48402c; color: #ebe6d8; }
+html[data-theme="dark"] .handover-pin-box { background: #192b22; border-color: #2d4e3d; }
+html[data-theme="dark"] .handover-pin-box strong { color: #7ee2ab; }
+html[data-theme="dark"] .handover-pin-box small { color: #b5c9be; }
+html[data-theme="dark"] .gap-tag { background: #2a261c; border-color: #4e442c; color: #efe7d5; }
+html[data-theme="dark"] .gap-tag em { color: #f2be6b; }
+
+@media (max-width: 720px) {
+  .campaign-banner { flex-direction: column; align-items: flex-start; padding: 12px 14px; }
+  .qa-form { flex-direction: column; align-items: stretch; }
+  .seller-row-wrap { flex-direction: column; align-items: stretch; }
+  .seller-follow-btn { width: 100%; }
+}
