@@ -1,3 +1,4 @@
+import {fillBulletins} from './operations.js';
 import {routePath} from '../core/route-path.js';
 'use strict';
 // 页面层 · 逛逛（首页）与收藏模板
@@ -238,6 +239,107 @@ function liveTicker(box) {
   next();
 }
 
+function mountNightBanner(root) {
+  const banner = root.querySelector('.night-entry-banner');
+  const canvas = banner?.querySelector('.night-entry-sky');
+  const ctx = canvas?.getContext?.('2d');
+  if (!banner || !canvas || !ctx) return;
+  const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const ac = new AbortController();
+  let w = 0, h = 0, raf = 0, pointer = null, prev = performance.now();
+  const stars = Array.from({ length: 38 }, (_, i) => ({
+    ox: Math.random(), oy: Math.random(), x: 0, y: 0,
+    vx: (Math.random() - .5) * .018, vy: (Math.random() - .5) * .026,
+    r: i % 7 === 0 ? 2.1 : .9 + Math.random() * .9, phase: i * 1.9, power: 0,
+  }));
+
+  function measure() {
+    const rect = banner.getBoundingClientRect?.() || { width: 680, height: 92 };
+    w = Math.max(240, Math.round(rect.width || 680));
+    h = Math.max(76, Math.round(rect.height || 92));
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = w * ratio;
+    canvas.height = h * ratio;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    for (const s of stars) {
+      if (!s.x && !s.y) { s.x = s.ox * w; s.y = s.oy * h; }
+    }
+  }
+
+  function cleanup() {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    ac.abort();
+  }
+
+  function frame(now) {
+    if (!canvas.isConnected) { cleanup(); return; }
+    const dt = Math.min(40, Math.max(0, now - prev)) / 1000;
+    prev = now;
+    ctx.clearRect(0, 0, w, h);
+    const active = [];
+    const radius = 125;
+    for (const s of stars) {
+      if (!reduce) {
+        s.ox = (s.ox + s.vx * dt + 1) % 1;
+        s.oy = (s.oy + s.vy * dt + 1) % 1;
+      }
+      const bx = s.ox * w, by = s.oy * h;
+      const dist = pointer ? Math.hypot(pointer.x - bx, pointer.y - by) : Infinity;
+      const want = pointer && !reduce ? Math.max(0, 1 - dist / radius) : 0;
+      s.power = reduce ? 0 : s.power + (want - s.power) * Math.min(1, dt * 11);
+      if (pointer && want > 0 && !reduce) {
+        s.x += (bx + (pointer.x - bx) * want * .18 - s.x) * Math.min(1, dt * 9);
+        s.y += (by + (pointer.y - by) * want * .18 - s.y) * Math.min(1, dt * 9);
+      } else {
+        s.x += (bx - s.x) * (reduce ? 1 : Math.min(1, dt * 8));
+        s.y += (by - s.y) * (reduce ? 1 : Math.min(1, dt * 8));
+      }
+      if (s.power > .03) active.push(s);
+      ctx.fillStyle = s.power > .2 ? '#f3ff8c' : `rgba(214,232,255,${reduce ? .65 : .45 + .3 * Math.sin(now * .002 + s.phase)})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r + s.power * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < active.length; i++) {
+      const a = active[i];
+      if (pointer && a.power > .18) {
+        ctx.strokeStyle = `rgba(218,242,255,${a.power * .62})`;
+        ctx.lineWidth = .9;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(pointer.x, pointer.y); ctx.stroke();
+      }
+      for (let j = 0; j < i; j++) {
+        const b = active[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < 92) {
+          ctx.strokeStyle = `rgba(218,242,255,${Math.min(a.power, b.power) * (1 - d / 92) * .75})`;
+          ctx.lineWidth = .8;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        }
+      }
+    }
+    if (!reduce && !document.hidden) raf = requestAnimationFrame(frame);
+  }
+
+  measure();
+  frame(performance.now());
+  if (!reduce) {
+    banner.addEventListener('pointermove', ev => {
+      const r = banner.getBoundingClientRect();
+      pointer = { x: ev.clientX - r.left, y: ev.clientY - r.top };
+    }, { signal: ac.signal });
+    const release = () => { pointer = null; };
+    banner.addEventListener('pointerleave', release, { signal: ac.signal });
+    banner.addEventListener('pointercancel', release, { signal: ac.signal });
+    window.addEventListener('resize', measure, { signal: ac.signal });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && !raf && canvas.isConnected) {
+        prev = performance.now();
+        raf = requestAnimationFrame(frame);
+      }
+    }, { signal: ac.signal });
+  }
+}
+
 export async function home(favorite=false){
   const epoch=state.renderId, token=state.token;
 
@@ -260,7 +362,7 @@ export async function home(favorite=false){
   const welcomeStrip = showGuide ? `<section class="welcome-guide-bar is-compact" id="welcome-guide-bar" aria-label="新同学十秒引导">
     <div class="welcome-guide-main">
       <strong>安全面交提示</strong>
-      <p>优先选教学楼/图书馆/宿舍楼下公共区交接，数码当面验机后再付款核对确认码。</p>
+      <p>${e(state.config?.trade_notice || '优先选教学楼/图书馆/宿舍楼下公共区交接，数码当面验机后再付款核对确认码。')}</p>
     </div>
     <div class="welcome-guide-actions">
       <button type="button" class="btn primary sm" data-action="set-my-zone">选我的片区</button>
@@ -268,7 +370,19 @@ export async function home(favorite=false){
     </div>
   </section>` : '';
 
-  shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${head}${!favorite && state.config?.platform_pro ? '<div class="campus-ticker" hidden></div>' : ''}${welcomeStrip}${favorite?'':gradeRecommendBar()}${favorite?'':'<div data-home-campaign></div>'}${favorite?'':navigation()}${favorite?'':quickBar()}
+  const nightBanner = (!favorite && state.config?.night_market_enabled !== false)
+    ? `<section class="night-entry-banner" aria-label="转角夜市盲袋入口">
+        <canvas class="night-entry-sky" aria-hidden="true"></canvas>
+        <div class="night-entry-copy">
+          <span class="night-entry-badge">✦ 校园夜间互动</span>
+          <strong>转角夜市 · 拆开今晚盲袋</strong>
+          <p>${e(state.config?.night_market_slogan || '今晚拆个校园盲袋，看看同学刚上架的好物。')}</p>
+        </div>
+        <a class="night-entry-cta" href="/assets/night-market/index.html">拆盲袋逛夜市 ↗</a>
+      </section>`
+    : '';
+
+  shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${!favorite && state.config?.operations_desk ? '<div data-notices></div>' : ''}${head}${nightBanner}${!favorite && state.config?.platform_pro ? '<div class="campus-ticker" hidden></div>' : ''}${welcomeStrip}${favorite?'':gradeRecommendBar()}${favorite?'':'<div data-home-campaign></div>'}${favorite?'':navigation()}${favorite?'':quickBar()}
     <div data-home-catalog aria-busy="true">${skeletonGrid(8)}</div>
     ${favorite?'':recentRail()}
     ${favorite?'':`<section class="home-cta"><div class="home-cta-copy"><small>好物循环 · 校园流转</small><strong>你闲置的，正是别人需要的。</strong><p>发布一本旧书、一盏台灯，让好物在校园里继续传递。</p></div><button class="btn primary" data-go="publish">${icon('plus')}发布我的闲置</button>${CTA_ART}</section>`}
@@ -276,6 +390,9 @@ export async function home(favorite=false){
   const root = $('.home-page');
   const catalog = root.querySelector('[data-home-catalog]');
   mountHomeHero(root);
+  mountNightBanner(root);
+  const notices=root.querySelector('[data-notices]');
+  if(notices) fillBulletins(notices);
   const ticker = root.querySelector('.campus-ticker');
   if (ticker) liveTicker(ticker);
   if (!favorite && !window.HUALI_STATIC_DEMO) {

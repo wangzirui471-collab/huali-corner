@@ -26,10 +26,16 @@ import { api } from '../core/http.js';
 import { shell, heading } from '../core/shell.js';
 import { needLogin } from '../auth/login.js';
 
+import { bulletinDesk, followDesk, ordersDesk, opsCenterDesk } from './operations.js';
+
 const SECTIONS = [
   ['overview', '概览', 'home'],
   ['dashboard', '经营大屏与风控', 'chart'],
   ['growth', '运营看盘', 'tag'],
+  ['orders', '全站订单', 'bag'],
+  ['follow', '订单跟进', 'clock'],
+  ['bulletins', '公告排期', 'message'],
+  ['ops', '运维配置', 'shield'],
   ['people', '人员与权限', 'user'],
   ['shops', '店铺处置', 'bag'],
   ['words', '敏感词库', 'shield'],
@@ -38,13 +44,17 @@ const SECTIONS = [
 ];
 
 const BLURBS = {
+  orders: '按状态或关键词查询全站订单，核对商品明细、账本流水、工单与内部跟进记录。',
+  follow:'认领逾期和争议订单，记录进展。内部记录仅管理员可见，不改变订单状态或资金。',
+  bulletins:'按校区安排首页消息和夜市入口，到期自动结束。',
+  ops: '调整客服值班时段、首页安全面交提示与夜市开关，并管理数据归档与系统清理。',
   overview: '只放需要管理员决定的事：谁在岗、哪些店铺要整体处置、词库有没有要补的。',
   dashboard: '实时可视化经营趋势大屏、各学院交易热力、全链路反欺诈风控雷达，以及开学季/期末/毕业季自动定时专题排期。',
   growth: '查看近 7 天校园交易漏斗与搜不到货的热词缺口，一键配置首页活动专题，审批在校生身份核验。',
   people: '建号、停用、重置密码、强制下线。每一步都留审计，谁给谁开了权限都能查。',
   shops: '整店导流的处置入口：一次下架该卖家全部在售商品，只留一条审计和一条通知。',
   words: '改词条立即生效，不用改代码也不用重启。改动写在数据目录，不污染仓库。',
-  audit: '客服只能看到自己经手的记录；管理员可按人、类型、时间筛选并导出 CSV。',
+  audit: '客服只能看到自己经手的记录；管理员可按人、类型、时间筛选并导出表格。',
   ai: 'AI 开关、每日额度、权限矩阵与用量；API Key 由开发者在环境变量/Worker secret 中配置，不在网页里保存。'
 };
 
@@ -61,6 +71,7 @@ const AUDIT_LABELS = {
   moderation: '内容处置', appointment: '任命群管理员', ticket_claim: '认领工单',
   ticket_refund: '同意退款', ticket_reject: '驳回工单', ticket_resolved: '结案',
   ticket_review: '提交复核', dossier_view: '查阅用户档案',
+  ops_follow:'订单跟进', ops_bulletin:'公告管理', ops_settings:'平台配置调整', ops_backup:'手动数据归档', ops_cleanup:'清理过期数据',
   product_moderate: '平台处置商品', product_review: '审核商品',
   role_change: '角色变更', operator_password_reset: '重置密码', ai_config: 'AI 客服设置',
   staff_create: '新建运营账号', staff_disable: '停用账号', staff_enable: '启用账号',
@@ -108,7 +119,7 @@ function deskShell(section, title, desc, body) {
 }
 
 function deskNav(active) {
-  return `<nav class="desk-nav" aria-label="管理员工作台分区"><span class="desk-nav-label">管理员</span>${SECTIONS.map(([key, label, ic]) =>
+  return `<nav class="desk-nav" aria-label="管理员工作台分区"><span class="desk-nav-label">管理员</span>${SECTIONS.filter(([k])=>state.config?.operations_desk || !['follow','bulletins','orders','ops'].includes(k)).map(([key, label, ic]) =>
     `<button class="desk-tab ${key === active ? 'active' : ''}" data-go="admin/${key}">${icon(ic)}<span>${label}</span></button>`
   ).join('')}</nav>`;
 }
@@ -170,7 +181,7 @@ function row(tags, search, inner, opts = {}) {
 
 // --- 概览 -----------------------------------------------------------------
 
-function overviewSection({ content, staff, sellers, audit }) {
+function overviewSection({ content, staff, sellers, audit, opsOverview }) {
   const flagged = [...content.messages, ...content.posts];
   const pending = flagged.filter(x => !x.removed).length;
   const online = staff.filter(a => a.online).length;
@@ -184,6 +195,14 @@ function overviewSection({ content, staff, sellers, audit }) {
     ['有货店铺', shops, shops ? '可整店处置' : '当前没有在售商品', 'violet', 'tag', 'admin/shops'],
     ['最近处置', audit.length, '审计里可查全部记录', 'mute', 'list', 'admin/audit']
   ];
+  if (opsOverview) {
+    const f = Number(opsOverview.follow_total) || 0;
+    const b = Number(opsOverview.live_bulletins) || 0;
+    kpis.push(
+      ['待跟进订单', f, f ? '逾期或争议待认领跟进' : '暂无逾期与争议订单', f ? 'warn' : 'ok', 'clock', 'admin/follow'],
+      ['生效中公告', b, b ? '当前正在首页按校区展示' : '暂无生效中的首页公告', 'info', 'message', 'admin/bulletins']
+    );
+  }
 
   const names = Object.fromEntries(staff.map(a => [a.id, a.nickname]));
   return `<div class="kpi-grid">${kpis.map(kpiCard).join('')}</div>
@@ -621,13 +640,28 @@ export async function adminDesk(raw = '') {
 
   let body;
   if (key === 'overview') {
-    const [content, staff, sellers, audit] = await Promise.all([
-      api('/admin/content'), api('/admin/staff'), api('/admin/sellers'), api('/audit?limit=6')
+    const opsPromise = state.config?.operations_desk ? api('/admin/ops-overview').catch(() => null) : Promise.resolve(null);
+    const [content, staff, sellers, audit, opsOverview] = await Promise.all([
+      api('/admin/content'), api('/admin/staff'), api('/admin/sellers'), api('/audit?limit=6'), opsPromise
     ]);
-    body = overviewSection({ content, staff, sellers, audit });
+    body = overviewSection({ content, staff, sellers, audit, opsOverview });
+  } else if (key === 'orders') {
+    const q = new URLSearchParams({
+      status: params.get('status') || 'all',
+      q: params.get('q') || '',
+      page: params.get('page') || '1'
+    });
+    body = ordersDesk(await api('/admin/orders?' + q));
+  } else if (key === 'ops') {
+    body = opsCenterDesk(await api('/admin/platform-settings'));
+  } else if (key === 'bulletins') {
+    body=bulletinDesk(await api('/admin/bulletins'));
+  } else if (key === 'follow') {
+    const q=new URLSearchParams({scope:params.get('scope')||'all',page:params.get('page')||'1'});
+    body=followDesk(await api('/admin/follow?'+q));
   } else if (key === 'dashboard') {
     const tools = state.config?.platform_pro ? `<div class="ops-tools listing-tools">
-      <strong>导出 CSV</strong>
+      <strong>导出表格</strong>
       ${[['summary','运营汇总'],['orders','最近 2000 笔订单'],['colleges','学院统计'],['staff','客服统计']].map(([key,label]) =>
         `<button class="btn secondary sm" data-action="export-csv" data-value="${key}">${label}</button>`).join('')}
       <button class="btn primary sm" data-action="ops-health">系统巡检</button>

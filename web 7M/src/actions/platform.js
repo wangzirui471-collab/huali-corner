@@ -1,10 +1,11 @@
-import { api } from '../core/http.js';
-import { state } from '../core/state.js';
+import { announcement } from '../pages/operations.js';
+import { api, clearListCache } from '../core/http.js';
+import { state, statusNames } from '../core/state.js';
 import { e, toast } from '../core/dom.js';
-import { render } from '../core/nav.js';
+import { go, render } from '../core/nav.js';
 import { modal, closeModal, confirmDialog, promptDialog } from '../core/shell.js';
 import { compressImage } from '../core/image-compress.js';
-import { date } from '../core/format.js';
+import { date, money } from '../core/format.js';
 
 async function privateFile(path, type) {
   const token = state.token, epoch = state.renderId;
@@ -54,7 +55,89 @@ function batchResult(r,total){
     `<li>商品 #${item.id} · ${e(item.reason)}</li>`).join('')}</ul>`);
 }
 
+const LEDGER_KINDS = {
+  payment: '模拟支付',
+  settlement: '模拟结算',
+  refund: '模拟退款',
+  settlement_reversal: '结算冲回',
+  service_fee: '撮合服务费',
+  service_fee_reversal: '服务费冲回'
+};
+
+function bulletin(form){
+  const values=Object.fromEntries(new FormData(form));
+  return {...values,action:'schedule',revision:Number(form.dataset.rev),
+    start:values.start?Math.floor(Date.parse(values.start)/1000):0,end:Math.floor(Date.parse(values.end)/1000)};
+}
+
 export const clicks = {
+  'ops-modal-go': b => {
+    const target = b.dataset.target;
+    closeModal();
+    if (target) go(target);
+  },
+  'dismiss-bulletin': b=>{
+    try{sessionStorage.setItem('dismiss-'+b.dataset.key,'1');}catch{}
+    b.closest('.campus-bulletin')?.remove();
+  },
+  'bulletin-preview': b=>{
+    if(b.form.reportValidity()) modal('<h2>首页预览</h2>'+announcement(bulletin(b.form),true));
+  },
+  'bulletin-revoke': async b=>{
+    if(!await confirmDialog('撤回后，新的首页请求将不再显示这条公告。',{danger:true}))return;
+    await api('/admin/bulletins',{action:'revoke',id:b.dataset.key,revision:Number(b.dataset.rev)});
+    await render(); toast('已撤回公告');
+  },
+  'ops-refresh': async () => {
+    clearListCache();
+    await render();
+  },
+  'admin-order-detail': async (_, id) => {
+    const o = await api('/admin/order?id=' + id);
+    const itemsHtml = (o.items || []).map(item =>
+      `<div class="ops-case"><div class="ops-line"><strong>${e(item.title || '校园商品')}</strong><b>¥${money(item.price || 0)}</b></div><small>${e(item.region || '')}${item.edition ? ' · ' + e(item.edition) : ''}</small></div>`
+    ).join('') || '<p class="muted">暂无商品明细</p>';
+    const ledgerHtml = (o.ledger || []).map(x =>
+      `<div class="ops-line"><span>${e(LEDGER_KINDS[x.kind] || x.kind)}</span><b>¥${money(x.amount || 0)}</b><small>${date(x.created)}</small></div>`
+    ).join('') || '<p class="muted">暂无账本流水</p>';
+    const notesHtml = (o.notes || []).map(n =>
+      `<p class="ops-case"><small>${e(n.author_name || '系统')} · ${date(n.created)}</small><br>${e(n.body)}</p>`
+    ).join('') || '<p class="muted">暂无交易双方备注</p>';
+    const ticketsHtml = (o.tickets || []).map(t =>
+      `<div class="ops-line"><span>工单 #${t.id} · ${e(t.subject || '')}（${e(statusNames[t.status] || t.status)}）</span><button type="button" class="btn secondary sm" data-action="ops-modal-go" data-target="ticket/${t.id}">查看工单</button></div>`
+    ).join('') || '<p class="muted">暂无关联工单</p>';
+    const eventsHtml = (o.follow?.events || []).map(v =>
+      `<p class="ops-case"><small>${date(v.at)} · 管理员 #${v.actor}</small><br>${e(v.text)}</p>`
+    ).join('') || '<p class="muted">暂无内部跟进记录</p>';
+    modal(`<h2>订单明细 #${o.id}</h2>
+      <p class="muted">状态：<b>${e(statusNames[o.status] || o.status)}</b> · 合计 <b>¥${money(o.total)}</b>（商品 ¥${money(o.subtotal)} + 送货费 ¥${money(o.delivery_fee)}）</p>
+      <div class="ops-case">
+        <div class="ops-line"><span>买家：${e(o.buyer_name)}（#${o.buyer_id} · ${e(o.buyer_college || '')} · 信誉 ${o.buyer_score}）</span><button type="button" class="btn ghost sm" data-action="ops-modal-go" data-target="dossier/${o.buyer_id}">买家档案</button></div>
+        <div class="ops-line"><span>卖家：${e(o.seller_name)}（#${o.seller_id} · ${e(o.seller_college || '')} · 信誉 ${o.seller_score}）</span><button type="button" class="btn ghost sm" data-action="ops-modal-go" data-target="dossier/${o.seller_id}">卖家档案</button></div>
+        <p><small>${o.delivery === 'pickup' ? '校内自提' : '卖家送货'} · ${e(o.address || '自提点')} · 约定时间 ${date(o.appointment)} · 已传交易凭证 ${o.receipt_count || 0} 份</small></p>
+      </div>
+      <h3>商品清单</h3>${itemsHtml}
+      <h3>账本流水</h3>${ledgerHtml}
+      <h3>关联工单</h3>${ticketsHtml}
+      <h3>双方备注</h3>${notesHtml}
+      <h3>管理员内部跟进记录</h3>${eventsHtml}`);
+  },
+  'ops-backup-now': async () => {
+    if (!await confirmDialog('立即创建一份全量数据归档包？会打包数据库和上传图片。')) return;
+    const r = await api('/admin/ops-backup', {});
+    clearListCache();
+    await render();
+    toast(`已创建归档 ${r.name}（${r.size_kb} 千字节）`);
+  },
+  'follow-action':async(b,id)=>{
+    const action=b.dataset.value;
+    const note=action==='note'?await promptDialog('内部记录仅管理员可见，请勿填写联系方式或支付信息。最多 200 字。'):'';
+    if(action==='note'&&!note?.trim())return;
+    if(action==='remind'&&!await confirmDialog('向买卖双方各发送一条站内提醒？24 小时内不能重复发送。'))return;
+    if(action==='release'&&!await confirmDialog('交回队列后，其他管理员可认领。跟进记录将保留。'))return;
+    await api('/admin/follow',{id,action,note,revision:Number(b.dataset.rev)});
+    await render(); toast(action==='remind'?'已提醒买卖双方':'已更新跟进状态');
+  },
   'manage-selection': async b => {
     const ids = selected('listing-id', 30), action = b.dataset.value;
     const discount_percent = Number(document.querySelector('#batch-rate').value);
@@ -132,6 +215,34 @@ export const clicks = {
 };
 
 export const submits = {
+  'admin-orders-search': ({ form, d }) => {
+    const st = form.dataset.status || 'all';
+    const q = String(d.q || '').trim();
+    const qs = new URLSearchParams({ status: st, page: '1' });
+    if (q) qs.set('q', q);
+    go('admin/orders?' + qs.toString());
+  },
+  'platform-settings-form': async ({ form, d }) => {
+    const payload = {
+      revision: Number(form.dataset.rev || 0),
+      support_hours: String(d.support_hours || '').trim(),
+      trade_notice: String(d.trade_notice || '').trim(),
+      night_market_enabled: d.night_market_enabled === '1',
+      night_market_slogan: String(d.night_market_slogan || '').trim(),
+    };
+    if (!await confirmDialog('确认保存平台运行参数？修改后会立即同步到首页与客服提示。')) return;
+    await api('/admin/platform-settings', payload);
+    clearListCache();
+    try { state.config = await api('/config'); } catch {}
+    await render();
+    toast('平台运行参数已保存');
+  },
+  'bulletin-form':async({form})=>{
+    const data=bulletin(form);
+    if(!await confirmDialog(data.start?'确认按所选时间展示这条公告？':'确认立即在首页展示这条公告？'))return;
+    await api('/admin/bulletins',data);
+    await render();toast('公告已排期');
+  },
   'receipt-form': async ({form,fd,d}) => {
     const id = Number(form.dataset.id);
     const {base64} = await compressImage(fd.get('image'));

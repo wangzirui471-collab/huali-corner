@@ -5,7 +5,7 @@ import { webcrypto } from 'node:crypto';
 globalThis.window = { crypto: webcrypto };
 globalThis.sessionStorage = { getItem(){ return null; } };
 
-const { api, prefetch } = await import('../web 7M/src/core/http.js');
+const { api, prefetch, clearListCache } = await import('../web 7M/src/core/http.js');
 const { state } = await import('../web 7M/src/core/state.js');
 
 test('global office response is rejected after account switch', async () => {
@@ -135,4 +135,17 @@ test('concurrent identical GETs share one request', async () => {
   release(Response.json({ id: 77 }));
   assert.deepEqual(await first, { id: 77 });
   assert.deepEqual(await second, { id: 77 });
+});
+
+test('clearListCache forces workbench endpoints to refetch immediately', async () => {
+  state.token = 'admin-refresh';
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return Response.json({ calls }); };
+  await api('/admin?tab=orders');
+  await api('/admin?tab=orders');
+  assert.equal(calls, 1);
+  clearListCache();
+  const next = await api('/admin?tab=orders');
+  assert.equal(calls, 2);
+  assert.equal(next.calls, 2);
 });

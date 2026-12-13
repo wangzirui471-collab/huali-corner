@@ -131,7 +131,9 @@ class Handler(BaseHTTPRequestHandler):
                 directory=COLLEGES_JSON
                 colleges=json.loads(directory.read_text(encoding='utf-8'))['colleges'] if directory.exists() else []
                 if m.trial:colleges=[{'source_name':'计算机工程学院'}]
-                return self.respond({'simulation':True,'trial':m.trial,'platform_pro':True,'auth_mode':'password' if m.trial else 'demo','phone_verified':False,'name':'华立转角','pilot':'计算机工程学院','campus':'广州校区','support_hours':'08:00–20:00','colleges':colleges,'grades':GRADES,'buildings':['本科综合楼','行政楼','7号楼仓库','A1','A2','A3','A4','B1','B2','B3','B4','B9','C1','C2','C3','C4','C5','C6','C7','C8','D1','D2','D5','D6','G1主楼','G1副楼','G2','G3','G4主楼','G4副楼','L1','L2','L3','L4','L5','L6','L7','L8','L9','L10','L11','L12','L13','L15','L16','L17','L18'],'ai':m.ai_enabled(),'ai_local':m.ai_local()})
+                cfg={'simulation':True,'trial':m.trial,'platform_pro':True,'operations_desk':True,'auth_mode':'password' if m.trial else 'demo','phone_verified':False,'name':'华立转角','pilot':'计算机工程学院','campus':'广州校区','support_hours':'08:00–20:00','colleges':colleges,'grades':GRADES,'buildings':['本科综合楼','行政楼','7号楼仓库','A1','A2','A3','A4','B1','B2','B3','B4','B9','C1','C2','C3','C4','C5','C6','C7','C8','D1','D2','D5','D6','G1主楼','G1副楼','G2','G3','G4主楼','G4副楼','L1','L2','L3','L4','L5','L6','L7','L8','L9','L10','L11','L12','L13','L15','L16','L17','L18'],'ai':m.ai_enabled(),'ai_local':m.ai_local()}
+                cfg.update(m.public_platform_settings())
+                return self.respond(cfg)
             if p=='/api/auth/code' and method=='POST':return self.respond(m.request_code(data.get('phone')))
             if p=='/api/auth/login' and method=='POST':return self.respond(m.login_password(data.get('phone'),data.get('password')) if m.trial else m.login(data.get('phone'),data.get('code')))
             if p=='/api/auth/register' and method=='POST':return self.respond(m.register_password(data.get('phone'),data.get('password'),data.get('nickname'),data.get('college'),data.get('grade'),data.get('major')))
@@ -151,6 +153,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(prod)
             if p=='/api/product/qa' and method=='GET':return self.respond(m.product_qa(int(query['id'])))
             if p=='/api/product/similar' and method=='GET':return self.respond(m.product_similar_and_benchmark(int(query['id']),self.optional_user()))
+            if p=='/api/bulletins' and method=='GET':return self.respond(m.public_bulletins(query.get('campus','all')))
             if p=='/api/ticker/live' and method=='GET':return self.respond(m.live_campus_ticker(query.get('campus','all'),self.optional_user()))
             if p=='/api/profile' and method=='GET':
                 client_ip=self.client_address[0]
@@ -333,6 +336,16 @@ class Handler(BaseHTTPRequestHandler):
                 body=m.export_admin_report_csv(u,kind)
                 return self.respond(body,kind='text/csv; charset=utf-8')
             if p=='/api/staff/products/batch-moderate' and method=='POST':return self.respond(m.batch_moderate_products(u,data.get('ids',[]),data.get('action',''),data.get('reason','')))
+            if p=='/api/admin/bulletins' and method in ('GET','POST'):
+                return self.respond(m.bulletin_board(u,data if method=='POST' else None))
+            if p=='/api/admin/follow' and method=='GET':return self.respond(m.follow_queue(u,query))
+            if p=='/api/admin/follow' and method=='POST':return self.respond(m.follow_order(u,data))
+            if p=='/api/admin/orders' and method=='GET':return self.respond(m.admin_orders_list(u,query))
+            if p=='/api/admin/order' and method=='GET':return self.respond(m.admin_order_detail(u,int(query['id'])))
+            if p=='/api/admin/platform-settings' and method in ('GET','POST'):
+                return self.respond(m.admin_platform_settings(u,data if method=='POST' else None))
+            if p=='/api/admin/ops-backup' and method=='POST':return self.respond(m.admin_trigger_backup(u))
+            if p=='/api/admin/ops-overview' and method=='GET':return self.respond(m.ops_overview_counts(u))
             if p=='/api/admin/ops-health' and method=='GET':return self.respond(m.ops_health_overview(u))
             if p=='/api/admin/ops-cleanup' and method=='POST':return self.respond(m.ops_cleanup_storage(u))
             if p=='/api/admin/ops-alert-test' and method=='POST':return self.respond(m.ops_send_alert_test(u))

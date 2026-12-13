@@ -1,7 +1,7 @@
 """平台全栈进阶能力：零改旧表结构、SQLite/MySQL 双库兼容、参数化查询防注入。"""
 import csv, hashlib, io, json, os, re, secrets, shutil, time
 from pathlib import Path
-from ..core.errors import ValidationMixin, DomainError
+from ..core.errors import DomainError
 
 CAMPUS_EMAIL_RE = re.compile(r'^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,12}$')
 ALLOWED_CAMPUS_DOMAINS = (
@@ -10,7 +10,10 @@ ALLOWED_CAMPUS_DOMAINS = (
 )
 
 
-class PlatformProService(ValidationMixin):
+from .desk import OperationsDesk
+
+
+class PlatformProService(OperationsDesk):
     # =========================================================================
     # 1. 7 天误删回收站（软删除留档与一键恢复）
     # =========================================================================

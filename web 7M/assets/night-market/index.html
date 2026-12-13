@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101734"><title>转角夜市 · 拆开今晚的好物</title>
+<link rel="stylesheet" href="night.css">
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<header><a class="brand" href="/home"><i>↗</i> 转角夜市</a>
+<nav><button id="motion" type="button" aria-pressed="true">动效开</button><a href="/home">回到集市 ↗</a></nav></header>
+<main>
+<section class="story">
+<div class="edition"><span>✦</span> 校园夜间好物 · 限时开放</div>
+<h1>今晚，<br>拆个<span>盲袋</span><b>。</b></h1>
+<p>也许是隔壁楼的耳机，也许是学长的旧课本。<br>点开纸袋，看看今晚有什么校园好物。</p>
+<div class="story-actions">
+<button class="open" id="open" type="button">拆开看看 <span>↗</span></button>
+<button class="reroll" id="reroll" type="button" hidden>再拆一袋 ↻</button>
+</div>
+<small class="bag-meta" id="bag-meta" aria-live="polite">移动鼠标牵起星空连线，点击纸袋拆出校园好物</small>
+</section>
+<div class="stage">
+<svg class="orbit" viewBox="0 0 500 500" aria-hidden="true">
+<g fill="none" stroke="#b5cdff" stroke-width="1"><ellipse cx="250" cy="252" rx="252" ry="114" transform="rotate(-31 250 252)" opacity=".56"/><ellipse cx="250" cy="252" rx="238" ry="166" stroke-dasharray="2 8" transform="rotate(31 250 252)" opacity=".65"/></g>
+<circle cx="106" cy="116" r="8" fill="#f79f83"/><circle cx="467" cy="131" r="5" fill="#faffba"/>
+<path d="M415 58q2 25 20 27-18 3-20 27-3-24-20-27 17-2 20-27M69 283q2 17 14 19-12 2-14 19-2-17-14-19 12-2 14-19" fill="#f6ffae"/>
+</svg>
+<button id="bag" type="button" aria-label="拆开纸袋" aria-expanded="false">
+<svg viewBox="0 0 350 380" aria-hidden="true">
+<defs>
+<linearGradient id="paper" x2=".86" y2="1"><stop stop-color="#fff699"/><stop offset=".45" stop-color="#ffda5c"/><stop offset="1" stop-color="#ff992e"/></linearGradient>
+<linearGradient id="fold" x2=".2" y2="1"><stop stop-color="#f78326"/><stop offset="1" stop-color="#c43d28"/></linearGradient>
+<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".64" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+<clipPath id="edge"><path d="M48 115L121 88 313 113 298 336 225 363 38 312Z"/></clipPath>
+</defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M48 115L121 88 313 113 298 336 225 363 38 312Z" fill="#b24524" stroke="#181b41" stroke-width="7"/>
+<path d="M125 117C121 1 254-1 246 126" stroke="#f98343" stroke-width="12" fill="none"/>
+<g id="goods">
+<g transform="rotate(-17 130 109)"><rect x="72" y="54" width="110" height="116" rx="6" fill="#b0efdd" stroke="#182153" stroke-width="5"/><path d="M88 55v110M103 74h60M103 83h35" stroke="#182153" stroke-width="4"/><circle cx="134" cy="117" r="20" fill="#248abd"/></g>
+<g transform="rotate(16 240 115)" stroke="#191943" stroke-width="5"><circle cx="243" cy="105" r="60" fill="#2d2b65"/><circle cx="243" cy="105" r="45" fill="none" stroke="#625794"/><circle cx="243" cy="105" r="23" fill="#ff866d"/><circle cx="243" cy="105" r="5" fill="#ffd97b"/></g>
+</g>
+<path d="M231 142L313 113 298 336 225 363Z" fill="url(#fold)"/>
+<path d="M313 113L269 158 260 309 225 363 298 336 260 309" fill="#e95d25" stroke="#b94826" stroke-width="2"/>
+<path d="M48 115L236 142 225 363 38 312Z" fill="url(#paper)"/>
+<path d="M48 115L236 142 235 162 47 134Z" fill="#fff8ac"/>
+<path d="M38 312L53 288 225 363Z" fill="#ffc149"/>
+<g transform="translate(138 238) rotate(11)">
+<path d="M-72 0Q-16-10 0-72Q14-12 72 0Q15 12 0 72Q-12 10-72 0Z" fill="#fcf9df" stroke="#171949" stroke-width="5"/>
+<path d="M-11-12v12M10-12v12M-12 10Q0 24 13 10" fill="none" stroke="#171949" stroke-width="6"/>
+<path d="M-62-36h24M-50-48v24M40 34h18M49 25v18" stroke="#171949" stroke-width="4"/>
+</g>
+<path d="M85 152C82 17 205 33 193 169" stroke="#45253e" stroke-width="15" fill="none"/>
+<path d="M85 151C82 16 205 32 193 168" stroke="#fff5bd" stroke-width="8" fill="none"/>
+<path clip-path="url(#edge)" filter="url(#grain)" opacity=".21" d="M0 0H350V380H0Z"/>
+</g></svg></button>
+<div class="tickets" hidden>
+<a href="/home/books" style="--x:5%;--y:10%;--r:-10deg;--c:#b0f6d1;--d:0ms"><small>好物频道</small><span class="t-title">教材书籍</span><b class="t-price">去逛逛 ↗</b></a>
+<a href="/home/electronics" style="--x:61%;--y:16%;--r:10deg;--c:#ffb294;--d:60ms"><small>好物频道</small><span class="t-title">数码耳机</span><b class="t-price">去逛逛 ↗</b></a>
+<a href="/home/living" style="--x:2%;--y:67%;--r:7deg;--c:#cfc0ff;--d:120ms"><small>好物频道</small><span class="t-title">宿舍生活</span><b class="t-price">去逛逛 ↗</b></a>
+<a href="/home/sports" style="--x:58%;--y:74%;--r:-8deg;--c:#fff5af;--d:180ms"><small>好物频道</small><span class="t-title">运动好物</span><b class="t-price">去逛逛 ↗</b></a>
+</div>
+</div>
+</main>
+<footer><span id="hint">移动鼠标，牵起附近的星星；移开即放开</span><span class="rule"></span><button id="trail" type="button" aria-pressed="false">试试票根拖尾 ＋</button></footer>
+<script src="night.js"></script>
+</body>
+</html>

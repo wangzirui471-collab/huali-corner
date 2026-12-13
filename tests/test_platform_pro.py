@@ -51,6 +51,63 @@ class PlatformProTests(unittest.TestCase):
             'accessories': '无附件',
         })['id']
 
+    def test_bulletin_schedule_visibility_and_revoke(self):
+        now=int(time.time())
+        entry=dict(action='schedule',revision=0,title='图书漂流',body='图书馆门口',link='night',
+                   campus='jm-huali',start=now+600,end=now+3600)
+        with self.assertRaises(DomainError):
+            self.m.bulletin_board(self.u1,entry)
+        with self.assertRaises(DomainError):
+            self.m.bulletin_board(self.admin,dict(entry,link='invalid'))
+        board=self.m.bulletin_board(self.admin,entry)
+        self.assertFalse(self.m.public_bulletins('jm-huali')['items'])
+        with patch('time.time',return_value=now+610):
+            visible=self.m.public_bulletins('jm-huali')['items']
+            self.assertEqual(visible[0]['title'],entry['title'])
+            self.assertNotIn('author',visible[0])
+            self.assertFalse(self.m.public_bulletins('gz-huali')['items'])
+        with patch('time.time',return_value=now+3600):
+            self.assertFalse(self.m.public_bulletins('jm-huali')['items'])
+        for rev in (0,1):
+            with self.assertRaises(DomainError) as error:
+                self.m.bulletin_board(self.admin,dict(entry,revision=rev))
+            self.assertEqual(error.exception.status,409)
+        self.m.bulletin_board(self.admin,dict(action='revoke',revision=1,id=board['items'][0]['id']))
+        self.assertFalse(self.m.bulletin_board(self.admin)['items'])
+
+    def test_follow_claim_note_remind_and_close(self):
+        pid=self._publish(self.u1,'电路书')
+        oid=self.m.checkout(self.u2,dict(product_ids=[pid],key='follow',delivery='pickup',appointment=time.time()+4600))['id']
+        self.m.order_action(self.u2,oid,'pay',{})
+        self.assertEqual(self.m.follow_queue(self.admin,{})['total'],0)
+        with self.m.tx() as c:
+            c.execute('UPDATE orders SET appointment=? WHERE id=?',(time.time()-60,oid))
+        def submit(action,rev,user=None):
+            return self.m.follow_order(user or self.admin,dict(id=oid,action=action,revision=rev,note='仅管理端可见'))
+        with self.assertRaises(DomainError):
+            self.m.follow_queue(self.u1,{})
+        with self.assertRaises(DomainError):
+            submit('claim',0,self.u1)
+        self.assertEqual(self.m.follow_queue(self.admin,dict(scope='unclaimed'))['total'],1)
+        submit('claim',0)
+        with self.assertRaises(DomainError) as err:
+            submit('claim',0)
+        self.assertEqual(err.exception.status,409)
+        submit('note',1)
+        submit('remind',2)
+        with self.assertRaises(DomainError) as err:
+            submit('remind',3)
+        self.assertEqual(err.exception.status,429)
+        self.assertEqual(len(self.m.rows("SELECT id FROM notifications WHERE kind='ops_follow'")),2)
+        self.assertNotIn('仅管理端可见',str(self.m.order(self.u2,oid)))
+        self.assertEqual(len(self.m.follow_queue(self.admin,dict(scope='mine'))['items'][0]['events']),3)
+        submit('release',3)
+        self.m.order_action(self.u2,oid,'cancel',{})
+        with self.assertRaises(DomainError):
+            submit('claim',4)
+        self.assertEqual(self.m.follow_queue(self.admin,{})['total'],0)
+        self.assertEqual(len(self.m.rows("SELECT id FROM audit WHERE type='ops_follow'")),4)
+
     def test_upload_strips_exif_and_creates_thumb(self):
         res = self.m.add_upload(self.u1, make_jpeg_bytes((120, 80, 60)), 'front')
         self.assertTrue(res['exif_stripped'])
@@ -248,6 +305,86 @@ class PlatformProTests(unittest.TestCase):
         self.assertTrue(cl['ok'])
         al = self.m.ops_send_alert_test(self.admin)
         self.assertTrue(al['ok'])
+
+    def test_admin_orders_search_filter_and_detail(self):
+        p1 = self._publish(self.u1, '高数辅导书', price=1800)
+        p2 = self._publish(self.u1, '寝室小风扇', price=2200, cat='living')
+        o1 = self.m.checkout(self.u2, {'product_ids': [p1], 'key': 'adm-o1', 'delivery': 'pickup', 'appointment': time.time() + 3600})['id']
+        o2 = self.m.checkout(self.u2, {'product_ids': [p2], 'key': 'adm-o2', 'delivery': 'pickup', 'appointment': time.time() + 3600})['id']
+        self.m.order_action(self.u2, o1, 'pay', {})
+
+        with self.assertRaises(DomainError) as err:
+            self.m.admin_orders_list(self.u1, {})
+        self.assertEqual(err.exception.status, 403)
+        with self.assertRaises(DomainError) as err:
+            self.m.admin_order_detail(self.u2, o1)
+        self.assertEqual(err.exception.status, 403)
+        with self.assertRaises(DomainError):
+            self.m.admin_orders_list(self.admin, {'status': 'unknown'})
+
+        all_res = self.m.admin_orders_list(self.admin, {})
+        self.assertEqual(all_res['counts']['total'], 2)
+        self.assertEqual(all_res['counts']['paid'], 1)
+        self.assertEqual(all_res['counts']['pending'], 1)
+        self.assertEqual(len(self.m.admin_orders_list(self.admin, {'status': 'pending'})['items']), 1)
+        self.assertEqual(self.m.admin_orders_list(self.admin, {'q': str(o1)})['items'][0]['id'], o1)
+        self.assertEqual(len(self.m.admin_orders_list(self.admin, {'q': '林同学'})['items']), 2)
+
+        with self.m.tx() as c:
+            c.execute('UPDATE orders SET appointment=? WHERE id=?', (time.time() - 60, o1))
+        self.m.follow_order(self.admin, {'id': o1, 'action': 'claim', 'revision': 0})
+        self.m.follow_order(self.admin, {'id': o1, 'action': 'note', 'revision': 1, 'note': '已电话核对'})
+
+        detail = self.m.admin_order_detail(self.admin, o1)
+        self.assertEqual(detail['id'], o1)
+        self.assertEqual(detail['items'][0]['title'], '高数辅导书')
+        self.assertTrue(any(x['kind'] == 'payment' for x in detail['ledger']))
+        self.assertEqual(detail['follow']['events'][0]['text'], '已电话核对')
+        self.assertNotIn('13800000001', str(detail))
+
+    def test_platform_settings_and_manual_backup(self):
+        with self.assertRaises(DomainError) as err:
+            self.m.admin_platform_settings(self.u1)
+        self.assertEqual(err.exception.status, 403)
+        with self.assertRaises(DomainError) as err:
+            self.m.admin_trigger_backup(self.u2)
+        self.assertEqual(err.exception.status, 403)
+
+        init = self.m.admin_platform_settings(self.admin)
+        self.assertEqual(init['settings']['revision'], 0)
+        with self.assertRaises(DomainError) as err:
+            self.m.admin_platform_settings(self.admin, {
+                'revision': 99,
+                'support_hours': '09:00–21:00',
+                'trade_notice': '请在教学楼大厅当面核对。',
+                'night_market_enabled': False,
+                'night_market_slogan': '暂休调整中',
+            })
+        self.assertEqual(err.exception.status, 409)
+
+        saved = self.m.admin_platform_settings(self.admin, {
+            'revision': 0,
+            'support_hours': '09:00–21:00',
+            'trade_notice': '请在教学楼大厅当面核对。',
+            'night_market_enabled': False,
+            'night_market_slogan': '周末夜市加场预告',
+        })
+        self.assertEqual(saved['settings']['revision'], 1)
+        pub = self.m.public_platform_settings()
+        self.assertEqual(pub['support_hours'], '09:00–21:00')
+        self.assertFalse(pub['night_market_enabled'])
+        self.assertEqual(pub['night_market_slogan'], '周末夜市加场预告')
+
+        bk = self.m.admin_trigger_backup(self.admin)
+        self.assertTrue(bk['ok'])
+        self.assertTrue(bk['name'].endswith('.zip'))
+        after = self.m.admin_platform_settings(self.admin)
+        self.assertTrue(any(item['name'] == bk['name'] for item in after['backups']))
+        self.assertTrue(self.m.rows("SELECT id FROM audit WHERE type='ops_settings'"))
+        self.assertTrue(self.m.rows("SELECT id FROM audit WHERE type='ops_backup'"))
+        ov = self.m.ops_overview_counts(self.admin)
+        self.assertIn('follow_total', ov)
+        self.assertIn('live_bulletins', ov)
 
 
 if __name__ == '__main__':

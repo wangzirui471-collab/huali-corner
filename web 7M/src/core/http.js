@@ -44,6 +44,7 @@ function writeList(path, data, key = cacheKey(path)){
   listCache.set(key, { data: Array.isArray(data) ? data.slice() : data, at: Date.now() });
 }
 function clearList(){ listCache.clear(); }
+export function clearListCache(){ clearList(); }
 function clone(data){ return Array.isArray(data) ? data.slice() : data; }
 
 // 页面/账号切换守卫：请求发出后如果已经换了页面或账号，结果必须丢弃。

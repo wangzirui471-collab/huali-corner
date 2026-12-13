@@ -81,3 +81,32 @@
   .market-header .header-inner .brand-text { display:none !important }
   .market-header .header-inner .brand { min-width:36px; flex:0 0 36px !important }
 }
+
+.campus-bulletin { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:16px 20px; color:var(--campus-text); background:var(--campus-fill); border-left:4px solid currentColor; margin:10px 0; border-radius:4px 16px 16px 4px }
+.campus-bulletin div { flex:1 1 200px; min-width:0; overflow-wrap:anywhere }
+.campus-bulletin small,.campus-bulletin strong { display:block; line-height:1.6 }
+.campus-bulletin p,.ops-case p { margin:4px 0; white-space:pre-line }
+.campus-bulletin a,.campus-bulletin button { color:inherit; font-weight:700; padding:10px }
+.campus-bulletin .notice-x { font-size:20px }
+.ops-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:20px }
+.ops-form label { display:grid; gap:7px; min-width:0; font-size:14px }
+.ops-form :is(input,textarea,select) { box-sizing:border-box; min-height:42px; width:100%; min-width:0; padding:10px; color:inherit; background:var(--surface,#fff); border:1px solid var(--line,#bccac4); border-radius:8px; font:inherit }
+.ops-form .wide { grid-column:1/-1 }
+.ops-line { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin:10px 0 }
+.ops-line > :last-child:not(:first-child) { margin-left:auto }
+.ops-case { padding:16px 0; border-top:1px solid var(--line,#cfddd8); overflow-wrap:anywhere }
+.ops-case summary { cursor:pointer; font-size:14px }
+@media(max-width:620px){ .ops-form { grid-template-columns:minmax(0,1fr) } }
+
+.night-entry-banner { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:space-between; gap:18px; margin:14px 0 8px; padding:18px 22px; border-radius:16px; color:#f4f7ff; background:radial-gradient(ellipse 68% 120% at 86% 42%,#3c57c4 0,#1c2b73 46%,#101637 100%); box-shadow:0 10px 24px rgba(13,20,58,.18) }
+.night-entry-sky { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:0 }
+.night-entry-copy { position:relative; z-index:1; display:grid; gap:4px; min-width:0 }
+.night-entry-badge { font-size:12px; font-weight:700; color:#eefc8e; letter-spacing:.04em }
+.night-entry-copy strong { font-size:18px; font-weight:900; line-height:1.3 }
+.night-entry-copy p { margin:0; font-size:13px; line-height:1.55; color:#d2dcff }
+.night-entry-cta { position:relative; z-index:1; flex:none; display:inline-flex; align-items:center; justify-content:center; padding:10px 18px; border-radius:999px; background:#eeff8b; color:#11173b; font-weight:800; font-size:14px; text-decoration:none; box-shadow:0 3px #a8b948; transition:transform .16s ease }
+.night-entry-cta:hover { transform:translateY(-1px) }
+@media(max-width:640px){
+  .night-entry-banner { flex-direction:column; align-items:stretch; gap:12px; padding:16px }
+  .night-entry-cta { width:100% }
+}
