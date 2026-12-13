@@ -544,8 +544,9 @@ def main():
         while True:
             try:
                 server.market.tick()
-                backups=list((server.market.root/'backups').glob('*.zip')) if (server.market.root/'backups').exists() else []
-                if not backups or time.time()-max(x.stat().st_mtime for x in backups)>86400:server.market._backup()
+                if getattr(server.market,'dialect','sqlite')=='sqlite':
+                    backups=list((server.market.root/'backups').glob('*.zip')) if (server.market.root/'backups').exists() else []
+                    if not backups or time.time()-max(x.stat().st_mtime for x in backups)>86400:server.market._backup()
             except Exception:traceback.print_exc()
             time.sleep(30)
     threading.Thread(target=timer,daemon=True).start()

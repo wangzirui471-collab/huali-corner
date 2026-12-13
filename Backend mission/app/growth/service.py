@@ -273,7 +273,7 @@ class GrowthService(ValidationMixin):
 
     def follower_count(self, seller_id):
         sid = int(seller_id)
-        rows = self.rows("SELECT value FROM settings WHERE key LIKE 'follow:%'")
+        rows = self.rows("SELECT value FROM settings WHERE key LIKE ?", ('follow:%',))
         total = 0
         for r in rows:
             try:
@@ -326,7 +326,7 @@ class GrowthService(ValidationMixin):
     def notify_followers_on_publish(self, seller_id, pid, title):
         sid = int(seller_id)
         nick = self.profile(sid)['nickname']
-        rows = self.rows("SELECT key,value FROM settings WHERE key LIKE 'follow:%'")
+        rows = self.rows("SELECT key,value FROM settings WHERE key LIKE ?", ('follow:%',))
         followers = []
         for r in rows:
             try:
@@ -608,8 +608,8 @@ class GrowthService(ValidationMixin):
         for r in rows:
             oid = r['id']
             already = c.execute(
-                "SELECT 1 FROM order_notes WHERE order_id=? AND body LIKE '[面交提醒]%'",
-                (oid,),
+                "SELECT 1 FROM order_notes WHERE order_id=? AND body LIKE ?",
+                (oid, '[面交提醒]%'),
             ).fetchone()
             if already:
                 continue
