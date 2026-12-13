@@ -14,6 +14,7 @@ import { closeModal } from '../core/shell.js';
 import { mountPet } from '../components/ai-pet.js';
 import { registerActions } from '../actions/index.js';
 import { registerChangeHandlers } from '../actions/change.js';
+import { mountGlobalCosmos } from '../components/showcase-fx.js';
 
 const PAGE_WARM = {
   home: () => prefetch(productsURL()),
@@ -91,6 +92,7 @@ export function schedulePrefetch(){
 /** 由 Vue 页面挂载调用一次，释放函数终止原站全局事件和跨标签订阅。 */
 export function startApplication(){
   initTheme();
+  const disposeCosmos = mountGlobalCosmos();
   applicationActive = true;
   let alive = true;
   let syncingAccount = false;
@@ -133,7 +135,7 @@ export function startApplication(){
   syncOnlineBanner();
   window.addEventListener('keydown', ev => { if (ev.key === 'Escape') closeModal(); }, {signal});
   window.addEventListener('resize', () => {
-    const m = document.querySelector('.market-header');
+    const m = document.querySelector('[data-market-header]');
     if (m) document.documentElement.style.setProperty('--header-h', m.offsetHeight+'px');
   }, {signal});
   document.addEventListener('pointerover', warmFromEvent, {passive: true, signal});
@@ -178,6 +180,7 @@ export function startApplication(){
     applicationActive = false;
     clearInterval(badgeTimer);
     document.getElementById('huali-offline-banner')?.remove();
+    disposeCosmos?.();
     cancelPrefetch();
     controller.abort();
     disposeSession();

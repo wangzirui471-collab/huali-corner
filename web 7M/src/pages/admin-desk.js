@@ -28,20 +28,25 @@ import { needLogin } from '../auth/login.js';
 
 import { bulletinDesk, followDesk, ordersDesk, opsCenterDesk } from './operations.js';
 
-const SECTIONS = [
+const NAV_SECTIONS = [
   ['overview', '概览', 'home'],
   ['dashboard', '经营大屏与风控', 'chart'],
   ['growth', '运营看盘', 'tag'],
-  ['orders', '全站订单', 'bag'],
-  ['follow', '订单跟进', 'clock'],
-  ['bulletins', '公告排期', 'message'],
-  ['ops', '运维配置', 'shield'],
+  ['orders', '订单中心', 'orders'],
+  ['bulletins', '公告排期', 'megaphone'],
+  ['ops', '运维配置', 'sliders'],
   ['people', '人员与权限', 'user'],
-  ['shops', '店铺处置', 'bag'],
+  ['shops', '店铺处置', 'store'],
   ['words', '敏感词库', 'shield'],
   ['audit', '审计', 'list'],
-  ['ai', 'AI 客服', 'message']
+  ['ai', '智能客服', 'ai']
 ];
+
+const VALID_SECTIONS = new Set([...NAV_SECTIONS.map(([k]) => k), 'follow']);
+const TITLES = {
+  ...Object.fromEntries(NAV_SECTIONS.map(([k, label]) => [k, label])),
+  follow: '订单中心'
+};
 
 const BLURBS = {
   orders: '按状态或关键词查询全站订单，核对商品明细、账本流水、工单与内部跟进记录。',
@@ -119,8 +124,9 @@ function deskShell(section, title, desc, body) {
 }
 
 function deskNav(active) {
-  return `<nav class="desk-nav" aria-label="管理员工作台分区"><span class="desk-nav-label">管理员</span>${SECTIONS.filter(([k])=>state.config?.operations_desk || !['follow','bulletins','orders','ops'].includes(k)).map(([key, label, ic]) =>
-    `<button class="desk-tab ${key === active ? 'active' : ''}" data-go="admin/${key}">${icon(ic)}<span>${label}</span></button>`
+  const activeTab = active === 'follow' ? 'orders' : active;
+  return `<nav class="desk-nav" aria-label="管理员工作台分区"><span class="desk-nav-label">管理员</span>${NAV_SECTIONS.filter(([k])=>state.config?.operations_desk || !['follow','bulletins','orders','ops'].includes(k)).map(([key, label, ic]) =>
+    `<button class="desk-tab ${key === activeTab ? 'active' : ''}" data-go="admin/${key}">${icon(ic)}<span>${label}</span></button>`
   ).join('')}</nav>`;
 }
 
@@ -200,7 +206,7 @@ function overviewSection({ content, staff, sellers, audit, opsOverview }) {
     const b = Number(opsOverview.live_bulletins) || 0;
     kpis.push(
       ['待跟进订单', f, f ? '逾期或争议待认领跟进' : '暂无逾期与争议订单', f ? 'warn' : 'ok', 'clock', 'admin/follow'],
-      ['生效中公告', b, b ? '当前正在首页按校区展示' : '暂无生效中的首页公告', 'info', 'message', 'admin/bulletins']
+      ['生效中公告', b, b ? '当前正在首页按校区展示' : '暂无生效中的首页公告', 'info', 'megaphone', 'admin/bulletins']
     );
   }
 
@@ -528,14 +534,14 @@ function dashboardSection(d) {
   </div>`).join('');
 
   return `<div class="kpi-grid">${kpis.map(kpiCard).join('')}</div>
-    <section class="desk-panel">${panelHead('📈 近 7 天全站活跃与交易走势（上架 + 下单 + 解锁联系）')}${trendBars}</section>
+    <section class="desk-panel">${panelHead('近 7 天全站活跃与交易走势（上架 + 下单 + 解锁联系）')}${trendBars}</section>
     <div class="eco-charity-grid">
-      <section class="desk-panel">${panelHead('📊 四大商品分类库存与成交')}${catBars}</section>
-      <section class="desk-panel">${panelHead('🏫 各学院环保流转排行')}${colBars}</section>
+      <section class="desk-panel">${panelHead('四大商品分类库存与成交')}${catBars}</section>
+      <section class="desk-panel">${panelHead('各学院环保流转排行')}${colBars}</section>
     </div>
-    <section class="desk-panel">${panelHead('🛡️ 全链路校园反欺诈与防倒爷风控雷达')}${riskRows}</section>
+    <section class="desk-panel">${panelHead('全链路校园反欺诈与防倒爷风控雷达')}${riskRows}</section>
     <section class="desk-panel">
-      ${panelHead('🗓️ 节日黄金节点专题自动排期（到日期首页自动开启）')}
+      ${panelHead('节日黄金节点专题自动排期（到日期首页自动开启）')}
       <form id="campaign-schedules-form" data-count="${schedules.length}" class="growth-campaign-form">
         ${scheduleRows}
         <button type="submit" class="btn primary">保存全部节日定时排期</button>
@@ -636,7 +642,7 @@ export async function adminDesk(raw = '') {
 
   const [section, qs] = String(raw || '').split('?');
   const params = new URLSearchParams(qs || '');
-  const key = SECTIONS.some(([k]) => k === section) ? section : 'overview';
+  const key = VALID_SECTIONS.has(section) ? section : 'overview';
 
   let body;
   if (key === 'overview') {
@@ -693,7 +699,7 @@ export async function adminDesk(raw = '') {
     body = auditSection({ rows: await api('/audit?' + query.toString()), params });
   }
 
-  deskShell(key, SECTIONS.find(([k]) => k === key)[1], BLURBS[key], identityBar() + body);
+  deskShell(key, TITLES[key] || '管理员工作台', BLURBS[key], identityBar() + body);
 }
 
 // 日期选择器给的是 YYYY-MM-DD（本地日），后端要秒级时间戳。

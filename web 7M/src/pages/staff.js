@@ -31,7 +31,7 @@ import { needLogin } from '../auth/login.js';
 const SECTIONS = [
   ['overview', '概览', 'home'],
   ['support', '接待', 'message'],
-  ['tickets', '工单', 'message'],
+  ['tickets', '工单', 'clipboard'],
   ['products', '商品治理', 'tag'],
   ['content', '内容治理', 'alert'],
   ['users', '用户', 'user'],

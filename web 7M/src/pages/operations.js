@@ -60,11 +60,18 @@ export function bulletinDesk(board){
       <strong>${e(x.title)}</strong> · ${links[x.link]}<p>${e(x.body)}</p></div>`).join('')||'<p>还没有公告。排期后会在这里显示。</p>'}</section>`;
 }
 
+export function orderCenterTabs(mode){
+  return `<div class="desk-view-switch" role="tablist" aria-label="订单中心视图">
+    <button type="button" class="desk-tab ${mode==='orders'?'active':''}" data-go="admin/orders">全站订单查询</button>
+    <button type="button" class="desk-tab ${mode==='follow'?'active':''}" data-go="admin/follow">逾期与争议跟进</button>
+  </div>`;
+}
+
 export function followDesk(queue){
   const {items,counts,scope,page,total,now}=queue;
   const dest=(s,p)=>`admin/follow?scope=${s}&amp;page=${p}`;
   const pager=(label,n)=>`<button class="btn secondary sm" data-go="${dest(scope,n)}">${label}</button>`;
-  return `<section class="desk-panel"><div class="ops-line">
+  return `${orderCenterTabs('follow')}<section class="desk-panel"><div class="ops-line">
     ${Object.entries(scopes).map(([s,label])=>`<button class="btn sm ${scope===s?'primary':'secondary'}" data-go="${dest(s,1)}">${label} ${counts[s==='all'?'total':s]}</button>`).join('')}
     <button class="text-button" data-action="ops-refresh">刷新</button></div>
     <p class="muted">争议优先。其他订单在超过约定时间且尚未完成交接时列入。24 小时没有跟进可由其他管理员接手。</p>
@@ -90,7 +97,7 @@ export function ordersDesk(data){
   const dest=(s,p,kw=q)=>`admin/orders?status=${encodeURIComponent(s)}&amp;q=${encodeURIComponent(kw)}&amp;page=${p}`;
   const pager=(label,n)=>`<button class="btn secondary sm" data-go="${dest(status,n)}">${label}</button>`;
   const toneOf=st=>st==='completed'?'ok':st==='disputed'?'danger':['cancelled','refunded','partial_refunded'].includes(st)?'mute':'info';
-  return `<section class="desk-panel">
+  return `${orderCenterTabs('orders')}<section class="desk-panel">
     <div class="ops-line">
       ${orderTabs.map(([k,label,cntKey])=>`<button class="btn sm ${status===k?'primary':'secondary'}" data-go="${dest(k,1)}">${label} ${counts[cntKey]||0}</button>`).join('')}
       <button type="button" class="text-button" data-action="ops-refresh">刷新</button>
@@ -159,11 +166,6 @@ export function opsCenterDesk(data){
         <button type="button" class="btn secondary" data-action="ops-clean">清理过期数据</button>
         <button type="button" class="btn secondary" data-action="ops-alert">发送巡检提醒测试</button>
         <button type="button" class="btn secondary" data-action="ops-refresh">刷新状态</button>
-      </div>
-      <div class="ops-tools listing-tools">
-        <strong>导出表格</strong>
-        ${[['summary','运营汇总表'],['orders','近两千笔订单表'],['colleges','各学院统计表'],['staff','客服工作表']].map(([key,label])=>
-          `<button type="button" class="btn secondary sm" data-action="export-csv" data-value="${key}">${label}</button>`).join('')}
       </div>
     </section>
     <section class="desk-panel">

@@ -5,7 +5,7 @@ import { $, toast } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { goBack, render } from '../core/nav.js';
 import { modal, closeModal } from '../core/shell.js';
-import { toggleTheme, clearSearchHistory, clearRecentItems } from '../core/theme.js';
+import { setTheme, toggleTheme, themeToast, clearSearchHistory, clearRecentItems } from '../core/theme.js';
 import { selectField } from '../components/forms.js';
 import { openPhotoLightbox } from '../components/lightbox.js';
 import { openPrivacyPolicy } from '../components/privacy-policy.js';
@@ -34,9 +34,14 @@ export const clicks = {
 
   'open-privacy': () => openPrivacyPolicy(),
 
+  'set-theme': b => {
+    const mode = setTheme(b.dataset.value);
+    toast(themeToast(mode));
+  },
+
   'toggle-theme': () => {
     const mode = toggleTheme();
-    toast(mode === 'dark' ? '已切换至夜间深色模式' : '已切换至日间浅色模式');
+    toast(themeToast(mode));
   },
 
   'clear-search-history': async () => {

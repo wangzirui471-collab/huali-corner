@@ -1,11 +1,11 @@
 *{box-sizing:border-box}
-html{background:#090e26;color:#fffae9;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
-body{position:relative;isolation:isolate;margin:0;min-height:100svh;display:flex;flex-direction:column;overflow-x:hidden;background:radial-gradient(ellipse 62% 88% at 74% 52%,#3a56c8 0,#1f2f82 38%,transparent 78%),linear-gradient(156deg,#070b20 6%,#121c4e 52%,#0d112d 100%);user-select:none}
-body:before{position:absolute;inset:0;z-index:-1;content:"";opacity:.18;background-image:radial-gradient(#b2b5ff .7px,transparent .8px);background-size:4px 4px;mask-image:linear-gradient(20deg,black,transparent 68%)}
+html{background:#120a18;color:#fffae9;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{position:relative;isolation:isolate;margin:0;min-height:100svh;display:flex;flex-direction:column;overflow-x:hidden;background:radial-gradient(ellipse 68% 82% at 78% 42%,rgba(255,126,48,.38) 0,rgba(198,74,34,.2) 38%,transparent 76%),radial-gradient(ellipse 60% 70% at 18% 82%,rgba(246,112,48,.28) 0,transparent 70%),linear-gradient(156deg,#0f0917 6%,#21101d 52%,#160c1a 100%);user-select:none}
+body:before{position:absolute;inset:0;z-index:-1;content:"";opacity:.18;background-image:radial-gradient(#ffd4a3 .7px,transparent .8px);background-size:4px 4px;mask-image:linear-gradient(20deg,black,transparent 68%)}
 .nebula{position:fixed;inset:0;pointer-events:none;z-index:-2;overflow:hidden}
-.nebula span{position:absolute;border-radius:50%;filter:blur(72px);opacity:.26;animation:nebulaFloat 18s ease-in-out infinite alternate}
-.nebula span:nth-child(1){width:420px;height:320px;top:-80px;right:12%;background:#1ec49c}
-.nebula span:nth-child(2){width:380px;height:300px;bottom:-100px;left:6%;background:#6b4cff;animation-delay:-7s}
+.nebula span{position:absolute;border-radius:50%;filter:blur(72px);opacity:.3;animation:nebulaFloat 18s ease-in-out infinite alternate}
+.nebula span:nth-child(1){width:420px;height:320px;top:-80px;right:12%;background:#ff883d}
+.nebula span:nth-child(2){width:380px;height:300px;bottom:-100px;left:6%;background:#d84e2a;animation-delay:-7s}
 @keyframes nebulaFloat{0%{transform:translate3d(0,0,0) scale(1)}100%{transform:translate3d(28px,-24px,0) scale(1.1)}}
 #sky{position:fixed;inset:0;pointer-events:none;width:100%;height:100%;z-index:-1}
 button,a{background:none;color:inherit;border:0;text-decoration:none;cursor:pointer;font:inherit;padding:0;touch-action:manipulation}

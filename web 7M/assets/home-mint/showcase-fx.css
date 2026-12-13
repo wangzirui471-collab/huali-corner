@@ -1,33 +1,607 @@
-/* 主站旗舰视觉样式：深空极光 3D 剧场、爆开盲盒托盘、全息商品卡与收藏星芒微粒 */
+/* ==========================================================================
+   三模式视觉体系：星空模式（starry，默认）/ 夜间模式（dark）/ 白天模式（light）
+   1. 三态模式切换器样式
+   2. 星空模式专属全屏暖橘极光画布与星海浮岛卡片（严格限定 html[data-theme="starry"]）
+   3. 首屏极光剧场与盲袋托盘在星空、白天、夜间三种模式下的独立美学
+   4. 全站通用 3D 镜面光感微交互与移动端适配
+   ========================================================================== */
 
+/* --------------------------------------------------------------------------
+   1. 三态模式切换器（桌面三项直选胶囊 + 窄屏紧凑循环按钮）
+   -------------------------------------------------------------------------- */
+.theme-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  border: 1px solid #d7e2db;
+  background: #f2f6f3;
+  flex-shrink: 0;
+}
+
+.theme-mode-btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #466055;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+
+.theme-mode-btn:hover {
+  color: #163329;
+}
+
+.theme-mode-btn.active {
+  background: #ffffff;
+  color: #155738;
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(18, 45, 34, .12);
+}
+
+.theme-cycle-mobile {
+  display: none !important;
+}
+
+@media (max-width: 980px) {
+  .theme-mode-switch {
+    display: none !important;
+  }
+  .theme-cycle-mobile {
+    display: inline-flex !important;
+  }
+}
+
+html[data-theme="dark"] .theme-mode-switch {
+  background: #16221c;
+  border-color: rgba(196, 224, 209, .18);
+}
+html[data-theme="dark"] .theme-mode-btn {
+  color: #b4cbbf;
+}
+html[data-theme="dark"] .theme-mode-btn:hover {
+  color: #f0f8f3;
+}
+html[data-theme="dark"] .theme-mode-btn.active {
+  background: #216645;
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+}
+
+html[data-theme="starry"] body[data-surface="storefront"] .theme-mode-switch {
+  background: rgba(255, 240, 224, .09);
+  border-color: rgba(255, 184, 118, .28);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .theme-mode-btn {
+  color: #e8cbb5;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .theme-mode-btn:hover {
+  color: #fff6ed;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .theme-mode-btn.active {
+  background: linear-gradient(135deg, #ffa84c 0%, #e06229 100%);
+  color: #210e05;
+  box-shadow: 0 4px 12px -4px rgba(255, 132, 54, .65);
+}
+
+/* 后台控制台按钮在夜间/星空与白天下均保持明确标识 */
+body[data-surface="console"] .theme-toggle-btn {
+  border-color: rgba(255, 255, 255, .2);
+}
+
+/* --------------------------------------------------------------------------
+   2. 全屏星空暮橘极光画布（默认隐藏；仅在星空模式的前台显示）
+   -------------------------------------------------------------------------- */
+#huali-cosmos {
+  display: none;
+}
+
+html[data-theme="starry"] body[data-surface="storefront"] #huali-cosmos {
+  display: block;
+}
+
+.huali-cosmos {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 92% 70% at 82% 14%, rgba(255, 134, 52, .42) 0%, rgba(214, 82, 34, .22) 38%, transparent 68%),
+    radial-gradient(ellipse 84% 72% at 14% 86%, rgba(246, 114, 42, .38) 0%, rgba(168, 56, 38, .2) 42%, transparent 70%),
+    radial-gradient(ellipse 68% 58% at 50% 48%, rgba(128, 52, 82, .28) 0%, transparent 66%),
+    linear-gradient(158deg, #0d0815 0%, #1c0f1b 42%, #281318 72%, #130b14 100%);
+}
+
+.cosmos-nebula {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.cosmos-nebula span {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(78px);
+  opacity: .36;
+  animation: cosmosNebulaDrift 22s ease-in-out infinite alternate;
+}
+
+.cosmos-nebula .nebula-a {
+  width: 520px; height: 420px; top: -110px; right: 4%;
+  background: #ff7e38;
+}
+.cosmos-nebula .nebula-b {
+  width: 480px; height: 390px; bottom: -130px; left: 3%;
+  background: #e2532c;
+  animation-delay: -6s;
+}
+.cosmos-nebula .nebula-c {
+  width: 380px; height: 320px; top: 30%; left: 38%;
+  background: #ffab5e;
+  opacity: .24;
+  animation-delay: -12s;
+}
+.cosmos-nebula .nebula-d {
+  width: 340px; height: 300px; top: 58%; right: 10%;
+  background: #9a3e72;
+  opacity: .24;
+  animation-delay: -17s;
+}
+
+@keyframes cosmosNebulaDrift {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(34px, -24px, 0) scale(1.12); }
+}
+
+.cosmos-grain {
+  position: absolute;
+  inset: 0;
+  opacity: .16;
+  background-image: radial-gradient(rgba(255, 224, 186, .88) .7px, transparent .8px);
+  background-size: 5px 5px;
+}
+
+.cosmos-sky {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+   3. 星空模式（starry）专属全站透明外壳与暖橘琉璃（白天/夜间绝不受影响）
+   -------------------------------------------------------------------------- */
+html[data-theme="starry"]:has(body[data-surface="storefront"]),
+html[data-theme="starry"] body[data-surface="storefront"],
+html[data-theme="starry"] body[data-surface="storefront"] .market-app,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.forum-surface),
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.me-page),
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.wx-app),
+html[data-theme="starry"] body[data-surface="storefront"] .market-main,
+html[data-theme="starry"] body[data-surface="storefront"] .market-main:has(.uc-page) {
+  background: transparent !important;
+}
+
+#huali-root,
+.market-app {
+  position: relative;
+  z-index: 1;
+}
+
+/* 星空模式顶栏、导航、状态条、页脚、移动底栏 */
+html[data-theme="starry"] body[data-surface="storefront"] .market-header,
+html[data-theme="starry"] body[data-surface="storefront"] .market-header-home,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.forum-surface) .market-header,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.wx-app) .market-header,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.me-page) .market-header {
+  background: rgba(19, 11, 21, .78) !important;
+  backdrop-filter: saturate(175%) blur(20px);
+  -webkit-backdrop-filter: saturate(175%) blur(20px);
+  border-bottom: 1px solid rgba(255, 174, 102, .22) !important;
+  box-shadow: 0 12px 32px -18px rgba(0, 0, 0, .72) !important;
+  color: #fff6eb;
+}
+
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .brand,
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .brand-text {
+  color: #fff7ee;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .brand small {
+  color: #e2c2aa;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .campus-switch {
+  background: rgba(255, 168, 92, .14);
+  border-color: rgba(255, 178, 108, .3);
+  color: #fff4e8;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .campus-switch .icon {
+  color: #ffb067;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .campus-switch span {
+  color: #fff4e8;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .campus-switch small {
+  color: #dfbfa6;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .market-search,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.forum-surface) .market-search {
+  background: rgba(255, 242, 230, .1) !important;
+  border-color: rgba(255, 184, 118, .28) !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .market-search:focus-within {
+  background: rgba(28, 16, 28, .88) !important;
+  border-color: #ff9c48 !important;
+  box-shadow: 0 0 0 3px rgba(255, 156, 72, .24) !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .market-search > .icon {
+  color: #dfc0a8;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .market-search input {
+  color: #fff8f0;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .market-search input::placeholder {
+  color: #cbb09b;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .market-search button,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.forum-surface) .market-search button {
+  background: linear-gradient(135deg, #ffa84c 0%, #e8692c 100%) !important;
+  color: #1f0e06 !important;
+  font-weight: 800;
+  box-shadow: 0 6px 16px -6px rgba(255, 132, 54, .65);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .header-ai {
+  background: rgba(255, 168, 92, .22) !important;
+  border: 1px solid rgba(255, 184, 118, .38) !important;
+  color: #fff2e0 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .header-ai span,
+html[data-theme="starry"] body[data-surface="storefront"] .header-ai .ai-tag {
+  color: #fff2e0 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .header-ai:hover {
+  background: rgba(255, 168, 92, .34) !important;
+  color: #ffffff !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .header-console-btn {
+  background: rgba(255, 174, 102, .16);
+  border-color: rgba(255, 184, 118, .34);
+  color: #ffe3c2;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .header-console-btn:hover {
+  background: rgba(255, 174, 102, .28);
+  color: #fff;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .theme-toggle-btn {
+  background: rgba(255, 242, 230, .14) !important;
+  border-color: rgba(255, 184, 118, .36) !important;
+  color: #ffe9d2 !important;
+  padding: 5px 11px;
+  min-height: 32px;
+  font-size: 12px;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .header-message {
+  color: #f3decb;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .header-message:hover {
+  background: rgba(255, 168, 92, .18);
+  color: #fff;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .cart-button {
+  background: rgba(255, 242, 230, .1);
+  border-color: rgba(255, 184, 118, .26);
+  color: #fff0e2;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .cart-button:hover {
+  background: rgba(255, 168, 92, .22);
+  color: #fff;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .account-button,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.forum-surface) .account-button,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.me-page) .account-button,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.wx-app) .account-button {
+  background: linear-gradient(135deg, #ffa84c 0%, #e06229 100%) !important;
+  color: #210e05 !important;
+  font-weight: 750;
+  border: 1px solid rgba(255, 214, 170, .4);
+  box-shadow: 0 8px 18px -10px rgba(255, 132, 54, .65);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .desktop-navigation {
+  border-top-color: rgba(255, 180, 114, .16) !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .desktop-navigation .nav-item,
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .desktop-navigation .nav-service {
+  color: #ebd5c3;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .desktop-navigation .nav-item:hover,
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .desktop-navigation .nav-service:hover {
+  background: rgba(255, 168, 92, .16);
+  color: #fff8f1;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .desktop-navigation .nav-item.active,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.forum-surface) .desktop-navigation .nav-item.active {
+  background: rgba(255, 168, 92, .2) !important;
+  color: #fff8f0 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .desktop-navigation .nav-item.active::after {
+  background: #ff9f48;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header .desktop-navigation .nav-publish-btn,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.forum-surface) .desktop-navigation .btn {
+  background: linear-gradient(135deg, #ffb454 0%, #ea6f2d 100%) !important;
+  color: #221006 !important;
+  font-weight: 800;
+  box-shadow: 0 8px 20px -8px rgba(255, 132, 54, .62) !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .simulation-bar,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.forum-surface) .simulation-bar,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.me-page) .simulation-bar,
+html[data-theme="starry"] body[data-surface="storefront"] .market-app:has(.wx-app) .simulation-bar {
+  background: rgba(26, 15, 24, .62) !important;
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid rgba(255, 178, 108, .16) !important;
+  color: #e8cbb4 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-header-home + .simulation-bar::before {
+  color: #dfbfa6 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .site-footer {
+  background: rgba(18, 10, 20, .74) !important;
+  backdrop-filter: blur(16px);
+  border-top: 1px solid rgba(255, 178, 108, .2) !important;
+  color: #ebd4c2 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .site-footer .footer-brand strong {
+  color: #fff6ec;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .site-footer .footer-note {
+  color: #d6baa5 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .site-footer .footer-links button {
+  background: rgba(255, 242, 230, .1) !important;
+  border-color: rgba(255, 184, 118, .28) !important;
+  color: #fff2e4 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .site-footer .footer-links button:hover {
+  background: rgba(255, 168, 92, .22) !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .mobile-nav {
+  background: rgba(19, 11, 21, .92) !important;
+  backdrop-filter: blur(16px);
+  border-top: 1px solid rgba(255, 178, 108, .22) !important;
+  color: #fff3e6 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .mobile-nav .nav-item {
+  color: #dfc3ad !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .mobile-nav .nav-item.active {
+  color: #ffae5c !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .mobile-publish,
+html[data-theme="starry"] body[data-surface="storefront"] .mobile-publish span {
+  color: #ffd9b0 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .mobile-publish .icon {
+  background: linear-gradient(135deg, #ffa84c 0%, #e06229 100%) !important;
+  color: #210e05 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .product-mobile-bar {
+  background: rgba(19, 11, 21, .94) !important;
+  backdrop-filter: blur(16px);
+  border-top: 1px solid rgba(255, 178, 108, .22) !important;
+  color: #fff3e6 !important;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .product-mobile-bar .mob-bar-ico {
+  color: #f3dcc8 !important;
+}
+
+/* 星空模式裸露在星空上的文字护航 */
+html[data-theme="starry"] body[data-surface="storefront"] .page-heading h1,
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed h1,
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed h2,
+html[data-theme="starry"] body[data-surface="storefront"] .forum-editor-page h1 {
+  color: #fff6ec;
+  text-shadow: 0 2px 14px rgba(10, 4, 14, .6);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .page-heading .eyebrow {
+  color: #ffad5c;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .page-heading p,
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-sub,
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-end p,
+html[data-theme="starry"] body[data-surface="storefront"] .home-crumb,
+html[data-theme="starry"] body[data-surface="storefront"] .forum-back,
+html[data-theme="starry"] body[data-surface="storefront"] .forum-crumb a,
+html[data-theme="starry"] body[data-surface="storefront"] .forum-editor-page header p {
+  color: #edd7c5;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-sub small {
+  background: rgba(255, 158, 76, .22);
+  border: 1px solid rgba(255, 184, 118, .28);
+  color: #ffe0ba;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-tools > button {
+  color: #e9d0bd;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-tools > button:hover {
+  color: #fff8f0;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-tools > button.active {
+  color: #ffd085;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-tools > button.active::after {
+  background: #ff9944;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-tools .feed-filter,
+html[data-theme="starry"] body[data-surface="storefront"] .home-crumb-back,
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-end .load-more {
+  background: rgba(255, 246, 238, .12);
+  border: 1px solid rgba(255, 186, 120, .3);
+  color: #fff4e8;
+  backdrop-filter: blur(8px);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-tools .feed-filter:hover,
+html[data-theme="starry"] body[data-surface="storefront"] .home-crumb-back:hover,
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-end .load-more:hover {
+  background: rgba(255, 168, 92, .24);
+  border-color: rgba(255, 198, 138, .55);
+  color: #fff;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .forum-navigation {
+  padding: 0 18px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  background: rgba(24, 13, 25, .64);
+  border: 1px solid rgba(255, 180, 114, .2);
+  backdrop-filter: blur(12px);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .forum-navigation a {
+  color: #e6cbb6;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .forum-navigation a[aria-current] {
+  color: #ffbe70;
+  border-bottom-color: #ff9944;
+}
+
+/* 星空模式星海浮岛卡片（商品网格缝隙与四周大留白全部露出暖橘星空） */
+html[data-theme="starry"] body[data-surface="storefront"] .home-channels,
+html[data-theme="starry"] body[data-surface="storefront"] .home-quick-bar,
+html[data-theme="starry"] body[data-surface="storefront"] .recent-rail,
+html[data-theme="starry"] body[data-surface="storefront"] .welcome-guide-bar.is-compact {
+  background: rgba(255, 251, 247, .93);
+  border: 1px solid rgba(255, 212, 174, .56);
+  box-shadow: 0 16px 36px -22px rgba(8, 3, 12, .72);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed .campus-ticker:not([hidden]),
+html[data-theme="starry"] body[data-surface="storefront"] .home-page .campus-ticker:not([hidden]) {
+  background: rgba(34, 18, 28, .82);
+  border: 1px solid rgba(255, 178, 108, .3);
+  color: #ffe0be;
+  backdrop-filter: blur(10px);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .campus-ticker b {
+  border-right-color: rgba(255, 178, 108, .3);
+  color: #ffb86c;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-page .welcome-guide-bar.is-compact {
+  background: rgba(255, 250, 244, .95);
+  border-color: rgba(255, 206, 158, .55);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-page .welcome-guide-bar.is-compact .welcome-guide-main strong {
+  background: linear-gradient(135deg, #ffa84c 0%, #e06229 100%);
+  color: #210e05;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-page .home-channel[aria-pressed="true"] {
+  background: rgba(255, 168, 92, .18);
+  color: #8c340b;
+  box-shadow: inset 0 0 0 1px rgba(232, 106, 44, .32);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-page .home-quick-bar .quick-pill.active {
+  background: linear-gradient(135deg, #ffa84c 0%, #e06229 100%);
+  border-color: transparent;
+  color: #210e05;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-cta {
+  background: linear-gradient(125deg, rgba(255, 246, 236, .95) 0%, rgba(255, 234, 212, .94) 55%, rgba(255, 244, 232, .95) 100%);
+  border: 1px solid rgba(255, 200, 146, .6);
+  box-shadow: 0 22px 46px -24px rgba(8, 3, 12, .72);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-cta .btn {
+  background: linear-gradient(135deg, #ffa84c 0%, #e06229 100%) !important;
+  color: #210e05 !important;
+  font-weight: 800;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-feed-end > p {
+  color: #f3decb;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-page .product-grid {
+  gap: 24px 18px;
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-page .product-card {
+  padding: 10px 10px 12px;
+  border-radius: 18px;
+  background: rgba(255, 251, 247, .93);
+  border: 1px solid rgba(255, 214, 176, .52);
+  box-shadow: 0 16px 34px -20px rgba(8, 3, 12, .72);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .home-page .product-card:hover {
+  border-color: rgba(255, 166, 92, .88);
+  box-shadow: 0 24px 44px -18px rgba(8, 3, 12, .85), 0 0 0 1px rgba(255, 178, 108, .36);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .market-main .panel,
+html[data-theme="starry"] body[data-surface="storefront"] .empty,
+html[data-theme="starry"] body[data-surface="storefront"] .detail-photo,
+html[data-theme="starry"] body[data-surface="storefront"] .detail-info,
+html[data-theme="starry"] body[data-surface="storefront"] .eco-tabs,
+html[data-theme="starry"] body[data-surface="storefront"] .forum-heading,
+html[data-theme="starry"] body[data-surface="storefront"] .forum-board-card,
+html[data-theme="starry"] body[data-surface="storefront"] .forum-content-card,
+html[data-theme="starry"] body[data-surface="storefront"] .forum-side-card,
+html[data-theme="starry"] body[data-surface="storefront"] .forum-empty,
+html[data-theme="starry"] body[data-surface="storefront"] .community-hero,
+html[data-theme="starry"] body[data-surface="storefront"] .post-card,
+html[data-theme="starry"] body[data-surface="storefront"] .composer-card,
+html[data-theme="starry"] body[data-surface="storefront"] .community-groups,
+html[data-theme="starry"] body[data-surface="storefront"] .me-hero,
+html[data-theme="starry"] body[data-surface="storefront"] .me-stats,
+html[data-theme="starry"] body[data-surface="storefront"] .me-orders,
+html[data-theme="starry"] body[data-surface="storefront"] .me-card,
+html[data-theme="starry"] body[data-surface="storefront"] .me-tools,
+html[data-theme="starry"] body[data-surface="storefront"] .me-sec,
+html[data-theme="starry"] body[data-surface="storefront"] .me-banner,
+html[data-theme="starry"] body[data-surface="storefront"] .wx-app,
+html[data-theme="starry"] body[data-surface="storefront"] .uc-page,
+html[data-theme="starry"] body[data-surface="storefront"] .order-card,
+html[data-theme="starry"] body[data-surface="storefront"] .credit-card {
+  background: rgba(255, 251, 247, .94);
+  border-color: rgba(255, 212, 174, .52);
+  box-shadow: 0 20px 46px -24px rgba(8, 3, 12, .72);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .uc-page {
+  padding: 20px 26px 32px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 212, 174, .52);
+}
+html[data-theme="starry"] body[data-surface="storefront"] .uc-head {
+  background: rgba(255, 251, 247, .96);
+}
+
+/* --------------------------------------------------------------------------
+   4. 首页极光剧场基础框架与三套独立模式（星空 / 白天 / 夜间）
+   -------------------------------------------------------------------------- */
 .theater-hero {
   position: relative;
   overflow: hidden;
   border-radius: 26px;
   padding: 26px 28px 24px;
   margin: 6px 0 18px;
-  color: #f4f7ff;
-  background:
-    radial-gradient(circle at 86% 14%, rgba(28, 194, 152, .28), transparent 45%),
-    radial-gradient(circle at 12% 88%, rgba(74, 114, 255, .28), transparent 44%),
-    linear-gradient(154deg, #060b1d 0%, #0d1942 52%, #0a1432 100%);
-  box-shadow:
-    0 28px 64px -26px rgba(6, 12, 42, .62),
-    inset 0 1px 0 rgba(255, 255, 255, .18);
+  color: #fff6ec;
+  background: linear-gradient(148deg, rgba(32, 16, 28, .48) 0%, rgba(56, 24, 22, .38) 52%, rgba(24, 14, 26, .46) 100%);
+  backdrop-filter: blur(10px) saturate(135%);
+  -webkit-backdrop-filter: blur(10px) saturate(135%);
+  border: 1px solid rgba(255, 178, 108, .28);
+  box-shadow: 0 24px 54px -26px rgba(0, 0, 0, .62), inset 0 1px 0 rgba(255, 224, 190, .2);
   isolation: isolate;
 }
-
 .theater-hero::before {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  opacity: .16;
-  background-image: radial-gradient(rgba(196, 214, 255, .85) .7px, transparent .8px);
-  background-size: 5px 5px;
+  opacity: .12;
+  background-image: radial-gradient(rgba(255, 220, 178, .85) .7px, transparent .8px);
+  background-size: 6px 6px;
 }
-
 .theater-aurora {
   position: absolute;
   inset: 0;
@@ -35,47 +609,21 @@
   pointer-events: none;
   overflow: hidden;
 }
-
 .theater-aurora span {
   position: absolute;
   border-radius: 50%;
-  filter: blur(56px);
-  opacity: .34;
+  filter: blur(60px);
+  opacity: .3;
   animation: theaterAuroraDrift 16s ease-in-out infinite alternate;
 }
-
-.theater-aurora span:nth-child(1) {
-  width: 340px; height: 260px; top: -90px; right: 6%;
-  background: #18c296;
-}
-
-.theater-aurora span:nth-child(2) {
-  width: 320px; height: 240px; bottom: -100px; left: 8%;
-  background: #3569ff;
-  animation-delay: -5s;
-}
-
-.theater-aurora span:nth-child(3) {
-  width: 240px; height: 200px; top: 22%; left: 42%;
-  background: #7c5cff;
-  opacity: .22;
-  animation-delay: -10s;
-}
-
+.theater-aurora span:nth-child(1) { width: 340px; height: 260px; top: -90px; right: 6%; background: #ff8c3a; }
+.theater-aurora span:nth-child(2) { width: 320px; height: 240px; bottom: -100px; left: 8%; background: #d84b2a; animation-delay: -5s; }
+.theater-aurora span:nth-child(3) { width: 240px; height: 200px; top: 22%; left: 42%; background: #ffb86c; opacity: .2; animation-delay: -10s; }
 @keyframes theaterAuroraDrift {
   0% { transform: translate3d(0, 0, 0) scale(1); }
   100% { transform: translate3d(26px, -18px, 0) scale(1.1); }
 }
-
-.theater-sky {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 1;
-}
-
+.theater-sky { display: none; }
 .theater-burst {
   position: absolute;
   inset: 0;
@@ -84,7 +632,6 @@
   pointer-events: none;
   z-index: 6;
 }
-
 .theater-top {
   position: relative;
   z-index: 3;
@@ -94,69 +641,47 @@
   align-items: center;
   margin-bottom: 20px;
 }
-
-.theater-copy {
-  min-width: 0;
-}
-
+.theater-copy { min-width: 0; }
 .theater-kicker {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 5px 12px;
   border-radius: 999px;
-  border: 1px solid rgba(168, 238, 212, .3);
-  background: rgba(16, 44, 58, .55);
-  color: #a9f5d8;
+  border: 1px solid rgba(255, 186, 114, .36);
+  background: rgba(42, 18, 22, .56);
+  color: #ffd7a8;
   font-size: 12px;
   font-weight: 700;
   letter-spacing: .04em;
 }
-
 .theater-kicker i {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #5ef5b6;
-  box-shadow: 0 0 10px #5ef5b6;
+  background: #ffa447;
+  box-shadow: 0 0 10px #ffa447;
 }
-
 .theater-copy h1 {
   margin: 12px 0 8px;
   font-size: clamp(28px, 3.5vw, 44px);
   line-height: 1.12;
   letter-spacing: -.035em;
   font-weight: 900;
-  background: linear-gradient(108deg, #ffffff 10%, #d4ffef 54%, #f2ff89 96%);
+  background: linear-gradient(108deg, #ffffff 8%, #ffe5be 52%, #ffae5c 96%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
-
 .theater-sub {
   margin: 0 0 18px;
   max-width: 58ch;
-  color: #cdd9ff;
+  color: #f3decb;
   font-size: 14px;
   line-height: 1.65;
 }
-
-.theater-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px;
-}
-
-.theater-actions .night-entry-banner {
-  display: inline-flex;
-  margin: 0;
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-  overflow: visible;
-}
-
+.theater-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.theater-actions .night-entry-banner { display: inline-flex; margin: 0; padding: 0; background: transparent; box-shadow: none; overflow: visible; }
 .theater-cta-primary,
 .theater-cta-night {
   display: inline-flex;
@@ -172,202 +697,116 @@
   transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
   transition: transform .18s cubic-bezier(.22, 1, .36, 1), box-shadow .2s ease, background .2s ease;
 }
-
 .theater-cta-primary {
   border: 0;
   padding: 12px 24px;
-  color: #0e173b;
-  background: linear-gradient(135deg, #f3ff88 0%, #d9f863 100%);
-  box-shadow: 0 5px 0 #95ac2f, 0 14px 28px -8px rgba(235, 255, 125, .45);
+  color: #241106;
+  background: linear-gradient(135deg, #ffd166 0%, #ff8c38 100%);
+  box-shadow: 0 5px 0 #b34d14, 0 14px 28px -8px rgba(255, 138, 54, .52);
 }
-
 .theater-cta-primary:hover {
   transform: translate3d(var(--mag-x, 0px), calc(var(--mag-y, 0px) - 2px), 0);
-  box-shadow: 0 7px 0 #95ac2f, 0 18px 34px -8px rgba(235, 255, 125, .6);
+  box-shadow: 0 7px 0 #b34d14, 0 18px 34px -8px rgba(255, 138, 54, .68);
 }
-
 .theater-cta-primary:active {
   transform: translate3d(0, 3px, 0);
-  box-shadow: 0 2px 0 #95ac2f;
+  box-shadow: 0 2px 0 #b34d14;
 }
-
 .theater-cta-night {
   padding: 11px 20px;
-  color: #f4f7ff;
-  border: 1px solid rgba(196, 224, 255, .36);
-  background: rgba(255, 255, 255, .1);
+  color: #fff4e8;
+  border: 1px solid rgba(255, 198, 138, .42);
+  background: rgba(255, 240, 224, .12);
   backdrop-filter: blur(10px);
 }
-
 .theater-cta-night:hover {
-  background: rgba(255, 255, 255, .18);
-  border-color: rgba(238, 255, 144, .75);
-  color: #f5ff9e;
+  background: rgba(255, 174, 92, .22);
+  border-color: rgba(255, 206, 138, .85);
+  color: #ffe8b8;
 }
-
 .theater-widget {
   position: relative;
   padding: 16px 18px;
   border-radius: 18px;
-  border: 1px solid rgba(176, 224, 255, .24);
-  background: rgba(14, 26, 68, .58);
+  border: 1px solid rgba(255, 186, 120, .28);
+  background: rgba(28, 14, 24, .56);
   backdrop-filter: blur(14px);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 186, .14);
 }
+.theater-widget-badge { display: inline-block; font-size: 11.5px; font-weight: 800; color: #ffbd69; margin-bottom: 6px; }
+.theater-widget strong { display: block; font-size: 15px; font-weight: 800; line-height: 1.4; color: #ffffff; margin-bottom: 5px; }
+.theater-widget p { margin: 0; font-size: 12.5px; line-height: 1.6; color: #e6cbb7; }
 
-.theater-widget-badge {
-  display: inline-block;
-  font-size: 11.5px;
-  font-weight: 800;
-  color: #f2ff8e;
-  margin-bottom: 6px;
-}
-
-.theater-widget strong {
-  display: block;
-  font-size: 15px;
-  font-weight: 800;
-  line-height: 1.4;
-  color: #ffffff;
-  margin-bottom: 5px;
-}
-
-.theater-widget p {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: #bfd0ff;
-}
-
-/* 原地展开的盲盒真品托盘 */
+/* 盲袋托盘与藏品卡（星空基线） */
 .theater-loot-tray {
   position: relative;
   z-index: 4;
   margin: 0 0 20px;
   padding: 16px 18px 18px;
   border-radius: 20px;
-  border: 1px solid rgba(174, 228, 255, .28);
-  background: rgba(9, 17, 46, .78);
+  border: 1px solid rgba(255, 184, 114, .32);
+  background: rgba(22, 12, 22, .78);
   backdrop-filter: blur(16px);
-  box-shadow: 0 20px 44px -20px rgba(0, 0, 0, .65);
+  box-shadow: 0 20px 44px -20px rgba(0, 0, 0, .68);
 }
-
-.theater-loot-tray[hidden] {
-  display: none;
-}
-
-.theater-loot-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.theater-loot-status {
-  font-size: 13.5px;
-  font-weight: 750;
-  color: #f3ff9b;
-}
-
-.theater-loot-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
+.theater-loot-tray[hidden] { display: none; }
+.theater-loot-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+.theater-loot-status { font-size: 13.5px; font-weight: 750; color: #ffcf86; }
+.theater-loot-tools { display: flex; align-items: center; gap: 8px; }
 .theater-mini-btn {
   padding: 6px 14px;
   border-radius: 999px;
-  border: 1px solid rgba(242, 255, 146, .55);
-  background: rgba(242, 255, 146, .16);
-  color: #f5ff9e;
+  border: 1px solid rgba(255, 198, 122, .55);
+  background: rgba(255, 174, 92, .18);
+  color: #ffe2b3;
   font-size: 12.5px;
   font-weight: 750;
   cursor: pointer;
 }
-
-.theater-mini-btn:hover {
-  background: rgba(242, 255, 146, .28);
-}
-
-.theater-mini-btn.ghost {
-  border-color: rgba(255, 255, 255, .24);
-  background: rgba(255, 255, 255, .06);
-  color: #d7e2ff;
-}
-
-.theater-loot-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-
+.theater-mini-btn:hover { background: rgba(255, 174, 92, .3); }
+.theater-mini-btn.ghost { border-color: rgba(255, 255, 255, .24); background: rgba(255, 255, 255, .07); color: #edd8c8; }
+.theater-loot-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .loot-card {
   position: relative;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   border-radius: 15px;
-  border: 1px solid rgba(255, 255, 255, .2);
-  background: linear-gradient(160deg, rgba(25, 42, 98, .92), rgba(14, 24, 62, .96));
-  color: #f6f9ff;
+  border: 1px solid rgba(255, 196, 140, .24);
+  background: linear-gradient(160deg, rgba(44, 24, 34, .92), rgba(24, 13, 22, .96));
+  color: #fff6ed;
   text-decoration: none;
   transform: perspective(760px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   transition: transform .22s ease-out, border-color .22s ease, box-shadow .22s ease;
   animation: lootCardPop .48s cubic-bezier(.18, .85, .22, 1.25) var(--loot-delay, 0ms) both;
 }
-
 .loot-card::after {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 35%), rgba(255, 255, 255, .22), transparent 60%);
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 35%), rgba(255, 212, 162, .24), transparent 60%);
   opacity: 0;
   transition: opacity .22s ease;
 }
-
 .loot-card:hover {
-  border-color: var(--loot-accent, #f2ff8e);
-  box-shadow: 0 16px 32px -14px rgba(0, 0, 0, .7), 0 0 0 1px var(--loot-accent, #f2ff8e);
+  border-color: var(--loot-accent, #ffbe73);
+  box-shadow: 0 16px 32px -14px rgba(0, 0, 0, .75), 0 0 0 1px var(--loot-accent, #ffbe73);
 }
-
-.loot-card:hover::after {
-  opacity: 1;
-}
-
+.loot-card:hover::after { opacity: 1; }
 @keyframes lootCardPop {
-  from {
-    opacity: 0;
-    transform: translateY(18px) scale(.86);
-  }
+  from { opacity: 0; transform: translateY(18px) scale(.86); }
 }
-
 .loot-media {
   position: relative;
   aspect-ratio: 16 / 10;
-  background: linear-gradient(135deg, rgba(46, 75, 165, .75), rgba(24, 128, 108, .55));
+  background: linear-gradient(135deg, rgba(124, 58, 34, .75), rgba(64, 32, 48, .6));
   display: grid;
   place-items: center;
   overflow: hidden;
 }
-
-.loot-media img,
-.loot-media .photo-sprite {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.loot-media-glyph {
-  font-size: 28px;
-  color: var(--loot-accent, #f2ff8e);
-  text-shadow: 0 0 16px rgba(242, 255, 142, .6);
-}
-
+.loot-media img, .loot-media .photo-sprite { width: 100%; height: 100%; object-fit: cover; display: block; }
+.loot-media-glyph { font-size: 28px; color: var(--loot-accent, #ffc87c); text-shadow: 0 0 16px rgba(255, 200, 124, .6); }
 .loot-chip {
   position: absolute;
   left: 8px;
@@ -375,128 +814,233 @@
   max-width: calc(100% - 16px);
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(8, 14, 38, .78);
-  border: 1px solid rgba(255, 255, 255, .2);
-  color: #e6eeff;
+  background: rgba(20, 10, 18, .8);
+  border: 1px solid rgba(255, 202, 146, .24);
+  color: #ffe8d2;
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.loot-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.loot-body strong { font-size: 13.5px; font-weight: 800; line-height: 1.35; color: #ffffff; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.loot-foot { margin-top: auto; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.loot-foot b { font-size: 16px; font-weight: 900; color: var(--loot-accent, #ffbe73); }
+.loot-foot span { font-size: 11.5px; color: #ecd2bd; font-weight: 700; }
 
-.loot-body {
-  padding: 10px 12px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1;
-}
-
-.loot-body strong {
-  font-size: 13.5px;
-  font-weight: 800;
-  line-height: 1.35;
-  color: #ffffff;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.loot-foot {
-  margin-top: auto;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.loot-foot b {
-  font-size: 16px;
-  font-weight: 900;
-  color: var(--loot-accent, #f2ff8e);
-}
-
-.loot-foot span {
-  font-size: 11.5px;
-  color: #c5d4ff;
-  font-weight: 700;
-}
-
-/* 3D 悬浮全景展台与既有轮播无缝融合 */
 .theater-stage {
   position: relative;
   z-index: 3;
   transform: perspective(1400px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   transition: transform .24s ease-out;
 }
-
-.theater-hero .mint-carousel-stage {
-  border: 1px solid rgba(255, 255, 255, .2);
-  box-shadow: 0 24px 48px -20px rgba(3, 8, 28, .75);
-}
-
+.theater-hero .mint-carousel-stage { border: 1px solid rgba(255, 202, 150, .24); box-shadow: 0 24px 48px -20px rgba(8, 2, 12, .75); }
+.theater-hero .mint-slide-copy .mint-topic-link { background: rgba(255, 248, 238, .96) !important; color: #1f140d !important; }
 .theater-hero .mint-side > button {
-  background: linear-gradient(135deg, rgba(235, 246, 255, .95) 0%, rgba(214, 234, 252, .9) 100%);
-  border: 1px solid rgba(255, 255, 255, .6);
+  background: linear-gradient(135deg, rgba(255, 245, 232, .95) 0%, rgba(252, 224, 196, .92) 100%);
+  border: 1px solid rgba(255, 232, 208, .7);
   transform: perspective(800px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-  box-shadow: 0 18px 34px -18px rgba(4, 10, 32, .65);
+  box-shadow: 0 18px 34px -18px rgba(8, 2, 12, .68);
+}
+.theater-hero .mint-side > button + button { background: linear-gradient(135deg, rgba(255, 238, 212, .96) 0%, rgba(252, 210, 156, .92) 100%); }
+.theater-hero .mint-side > button:hover { border-color: #ffbe70; box-shadow: 0 24px 42px -16px rgba(8, 2, 12, .75), 0 0 0 1px rgba(255, 190, 112, .55); }
+.theater-hero .mint-side strong { color: #2b160c; }
+.theater-hero .mint-side span:not(.mint-side-photo) { color: #5a3420; }
+
+/* ---- 4A. 白天模式（light）：晴日暖玉薄荷剧场 ---- */
+html[data-theme="light"] .theater-hero {
+  background: linear-gradient(146deg, #ebf6ef 0%, #f9f4eb 54%, #e5f3ea 100%);
+  border: 1px solid #d4e4da;
+  color: #163329;
+  box-shadow: 0 18px 42px -28px rgba(18, 52, 38, .28);
+  backdrop-filter: none;
+}
+html[data-theme="light"] .theater-hero::before {
+  opacity: .06;
+  background-image: radial-gradient(rgba(22, 85, 56, .6) .7px, transparent .8px);
+}
+html[data-theme="light"] .theater-aurora span { opacity: .24; }
+html[data-theme="light"] .theater-aurora span:nth-child(1) { background: #7ae2b5; }
+html[data-theme="light"] .theater-aurora span:nth-child(2) { background: #ffd296; }
+html[data-theme="light"] .theater-aurora span:nth-child(3) { background: #9fd8f8; }
+html[data-theme="light"] .theater-kicker {
+  background: #dff2e7;
+  border-color: #b8dfca;
+  color: #145c3c;
+}
+html[data-theme="light"] .theater-kicker i {
+  background: #1d8f59;
+  box-shadow: 0 0 8px rgba(29, 143, 89, .45);
+}
+html[data-theme="light"] .theater-copy h1 {
+  background: linear-gradient(108deg, #102e23 8%, #1d6b47 62%, #c46224 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+html[data-theme="light"] .theater-sub { color: #365247; }
+html[data-theme="light"] .theater-cta-night {
+  background: #ffffff;
+  border-color: #c5dad0;
+  color: #164f36;
+  box-shadow: 0 6px 16px -10px rgba(18, 52, 38, .25);
+}
+html[data-theme="light"] .theater-cta-night:hover {
+  background: #edf7f1;
+  border-color: #1d6f49;
+  color: #103c28;
+}
+html[data-theme="light"] .theater-widget {
+  background: rgba(255, 255, 255, .82);
+  border-color: #d6e6dc;
+  box-shadow: 0 10px 24px -18px rgba(18, 52, 38, .22);
+}
+html[data-theme="light"] .theater-widget-badge { color: #b8531b; }
+html[data-theme="light"] .theater-widget strong { color: #163329; }
+html[data-theme="light"] .theater-widget p { color: #466156; }
+html[data-theme="light"] .theater-loot-tray {
+  background: rgba(255, 255, 255, .94);
+  border-color: #d3e4da;
+  box-shadow: 0 16px 36px -22px rgba(18, 52, 38, .25);
+}
+html[data-theme="light"] .theater-loot-status { color: #165738; }
+html[data-theme="light"] .theater-mini-btn {
+  background: #eaf6ef;
+  border-color: #b7dec8;
+  color: #155939;
+}
+html[data-theme="light"] .theater-mini-btn.ghost {
+  background: #f5f7f6;
+  border-color: #d7e1dc;
+  color: #465d53;
+}
+html[data-theme="light"] .loot-card {
+  background: #ffffff;
+  border-color: #dce7e0;
+  color: #163329;
+  box-shadow: 0 8px 22px -14px rgba(18, 52, 38, .2);
+}
+html[data-theme="light"] .loot-media { background: #edf4ef; }
+html[data-theme="light"] .loot-chip { background: rgba(22, 51, 41, .78); color: #ffffff; border-color: transparent; }
+html[data-theme="light"] .loot-body strong { color: #163329; }
+html[data-theme="light"] .loot-foot b { color: #d64028; }
+html[data-theme="light"] .loot-foot span { color: #526a5f; }
+html[data-theme="light"] .theater-hero .mint-carousel-stage { border-color: #d2e3d9; box-shadow: 0 16px 36px -22px rgba(18, 52, 38, .28); }
+html[data-theme="light"] .theater-hero .mint-side > button {
+  background: linear-gradient(135deg, #f3faf6 0%, #e7f3ec 100%);
+  border-color: #d2e4da;
+  box-shadow: 0 10px 24px -18px rgba(18, 52, 38, .25);
+}
+html[data-theme="light"] .theater-hero .mint-side > button + button {
+  background: linear-gradient(135deg, #fdf6eb 0%, #f9ebd8 100%);
+  border-color: #eedcc4;
 }
 
-.theater-hero .mint-side > button + button {
-  background: linear-gradient(135deg, rgba(255, 246, 224, .96) 0%, rgba(252, 227, 184, .92) 100%);
+/* ---- 4B. 夜间模式（dark）：深森墨玉静夜剧场（护眼绿夜风格） ---- */
+html[data-theme="dark"] .theater-hero {
+  background: linear-gradient(148deg, #101d17 0%, #162b21 52%, #0e1813 100%);
+  border: 1px solid rgba(114, 224, 168, .2);
+  color: #f0f7f3;
+  box-shadow: 0 24px 52px -26px rgba(0, 0, 0, .75);
 }
-
-.theater-hero .mint-side > button:hover {
-  border-color: #f2ff8e;
-  box-shadow: 0 24px 42px -16px rgba(4, 10, 32, .75), 0 0 0 1px rgba(242, 255, 142, .45);
+html[data-theme="dark"] .theater-aurora span:nth-child(1) { background: #1cb884; }
+html[data-theme="dark"] .theater-aurora span:nth-child(2) { background: #2d6a9f; }
+html[data-theme="dark"] .theater-aurora span:nth-child(3) { background: #3f9c6d; }
+html[data-theme="dark"] .theater-kicker {
+  background: rgba(20, 48, 36, .75);
+  border-color: rgba(110, 226, 168, .32);
+  color: #8cf0be;
 }
-
-.theater-hero .mint-side strong {
-  color: #133126;
+html[data-theme="dark"] .theater-kicker i { background: #5ef5b6; box-shadow: 0 0 10px #5ef5b6; }
+html[data-theme="dark"] .theater-copy h1 {
+  background: linear-gradient(108deg, #ffffff 10%, #ccf7e2 60%, #7ee8b2 98%);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
-
-.theater-hero .mint-side span:not(.mint-side-photo) {
-  color: #2f4d42;
+html[data-theme="dark"] .theater-sub { color: #b8d1c4; }
+html[data-theme="dark"] .theater-cta-primary {
+  background: linear-gradient(135deg, #62e8a4 0%, #2eb872 100%);
+  color: #092115;
+  box-shadow: 0 5px 0 #197848, 0 14px 28px -8px rgba(46, 184, 114, .45);
 }
-
-/* 全站顶栏与商品画廊 3D 镜面升级 */
-.market-header-home {
-  backdrop-filter: saturate(185%) blur(20px);
-  -webkit-backdrop-filter: saturate(185%) blur(20px);
+html[data-theme="dark"] .theater-cta-primary:hover {
+  box-shadow: 0 7px 0 #197848, 0 18px 34px -8px rgba(46, 184, 114, .6);
 }
+html[data-theme="dark"] .theater-cta-night {
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(126, 226, 174, .34);
+  color: #e4f7ed;
+}
+html[data-theme="dark"] .theater-cta-night:hover {
+  background: rgba(94, 224, 160, .18);
+  border-color: #7ee8b2;
+  color: #ffffff;
+}
+html[data-theme="dark"] .theater-widget {
+  background: rgba(15, 26, 21, .76);
+  border-color: rgba(114, 224, 168, .22);
+}
+html[data-theme="dark"] .theater-widget-badge { color: #7ee8b2; }
+html[data-theme="dark"] .theater-widget p { color: #a7c4b5; }
+html[data-theme="dark"] .theater-loot-tray {
+  background: rgba(14, 23, 19, .9);
+  border-color: rgba(114, 224, 168, .26);
+}
+html[data-theme="dark"] .theater-loot-status { color: #84f0bc; }
+html[data-theme="dark"] .theater-mini-btn {
+  background: rgba(82, 216, 150, .16);
+  border-color: rgba(114, 224, 168, .42);
+  color: #a4f7cd;
+}
+html[data-theme="dark"] .theater-mini-btn.ghost {
+  background: rgba(255, 255, 255, .07);
+  border-color: rgba(196, 224, 209, .22);
+  color: #c7ddd1;
+}
+html[data-theme="dark"] .loot-card {
+  background: linear-gradient(160deg, #192922, #121d18);
+  border-color: rgba(114, 224, 168, .22);
+  color: #f0f8f4;
+}
+html[data-theme="dark"] .loot-media { background: #1c2f26; }
+html[data-theme="dark"] .loot-foot b { color: #7ee8b2; }
+html[data-theme="dark"] .loot-foot span { color: #abc4b7; }
+html[data-theme="dark"] .theater-hero .mint-side > button {
+  background: linear-gradient(135deg, #1a2c24 0%, #15231d 100%);
+  border-color: rgba(114, 224, 168, .22);
+}
+html[data-theme="dark"] .theater-hero .mint-side > button + button {
+  background: linear-gradient(135deg, #21281e 0%, #191f17 100%);
+}
+html[data-theme="dark"] .theater-hero .mint-side strong { color: #f0f8f3; }
+html[data-theme="dark"] .theater-hero .mint-side span:not(.mint-side-photo) { color: #adc4b7; }
 
-.mint-browse .product-card {
+/* --------------------------------------------------------------------------
+   5. 通用 3D 镜面光感微交互 + 收藏微粒 + 移动端适配
+   -------------------------------------------------------------------------- */
+.home-page .product-card {
   position: relative;
   transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   transition: transform .24s cubic-bezier(.22, 1, .36, 1), box-shadow .28s ease, border-color .22s ease;
 }
-
-.mint-browse .product-card::after {
+.home-page .product-card::after {
   content: '';
   position: absolute;
   inset: 0;
+  border-radius: 18px;
   pointer-events: none;
-  background: radial-gradient(340px circle at var(--mx, 50%) var(--my, 30%), rgba(255, 255, 255, .28), transparent 56%);
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 30%), rgba(255, 220, 178, .24), transparent 58%);
   opacity: 0;
   transition: opacity .24s ease;
 }
-
-.mint-browse .product-card:hover {
-  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-5px);
-  box-shadow: 0 22px 42px -18px rgba(14, 52, 38, .28);
+.home-page .product-card:hover {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(-4px);
+}
+.home-page .product-card:hover::after { opacity: 1; }
+html[data-theme="dark"] .home-page .product-card::after {
+  background: radial-gradient(320px circle at var(--mx, 50%) var(--my, 30%), rgba(126, 232, 178, .14), transparent 58%);
 }
 
-.mint-browse .product-card:hover::after {
-  opacity: 1;
-}
-
-html[data-theme="dark"] .mint-browse .product-card::after {
-  background: radial-gradient(340px circle at var(--mx, 50%) var(--my, 30%), rgba(138, 245, 200, .14), transparent 56%);
-}
-
-/* 收藏微粒 */
 .spark-burst-dot {
   position: fixed;
   z-index: 9999;
@@ -509,75 +1053,33 @@ html[data-theme="dark"] .mint-browse .product-card::after {
 }
 
 @keyframes sparkFly {
-  0% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(var(--tx, 0px), var(--ty, -24px), 0) scale(.2);
-  }
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(var(--tx, 0px), var(--ty, -24px), 0) scale(.2); }
 }
 
-/* 移动端紧凑与防溢出 */
 @media (max-width: 900px) {
-  .theater-top {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-  }
-  .theater-widget {
-    display: none;
-  }
-  .theater-loot-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .theater-top { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .theater-widget { display: none; }
+  .theater-loot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 760px) {
-  .theater-hero {
-    border-radius: 20px;
-    padding: 18px 14px 14px;
-    margin: 2px 0 12px;
-  }
-  .theater-copy h1 {
-    font-size: clamp(23px, 6.8vw, 30px);
-    margin: 8px 0 6px;
-  }
-  .theater-sub {
-    font-size: 12.5px;
-    line-height: 1.55;
-    margin-bottom: 12px;
-  }
-  .theater-actions {
-    gap: 8px;
-  }
-  .theater-cta-primary,
-  .theater-cta-night {
-    padding: 10px 15px;
-    font-size: 13px;
-  }
-  .theater-top {
-    margin-bottom: 14px;
-  }
-  .theater-loot-tray {
-    padding: 12px;
-    margin-bottom: 14px;
-  }
-  .theater-loot-grid {
-    gap: 8px;
-  }
+  .theater-hero { border-radius: 20px; padding: 18px 14px 14px; margin: 2px 0 12px; }
+  .theater-copy h1 { font-size: clamp(23px, 6.8vw, 30px); margin: 8px 0 6px; }
+  .theater-sub { font-size: 12.5px; line-height: 1.55; margin-bottom: 12px; }
+  .theater-actions { gap: 8px; }
+  .theater-cta-primary, .theater-cta-night { padding: 10px 15px; font-size: 13px; }
+  .theater-top { margin-bottom: 14px; }
+  .theater-loot-tray { padding: 12px; margin-bottom: 14px; }
+  .theater-loot-grid { gap: 8px; }
+  html[data-theme="starry"] body[data-surface="storefront"] .home-page .product-grid { gap: 14px 10px; }
+  html[data-theme="starry"] body[data-surface="storefront"] .home-page .product-card { padding: 7px 7px 9px; border-radius: 14px; }
+  html[data-theme="starry"] body[data-surface="storefront"] .uc-page { padding: 14px 14px 24px; border-radius: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .theater-aurora span,
-  .loot-card,
-  .spark-burst-dot {
-    animation: none !important;
-  }
-  .theater-stage,
-  .mint-browse .product-card,
-  .theater-cta-primary,
-  .theater-cta-night {
+  .cosmos-nebula span, .theater-aurora span, .loot-card, .spark-burst-dot { animation: none !important; }
+  .theater-stage, .home-page .product-card, .theater-cta-primary, .theater-cta-night {
     transition: none !important;
     transform: none !important;
   }

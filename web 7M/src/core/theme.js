@@ -1,40 +1,76 @@
 'use strict';
-// 基础设施层 · 主题模式（日间/夜间）、最近浏览足迹与搜索历史
+// 基础设施层 · 三态主题模式（星空/夜间/白天）、最近浏览足迹与搜索历史
 
 const THEME_KEY = 'hc-theme-mode';
+const THEME_MODES = ['starry', 'dark', 'light'];
+const THEME_LABELS = { starry: '星空', dark: '夜间', light: '白天' };
+const THEME_COLORS = { starry: '#130b16', dark: '#0d1310', light: '#f7f9f7' };
+const THEME_TOASTS = {
+  starry: '已切换至星空模式',
+  dark: '已切换至夜间模式',
+  light: '已切换至白天模式'
+};
 const HISTORY_KEY = 'hc-search-history';
 const RECENT_KEY_PREFIX = 'hc-recent-items-';
+
+export function normalizeTheme(mode){
+  return THEME_MODES.includes(mode) ? mode : 'starry';
+}
 
 export function currentTheme(){
   try {
     const saved = localStorage.getItem(THEME_KEY);
-    if (saved === 'dark' || saved === 'light') return saved;
+    if (THEME_MODES.includes(saved)) return saved;
   } catch {}
-  if (typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches) return 'dark';
-  return 'light';
+  return 'starry';
+}
+
+export function nextThemeMode(mode){
+  const cur = normalizeTheme(mode);
+  return THEME_MODES[(THEME_MODES.indexOf(cur) + 1) % THEME_MODES.length];
+}
+
+export function themeLabel(mode){
+  return THEME_LABELS[normalizeTheme(mode)];
+}
+
+export function themeToast(mode){
+  return THEME_TOASTS[normalizeTheme(mode)];
 }
 
 export function applyTheme(mode){
-  const next = mode === 'dark' ? 'dark' : 'light';
+  const next = normalizeTheme(mode);
+  const upcoming = nextThemeMode(next);
   if (typeof document !== 'undefined') {
     document.documentElement.setAttribute('data-theme', next);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', next === 'dark' ? '#141917' : '#faf9f6');
+    if (meta) meta.setAttribute('content', THEME_COLORS[next]);
+    document.querySelectorAll('[data-action="set-theme"]').forEach(btn => {
+      const active = btn.dataset.value === next;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
     document.querySelectorAll('[data-action="toggle-theme"]').forEach(btn => {
-      btn.setAttribute('aria-pressed', String(next === 'dark'));
-      btn.setAttribute('aria-label', next === 'dark' ? '切换浅色模式' : '切换夜间深色模式');
-      btn.setAttribute('title', next === 'dark' ? '切换浅色模式' : '切换夜间深色模式');
+      const nextName = THEME_LABELS[upcoming];
+      const curName = THEME_LABELS[next];
+      btn.setAttribute('aria-pressed', String(next !== 'light'));
+      btn.setAttribute('aria-label', `当前为${curName}模式，点击切换至${nextName}模式`);
+      btn.setAttribute('title', `当前${curName}模式，点击切换${nextName}模式`);
       const label = btn.querySelector('.theme-label');
-      if (label) label.textContent = next === 'dark' ? '日间' : '夜间';
+      if (label) label.textContent = curName;
     });
   }
   return next;
 }
 
-export function toggleTheme(){
-  const next = currentTheme() === 'dark' ? 'light' : 'dark';
+export function setTheme(mode){
+  const next = normalizeTheme(mode);
   try { localStorage.setItem(THEME_KEY, next); } catch {}
   return applyTheme(next);
+}
+
+export function toggleTheme(){
+  return setTheme(nextThemeMode(currentTheme()));
 }
 
 export function initTheme(){

@@ -58,8 +58,8 @@ export function homeHero(options = {}){
         </div>
       </div>
       <aside class="theater-widget" aria-label="剧场玩法提示">
-        <span class="theater-widget-badge">✦ 实时互动剧场</span>
-        <strong>滑过夜空牵星，长按聚集星云</strong>
+        <span class="theater-widget-badge">✦ 全站星空互动</span>
+        <strong>滑过任意空白星空牵星连线，长按聚集暖橘星云</strong>
         <p>鼠标移开即平滑放开；点击左侧盲袋按钮，当场抽出全校真实在售的校园好物。</p>
       </aside>
     </div>
