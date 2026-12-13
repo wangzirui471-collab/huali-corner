@@ -432,7 +432,7 @@ export async function chats(roomId){
 // 通知类型 → 图标与配色：一眼分清是订单节点、售后还是社区的回复/@。
 const NOTE_META = {
   post_reply: ['message', 'info'], mention: ['message', 'violet'],
-  order_created: ['bag', 'info'], order_paid: ['wallet', 'ok'],
+  order_receipt: ['bag','info'], order_created: ['bag', 'info'], order_paid: ['wallet', 'ok'],
   order_completed: ['check', 'ok'], order_cancelled: ['close', 'mute'],
   order_delivered: ['truck', 'info'], refund: ['refresh', 'warn'],
   refund_approved: ['check', 'ok'], refund_rejected: ['close', 'danger'],
@@ -456,7 +456,7 @@ const NOTE_META = {
 };
 
 const NOTICE_GROUPS = {
-  trade: ['order_created','order_paid','order_completed','order_cancelled','order_delivered','order_updated','order_change_result','order_reschedule','order_handover','order_timeout','handover_remind','no_show_report','no_show_confirmed','refund','refund_approved','refund_rejected','refund_done','ticket','ticket_filed','ticket_refund','ticket_reply','ticket_resolved'],
+  trade: ['order_receipt','order_created','order_paid','order_completed','order_cancelled','order_delivered','order_updated','order_change_result','order_reschedule','order_handover','order_timeout','handover_remind','no_show_report','no_show_confirmed','refund','refund_approved','refund_rejected','refund_done','ticket','ticket_filed','ticket_refund','ticket_reply','ticket_resolved'],
   market: ['qa_question','qa_answer','price_drop','want_match','seller_new','waitlist_open','offer_new','offer_counter','offer_result','contact_unlock','product_moderate','product_review'],
   social: ['post_reply','mention','friend_request','friend_accepted','friend_rejected','campus_verify','credit','content_removed','support_reply']
 };
@@ -470,7 +470,7 @@ function noticeTarget(n){
   if (n.ticket_id) return { go: 'ticket/' + n.ticket_id };
   if (n.product_id) return { go: 'product/' + n.product_id };
   if (n.post_id) return { post: n.post_id, go: 'community' };
-  if (n.order_id) return { go: 'orders' };
+  if (n.order_id) return { go: 'orders/?id=' + Number(n.order_id) };
   if (n.kind === 'campus_verify') return { go: 'me' };
   if (n.kind === 'credit') return { go: 'credit' };
   if (['product_moderate', 'product_review'].includes(n.kind)) return { go: 'listings' };
@@ -825,18 +825,25 @@ function waitForPostCard(id, timeout = 3000){
   state.messageOldest = 0;
   const seen = new Set();
   let pulling = null;
-  const pullNew = () => {
+  const pullNew = (wait = 0) => {
     // 并发合并：3 秒轮询在慢网络下会和上一次请求重叠，两批相同消息各自追加
     // 一次，界面上就会「发一条变三条」。同一时刻只允许一个拉取在跑，
     // 再加 seen 按消息 id 去重兜底。
     if (pulling) return pulling;
     pulling = (async () => {
-      const msgs = await api('/messages?room_id='+room.id+'&after='+state.messageCursor);
+      const query = '?room_id='+room.id+'&after='+state.messageCursor;
+      const batch = wait ? await api('/messages/poll'+query+'&wait='+wait) : null;
+      const msgs = batch ? batch.messages : await api('/messages'+query);
+      if (batch) {
+        receipts = batch.receipts;
+        applyReceipts();
+      }
       const fresh = msgs.filter(m => !seen.has(m.id));
       if (!fresh.length) return;
       fresh.forEach(m => seen.add(m.id));
       const atBottom = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 80;
       appendMessages(stream, fresh, room);
+      if (batch) applyReceipts();
       state.messageCursor = Math.max(state.messageCursor, ...fresh.map(m => m.id));
       // 首批一次给 200 条：说明前面还有历史，露出「加载更早」入口。
       if (!state.messageOldest) state.messageOldest = fresh[0].id;
@@ -978,8 +985,8 @@ function waitForPostCard(id, timeout = 3000){
     state.poll = setTimeout(async () => {
       if (pollEpoch !== state.renderId) return;
       if (!document.hidden){
-        try{ await pullNew(); }catch{ /* 轮询失败静默，下个周期再试 */ }
-        if (tick++ % 3 === 0) pullReceipts();
+        try{ await pullNew(state.config?.platform_pro ? 5 : 0); }catch{ /* 下个周期重试 */ }
+        if (!state.config?.platform_pro && tick++ % 3 === 0) pullReceipts();
       }
       schedulePull();
     }, 2000);

@@ -67,7 +67,7 @@ export async function compressImage(file, opts = {}) {
     const targetH = needResize ? Math.max(1, Math.round((srcH * maxWidth) / srcW)) : srcH;
 
     // 已经比较小且不超宽的小图无需强行重编码
-    if (!needResize && originalSize <= 350 * 1024) {
+    if (!opts.stripMetadata && !needResize && originalSize <= 350 * 1024) {
       const dataUrl = await readAsDataURL(file);
       return {
         file,
@@ -90,7 +90,7 @@ export async function compressImage(file, opts = {}) {
     ctx.drawImage(img, 0, 0, targetW, targetH);
 
     const blob = await canvasToBlob(canvas, 'image/jpeg', quality);
-    if (!blob || (!needResize && blob.size >= originalSize && originalSize <= 4 * 1024 * 1024)) {
+    if (!blob || (!opts.stripMetadata && !needResize && blob.size >= originalSize && originalSize <= 4 * 1024 * 1024)) {
       const dataUrl = await readAsDataURL(file);
       return {
         file,

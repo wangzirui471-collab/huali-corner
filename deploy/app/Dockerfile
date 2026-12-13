@@ -9,6 +9,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+RUN apt-get update && apt-get install -y --no-install-recommends default-mysql-client \
+    && rm -rf /var/lib/apt/lists/*
+
 # cryptography 为 pymysql 连接 MySQL 8.0 默认加密认证插件所必需
 RUN pip install --no-cache-dir -i "${PIP_INDEX_URL}" \
     Pillow==12.3.0 \

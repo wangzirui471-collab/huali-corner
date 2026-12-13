@@ -143,6 +143,7 @@ export const clicks = {
   },
   'campus-switch': b => {
     state.campus = b.dataset.value || 'gz-huali';
+    try { sessionStorage.setItem('hc-campus',state.campus); } catch {}
     state.homeLimit = 40;
     go(routePath().startsWith('home') ? routePath() : 'home');
   },
@@ -571,7 +572,6 @@ export const clicks = {
     const form = $('#publish-form');
     if (form) {
       form.reset();
-      form.dispatchEvent(new Event('change', { bubbles: true }));
     }
     const banner = $('#publish-draft-banner');
     if (banner) banner.remove();
@@ -648,7 +648,7 @@ export const submits = {
       college:state.me.college
     };
     const r = await api('/publish', payload);
-    if (contactWechat) rememberLastWechat(state.me?.id, contactWechat);
+    rememberLastWechat(state.me?.id, d.remember_wechat ? contactWechat : '');
     clearPublishDraft(state.me?.id);
     toast(r.moderation ? r.moderation.message : '发布成功');
     go('item/'+r.id);

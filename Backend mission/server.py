@@ -131,7 +131,7 @@ class Handler(BaseHTTPRequestHandler):
                 directory=COLLEGES_JSON
                 colleges=json.loads(directory.read_text(encoding='utf-8'))['colleges'] if directory.exists() else []
                 if m.trial:colleges=[{'source_name':'计算机工程学院'}]
-                return self.respond({'simulation':True,'trial':m.trial,'auth_mode':'password' if m.trial else 'demo','phone_verified':False,'name':'华立转角','pilot':'计算机工程学院','campus':'广州校区','support_hours':'08:00–20:00','colleges':colleges,'grades':GRADES,'buildings':['本科综合楼','行政楼','7号楼仓库','A1','A2','A3','A4','B1','B2','B3','B4','B9','C1','C2','C3','C4','C5','C6','C7','C8','D1','D2','D5','D6','G1主楼','G1副楼','G2','G3','G4主楼','G4副楼','L1','L2','L3','L4','L5','L6','L7','L8','L9','L10','L11','L12','L13','L15','L16','L17','L18'],'ai':m.ai_enabled(),'ai_local':m.ai_local()})
+                return self.respond({'simulation':True,'trial':m.trial,'platform_pro':True,'auth_mode':'password' if m.trial else 'demo','phone_verified':False,'name':'华立转角','pilot':'计算机工程学院','campus':'广州校区','support_hours':'08:00–20:00','colleges':colleges,'grades':GRADES,'buildings':['本科综合楼','行政楼','7号楼仓库','A1','A2','A3','A4','B1','B2','B3','B4','B9','C1','C2','C3','C4','C5','C6','C7','C8','D1','D2','D5','D6','G1主楼','G1副楼','G2','G3','G4主楼','G4副楼','L1','L2','L3','L4','L5','L6','L7','L8','L9','L10','L11','L12','L13','L15','L16','L17','L18'],'ai':m.ai_enabled(),'ai_local':m.ai_local()})
             if p=='/api/auth/code' and method=='POST':return self.respond(m.request_code(data.get('phone')))
             if p=='/api/auth/login' and method=='POST':return self.respond(m.login_password(data.get('phone'),data.get('password')) if m.trial else m.login(data.get('phone'),data.get('code')))
             if p=='/api/auth/register' and method=='POST':return self.respond(m.register_password(data.get('phone'),data.get('password'),data.get('nickname'),data.get('college'),data.get('grade'),data.get('major')))
@@ -150,6 +150,8 @@ class Handler(BaseHTTPRequestHandler):
                     prod['views']=m.bump_product_view(pid)
                 return self.respond(prod)
             if p=='/api/product/qa' and method=='GET':return self.respond(m.product_qa(int(query['id'])))
+            if p=='/api/product/similar' and method=='GET':return self.respond(m.product_similar_and_benchmark(int(query['id']),self.optional_user()))
+            if p=='/api/ticker/live' and method=='GET':return self.respond(m.live_campus_ticker(query.get('campus','all'),self.optional_user()))
             if p=='/api/profile' and method=='GET':
                 client_ip=self.client_address[0]
                 if self.server.trust_proxy:
@@ -192,17 +194,26 @@ class Handler(BaseHTTPRequestHandler):
                 fid=p.split('/')[-1];upload=m.row('SELECT * FROM uploads WHERE id=?',(fid,));m.require(upload,'图片不存在',404)
                 cache='no-store'
                 if upload['private']:
-                    uid=self.uid();m.require(uid==upload['user_id'] or m.profile(uid)['role'] in ['admin','support'],'无权读取私密图片',403)
+                    uid=self.uid()
+                    if upload['angle']=='receipt':
+                        m.require(uid==upload['user_id'] or m.can_read_receipt(uid,fid),'无权读取交易凭证',403)
+                    else:
+                        m.require(uid==upload['user_id'] or m.profile(uid)['role'] in ['admin','support'],'无权读取私密图片',403)
                 else:
-                    # 在售商品的图照常公开。商品一旦被下架、退款或封禁变成 removed，
-                    # 只要还有订单快照引用这张图，交易双方仍要能看到，
-                    # 否则「我的订单」里的商品缩略图会变成 403 裂图（订单存的是图片地址快照）。
                     needle='/media/'+fid
-                    listed=bool(m.row("SELECT 1 FROM products WHERE status<>'removed' AND data LIKE ?",('%'+needle+'%',))) \
-                        or bool(m.row("SELECT 1 FROM orders WHERE items LIKE ?",('%'+needle+'%',)))
-                    uid=self.optional_user();m.require(listed or uid==upload['user_id'],'图片尚未发布',403)
-                    if listed:cache='public, max-age=604800'
-                raw=Path(upload['path']).read_bytes()
+                    listed=m.row("SELECT 1 FROM products WHERE status<>'removed' AND data LIKE ?",('%'+needle+'%',))
+                    if listed:
+                        cache='private, no-cache'
+                    else:
+                        uid=self.optional_user()
+                        m.require(uid and (uid==upload['user_id'] or m.row(
+                            "SELECT 1 FROM orders WHERE (buyer_id=? OR seller_id=?) AND items LIKE ? LIMIT 1",
+                            (uid,uid,'%'+needle+'%'))),'图片尚未发布',403)
+                img_path=Path(upload['path'])
+                if query.get('size')=='thumb':
+                    cand=img_path.with_name(img_path.stem+'_thumb.webp')
+                    if cand.is_file():img_path=cand
+                raw=img_path.read_bytes()
                 etag=('"'+hashlib.sha256(raw).hexdigest()[:16]+'"') if cache!='no-store' else None
                 return self.respond(raw,kind='image/webp',cache=cache,etag=etag,head_only=head_only)
             if not p.startswith('/api/'):
@@ -300,6 +311,31 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/services/verified/review' and method=='POST':return self.respond(m.review_verified_service(u,data.get('id',''),data.get('rating',5),data.get('body','')))
             if p=='/api/admin/dashboard' and method=='GET':return self.respond(m.admin_dashboard_metrics(u))
             if p=='/api/admin/campaign/schedules' and method=='POST':return self.respond(m.save_campaign_schedules(u,data.get('schedules',[])))
+            if p=='/api/post/trash' and method=='POST':return self.respond(m.trash_post(u,int(data['id'])))
+            if p=='/api/trash' and method=='GET':return self.respond(m.list_trash(u))
+            if p=='/api/trash/restore' and method=='POST':return self.respond(m.restore_trash(u,data.get('id','')))
+            if p=='/api/products/batch' and method=='POST':return self.respond(m.batch_manage_products(u,data.get('ids',[]),data.get('action',''),data.get('discount_percent')))
+            if p=='/api/order/receipt' and method=='POST':return self.respond(m.add_order_receipt(u,int(data['order_id']),data.get('upload_id',''),data.get('note','')))
+            if p=='/api/campus-email/send' and method=='POST':
+                self.server.limit(str(u),'/api/campus-email/send')
+                return self.respond(m.send_campus_email_code(u,data.get('email','')))
+            if p=='/api/campus-email/verify' and method=='POST':return self.respond(m.verify_campus_email_code(u,data.get('email',''),data.get('code','')))
+            if p=='/api/messages/poll' and method=='GET':
+                rid=int(query['room_id']);after_id=int(query.get('after',0));wait_s=min(12,max(0,int(query.get('wait',8))))
+                deadline=time.time()+wait_s
+                msgs=m.messages(u,rid,after_id,0)
+                while not msgs and time.time()<deadline:
+                    time.sleep(0.5)
+                    msgs=m.messages(u,rid,after_id,0)
+                return self.respond({'messages':msgs,'receipts':m.message_receipts(u,rid)})
+            if p=='/api/admin/export-report' and method=='GET':
+                kind=query.get('type','summary')
+                body=m.export_admin_report_csv(u,kind)
+                return self.respond(body,kind='text/csv; charset=utf-8')
+            if p=='/api/staff/products/batch-moderate' and method=='POST':return self.respond(m.batch_moderate_products(u,data.get('ids',[]),data.get('action',''),data.get('reason','')))
+            if p=='/api/admin/ops-health' and method=='GET':return self.respond(m.ops_health_overview(u))
+            if p=='/api/admin/ops-cleanup' and method=='POST':return self.respond(m.ops_cleanup_storage(u))
+            if p=='/api/admin/ops-alert-test' and method=='POST':return self.respond(m.ops_send_alert_test(u))
             if p=='/api/product/contact':
                 if method=='GET':
                     client_ip=self.client_address[0]
@@ -462,7 +498,10 @@ class Server(ThreadingHTTPServer):
                 stale=[k for k,v in self.rates.items() if not v or now-v[-1]>=60]
                 for k in stale:self.rates.pop(k,None)
             hist=[t for t in self.rates.get(key,[]) if now-t<60]
-            cap=20 if path.startswith('/api/auth') else (15 if path=='/api/product/contact' else (40 if path=='/api/profile' else 120))
+            cap=(10 if path=='/api/campus-email/send' else
+                 20 if path.startswith('/api/auth') else
+                 15 if path=='/api/product/contact' else
+                 40 if path=='/api/profile' else 120)
             if len(hist)>=cap:raise DomainError('操作过于频繁，请稍后再试',429)
             hist.append(now);self.rates[key]=hist
 
@@ -590,11 +629,24 @@ def main():
         while True:
             try:
                 server.market.tick()
-                if getattr(server.market,'dialect','sqlite')=='sqlite':
-                    backups=list((server.market.root/'backups').glob('*.zip')) if (server.market.root/'backups').exists() else []
-                    if not backups or time.time()-max(x.stat().st_mtime for x in backups)>86400:server.market._backup()
             except Exception:traceback.print_exc()
             time.sleep(30)
+    def backup_timer():
+        # 导出大文件时不能阻塞订单超时和交付提醒。
+        market = server.market
+        pattern = 'mysql-daily-*.zip' if market.dialect=='mysql' else 'market-*.zip'
+        while True:
+            try:
+                latest=max((p.stat().st_mtime for p in (market.root/'backups').glob(pattern)),default=0)
+                if time.time()-latest>=86400:
+                    if market.dialect=='mysql':
+                        market._mysql_backup(automatic=True)
+                    else:
+                        market._backup()
+            except Exception:
+                traceback.print_exc()
+            time.sleep(3600)
+    threading.Thread(target=backup_timer,daemon=True).start()
     threading.Thread(target=timer,daemon=True).start()
     mode='计算机学院试用版 · 手机号密码登录 · 模拟交易' if args.trial else '本地模拟版'
     print(f'华立转角 · {mode} · port {server.server_port} · Ctrl+C停止',flush=True)

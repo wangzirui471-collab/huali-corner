@@ -1,4 +1,5 @@
 """运维模块：模拟资金对账、数据库一致性备份。"""
+import os, shutil, subprocess, threading
 import json, sqlite3, tempfile, time, zipfile
 from contextlib import closing
 from ..core.errors import ValidationMixin, DomainError
@@ -18,7 +19,50 @@ class OpsService(ValidationMixin):
     def backup(self,u):
         self.staff(u);return self._backup()
 
+    _dump_lock = threading.Lock()
+
+    def _mysql_backup(self, automatic=False):
+        tool = shutil.which('mysqldump') or shutil.which('mariadb-dump')
+        self.require(tool,'需要安装 MySQL 备份客户端，请联系管理员',503)
+        self.require(self._dump_lock.acquire(blocking=False),'备份正在进行，请稍后查看',409)
+        try:
+            cfg = self.mysql
+            directory = self.root/'backups'
+            directory.mkdir(mode=0o700, exist_ok=True)
+            # 自动备份仅轮换专用的七个位置。手动归档始终独立保存。
+            name = f'mysql-daily-{time.localtime().tm_wday}.zip' if automatic else f'mysql-{time.time_ns()}.zip'
+            path = directory/name
+            with tempfile.TemporaryDirectory(dir=directory) as tmp:
+                dump = Path(tmp)/'market.sql'
+                staging = Path(tmp)/'snapshot.zip'
+                args = [tool,'--no-defaults','--single-transaction','--quick','--skip-lock-tables',
+                        '--no-tablespaces','--hex-blob','--default-character-set=utf8mb4',
+                        '--host='+cfg['host'],'--port='+str(cfg['port']),'--user='+cfg['user'],cfg['db']]
+                with dump.open('wb') as target:
+                    subprocess.run(args,stdout=target,stderr=subprocess.PIPE,check=True,timeout=600,
+                                   env={'PATH':os.environ.get('PATH',''),'MYSQL_PWD':cfg['password']})
+                self.require(dump.stat().st_size>0,'数据库导出为空',503)
+                uploads = self.root/'uploads'
+                self.require(uploads.is_dir(),'上传目录不存在，请检查数据卷',503)
+                with zipfile.ZipFile(staging,'w',zipfile.ZIP_DEFLATED,compresslevel=1) as archive:
+                    archive.write(dump,'market.sql')
+                    count = 0
+                    for file in uploads.iterdir():
+                        if file.is_file() and not file.is_symlink():
+                            archive.write(file,'uploads/'+file.name)
+                            count += 1
+                    archive.writestr('manifest.json',json.dumps(dict(database='mysql',created=time.time(),files=count)))
+                staging.chmod(0o600)
+                staging.replace(path)
+            return str(path)
+        except (OSError,subprocess.SubprocessError) as err:
+            raise DomainError('数据库或媒体备份失败，请检查备份客户端、权限和磁盘空间',503) from err
+        finally:
+            self._dump_lock.release()
+
     def _backup(self):
+        if self.dialect=='mysql':
+            return self._mysql_backup()
         directory=self.root/'backups';directory.mkdir(exist_ok=True);path=directory/f'market-{time.time_ns()}.zip'
         with tempfile.TemporaryDirectory() as tmp:
             dbpath=Path(tmp)/'market.sqlite3'

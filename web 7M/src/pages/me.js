@@ -1,4 +1,5 @@
 'use strict';
+import { bindOrderImages } from '../core/order-images.js';
 // 页面层 · 我的转角 与 同学公开主页
 //
 // 「我的」页参考主流二手 App 的信息架构重排（2026-10-17）：
@@ -156,8 +157,8 @@ function orderRow(o) {
   const first = o.items && o.items[0] ? o.items[0] : {};
   const more = o.items && o.items.length > 1 ? ` 等${o.items.length}件` : '';
   const role = o.buyer_id === state.me.id ? '我买到的' : '我卖出的';
-  return `<div class="me-order-row" data-go="orders">
-    <img src="${e(first.photo || '')}" alt="" loading="lazy">
+  return `<div class="me-order-row" data-go="orders/?id=${o.id}">
+    <img data-order-photo="${e(first.photo || '')}" alt="" loading="lazy">
     <div class="me-order-main"><b>${e(first.title || '订单 #'+o.id)}${more}</b>
       <small>${e(statusNames[o.status] || o.status)} · ${role} · ${date(o.created)}</small></div>
     <b class="me-order-amount">¥${money(o.total)}</b></div>`;
@@ -194,7 +195,7 @@ export async function mine(){
   const buy=[
     ['待付款',countBy('buyer',['awaiting_payment']),'wallet','orders/?role=buy&f=to_pay'],
     ['待收货',countBy('buyer',['paid','awaiting_handover','awaiting_receipt']),'truck','orders/?role=buy&f=receiving'],
-    ['退款/售后',countBy('buyer',['disputed']),'refresh','orders/?role=buy&f=aftersale']
+    ['退款/售后',countBy('buyer',['disputed','refunded','partial_refunded']),'refresh','orders/?role=buy&f=aftersale']
   ];
   const sell=[
     ['待发货',countBy('seller',['paid','awaiting_handover']),'bag','orders/?role=sell&f=to_ship'],
@@ -269,6 +270,7 @@ export async function mine(){
       ${tile('eco/carbon','chart','绿色碳积分 / 邀请',0,'','',false)}
       ${tile('eco/charity','heart','毕业回收 / 盲盒',0,'','',false)}
       ${tile('profile/'+state.me.id,'user','公开主页',0)}
+      ${state.config?.platform_pro ? tile('','trash','回收站',0,'data-action="trash-list"','',false) : ''}
       ${tile('','check',state.me.campus_verified?'已认证在校生':'在校生认证',0,'data-action="campus-verify"','',false)}
       ${tile('','heart','我关注的卖家',0,'data-action="my-follows"','',false)}
       ${tile('','search','我的求购',0,'data-action="my-wants"','',false)}
@@ -283,4 +285,6 @@ export async function mine(){
       ${tile('','close','退出登录',0,'data-action="logout"','danger')}
       ${tile('','trash','注销账号',0,'data-action="deactivate"','danger')}
     </section>
-  </div>`,'me');}
+  </div>`,'me');
+  bindOrderImages();
+}

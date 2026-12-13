@@ -5,6 +5,14 @@ import {readSessionToken} from '../core/session.js';
 
 export const pinia = createPinia();
 
+function initialCampus(){
+  try {
+    const saved = sessionStorage.getItem('hc-campus');
+    if(['gz-huali','jm-huali','zc-union','all'].includes(saved)) return saved;
+  } catch {}
+  return 'gz-huali';
+}
+
 /** 创建业务字段与运行时句柄；不持久化用户资料、密码或第二份令牌。 */
 export const useSiteStore = defineStore('site', () => ({
   token: ref(window.HUALI_STATIC_DEMO ? '' : readSessionToken()),
@@ -24,7 +32,7 @@ export const useSiteStore = defineStore('site', () => ({
   preferMyZone: ref(false),
   droppedOnly: ref(false),
   swapOnly: ref(false),
-  campus: ref('gz-huali'),
+  campus: ref(initialCampus()),
   homeLimit: ref(40),
   homeView: shallowRef(null),
   postsFeed: ref([]),

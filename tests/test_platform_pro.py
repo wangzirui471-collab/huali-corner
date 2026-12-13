@@ -1,0 +1,246 @@
+"""平台进阶能力全链路测试：清隐私缩略图、防超卖锁、7天回收站、批量管理、比价推荐、实时播报、交易凭证、校内邮箱认证、运营报表导出、批量审核与运维巡检。"""
+from unittest.mock import patch
+import zipfile
+import os, io, sys, tempfile, threading, time, unittest
+from pathlib import Path
+from PIL import Image
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'Backend mission'))
+
+from app.market import Market
+from app.core.errors import DomainError
+
+
+def make_jpeg_bytes(color=(90, 140, 110)):
+    im = Image.new('RGB', (640, 480), color)
+    buf = io.BytesIO()
+    exif = Image.Exif()
+    exif[271] = 'TestPhoneBrand'
+    exif[272] = 'SecretModelX'
+    im.save(buf, format='JPEG', exif=exif.tobytes())
+    return buf.getvalue()
+
+
+class PlatformProTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.m = Market(Path(self.tmp.name), trial=False)
+        self.u1 = self.m.row("SELECT id FROM users WHERE phone='13800000001'")['id']
+        self.u2 = self.m.row("SELECT id FROM users WHERE phone='13800000002'")['id']
+        self.admin = self.m.row("SELECT id FROM users WHERE phone='19065322759'")['id']
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _publish(self, seller, title, price=2500, cat='books', region='L17楼下入口', c1=(40, 120, 90)):
+        f1 = self.m.add_upload(seller, make_jpeg_bytes(c1), 'front')
+        return self.m.publish(seller, {
+            'title': title,
+            'description': '保存完好无缺页，校内当面验货。',
+            'category': cat,
+            'price': price,
+            'delivery': 'pickup',
+            'region': region,
+            'photos': [f1['id']],
+            'light_mode': True,
+            'edition': '第八版',
+            'publisher': '高等教育出版社',
+            'notes': '少量铅笔笔记',
+            'missing': '无缺页',
+            'accessories': '无附件',
+        })['id']
+
+    def test_upload_strips_exif_and_creates_thumb(self):
+        res = self.m.add_upload(self.u1, make_jpeg_bytes((120, 80, 60)), 'front')
+        self.assertTrue(res['exif_stripped'])
+        self.assertIn('?size=thumb', res['thumb_url'])
+        full_p = Path(self.tmp.name) / 'uploads' / f"{res['id']}.webp"
+        thumb_p = Path(self.tmp.name) / 'uploads' / f"{res['id']}_thumb.webp"
+        self.assertTrue(full_p.is_file() and thumb_p.is_file())
+        with Image.open(full_p) as im:
+            self.assertEqual(len(im.getexif()), 0)
+        with Image.open(thumb_p) as im:
+            self.assertLessEqual(max(im.size), 480)
+
+    def test_checkout_concurrency_no_oversell(self):
+        pid = self._publish(self.u1, '高并发抢购台灯', price=100, cat='living')
+        # 再注册第三个用户一起抢同一件商品
+        with self.m.tx() as c:
+            u3 = c.execute("INSERT INTO users(phone,nickname,role,major) VALUES('13800000003','小王','user','计科')").lastrowid
+        results = []
+        appt = time.time() + 3600
+
+        def buy(uid, key):
+            try:
+                o = self.m.checkout(uid, {'product_ids': [pid], 'key': key, 'delivery': 'pickup', 'appointment': appt})
+                results.append(('ok', o['id']))
+            except DomainError as exc:
+                results.append(('err', exc.status))
+
+        t1 = threading.Thread(target=buy, args=(self.u2, 'k-1'))
+        t2 = threading.Thread(target=buy, args=(u3, 'k-2'))
+        t1.start(); t2.start(); t1.join(); t2.join()
+        oks = [r for r in results if r[0] == 'ok']
+        errs = [r for r in results if r[0] == 'err']
+        self.assertEqual(len(oks), 1)
+        self.assertEqual(len(errs), 1)
+        self.assertEqual(errs[0][1], 409)
+
+    def test_trash_and_restore(self):
+        pid = self._publish(self.u1, '线性代数教材', price=1500)
+        self.m.set_product_status(self.u1, pid, 'delist')
+        tr = self.m.list_trash(self.u1)['items']
+        self.assertTrue(any(x['item_id'] == pid for x in tr))
+        tid = next(x['id'] for x in tr if x['item_id'] == pid)
+        res = self.m.restore_trash(self.u1, tid)
+        self.assertTrue(res['ok'])
+        self.assertEqual(self.m.product(pid, self.u1)['status'], 'available')
+
+    def test_batch_manage_products(self):
+        p1 = self._publish(self.u1, '批量高数上', price=2000, c1=(10, 20, 30))
+        p2 = self._publish(self.u1, '批量高数下', price=3000, c1=(30, 40, 50))
+        self.m.react(self.u2, p1, 'favorite', True)
+        r_pol = self.m.batch_manage_products(self.u1, [p1, p2], 'polish')
+        self.assertEqual(r_pol['affected'], 2)
+        r_disc = self.m.batch_manage_products(self.u1, [p1, p2], 'discount', 80)
+        self.assertEqual(r_disc['affected'], 2)
+        self.assertEqual(self.m.product(p1)['price'], 1600)
+        self.assertEqual(self.m.product(p2)['price'], 2400)
+        # 收藏者收到降价通知
+        notes = self.m.notifications(self.u2)['items']
+        self.assertTrue(any(n['kind'] == 'price_drop' and n['product_id'] == p1 for n in notes))
+        r_sold = self.m.batch_manage_products(self.u1, [p2], 'sold')
+        self.assertEqual(r_sold['affected'], 1)
+        self.assertEqual(self.m.product(p2)['status'], 'sold')
+
+    def test_similar_benchmark_and_live_ticker(self):
+        p1 = self._publish(self.u1, '计算机网络', price=1800, c1=(11, 22, 33))
+        self._publish(self.u1, '操作系统', price=2400, c1=(44, 55, 66))
+        self._publish(self.u1, '数据结构', price=3200, c1=(77, 88, 99))
+        out = self.m.product_similar_and_benchmark(p1, self.u2)
+        self.assertGreaterEqual(len(out['similar']), 2)
+        self.assertIsNotNone(out['benchmark'])
+        self.assertEqual(out['benchmark']['min'], 2400)
+        self.assertEqual(out['benchmark']['max'], 3200)
+        tick = self.m.live_campus_ticker()['items']
+        self.assertGreaterEqual(len(tick), 3)
+
+    def test_order_receipt_and_campus_email_verify(self):
+        pid = self._publish(self.u1, '二手蓝牙耳机', price=8800, cat='electronics')
+        o = self.m.checkout(self.u2, {'product_ids': [pid], 'key': 'rec-1', 'delivery': 'pickup', 'appointment': time.time() + 3600})
+        up = self.m.add_upload(self.u2, make_jpeg_bytes((200, 180, 120)), 'receipt', private=True)
+        rec = self.m.add_order_receipt(self.u2, o['id'], up['id'], '微信当面扫卖家码已付 88 元')
+        self.assertTrue(rec['ok'])
+        detail = self.m.order(self.u1, o['id'])
+        self.assertEqual(len(detail['receipts']), 1)
+        self.assertEqual(self.m.orders(self.u1)[0],detail)
+        self.assertEqual(self.m.orders(self.u2)[0],detail)
+
+        sent = self.m.send_campus_email_code(self.u2, '20240001@hualixy.edu.cn')
+        self.assertTrue(sent['ok'] and sent.get('demo_code'))
+        ver = self.m.verify_campus_email_code(self.u2, '20240001@hualixy.edu.cn', sent['demo_code'])
+        self.assertTrue(ver['verified'])
+        self.assertTrue(self.m.campus_verify_status(self.u2)['verified'])
+
+    def test_batch_failures_filters_and_ticker(self):
+        pid = self._publish(self.u1, '计算机导论', price=2600)
+        self.assertEqual(self.m.products(self.u2,dict(max_price='2599')),[])
+        self.assertEqual(self.m.products(self.u2,dict(zone='L',limit=1))[0]['id'],pid)
+        self.assertEqual(self.m.live_campus_ticker('jm-huali',self.u2)['items'],[])
+        result = self.m.batch_manage_products(self.u1,[pid,9999],'discount',80)
+        self.assertEqual(result['affected'],1)
+        self.assertEqual(result['skipped'][0]['id'],9999)
+        with patch.dict(os.environ,HUALI_CAMPUS_EMAIL_DOMAINS=''):
+            self.assertFalse(self.m._is_campus_email('user@other.edu.cn'))
+
+    def test_mysql_archive_and_failed_dump(self):
+        cfg = dict(host='mysql',port=3306,user='test',password='fake-secret',db='market')
+        def dump(args,**opts):
+            self.assertNotIn(cfg['password'],' '.join(args))
+            opts['stdout'].write(b'CREATE TABLE sample(id INT);')
+        up = self.m.add_upload(self.u1,make_jpeg_bytes(),'front')
+        with patch.object(self.m,'mysql',cfg,create=True), patch('shutil.which',return_value='mysqldump'):
+            with patch('subprocess.run',side_effect=dump):
+                path = self.m._mysql_backup()
+            with zipfile.ZipFile(path) as archive:
+                self.assertIn('market.sql',archive.namelist())
+                self.assertIn('uploads/'+up['id']+'.webp',archive.namelist())
+                self.assertIsNone(archive.testzip())
+            with patch('subprocess.run',side_effect=OSError),self.assertRaises(DomainError):
+                self.m._mysql_backup()
+            self.assertEqual(list(Path(path).parent.iterdir()),[Path(path)])
+            with patch('subprocess.run',side_effect=dump):
+                daily = self.m._mysql_backup(automatic=True)
+                self.assertEqual(daily,self.m._mysql_backup(automatic=True))
+            self.assertTrue(Path(path).is_file())
+            self.assertNotEqual(daily,path)
+
+    def test_receipt_quota_counts_only_pending_images(self):
+        pid = self._publish(self.u1, '阅读灯')
+        order = self.m.checkout(self.u2, dict(product_ids=[pid], key='quota', delivery='pickup', appointment=time.time()+3600))
+        raw = make_jpeg_bytes()
+        up = self.m.add_upload(self.u2, raw, 'receipt')
+        self.assertTrue(up['private'])
+        self.m.add_order_receipt(self.u2, order['id'], up['id'])
+        with self.m.tx() as c:
+            for i in range(39):
+                c.execute('INSERT INTO uploads VALUES(?,?,?,?,?,?)',(f'{i:032x}',self.u2,str(i),str(i),'receipt',1))
+        self.m.add_upload(self.u2, raw, 'receipt')
+        with self.assertRaises(DomainError) as error:
+            self.m.add_upload(self.u2, raw, 'receipt')
+        self.assertEqual(error.exception.status,429)
+
+    def test_campus_email_limits_and_delivery_failure(self):
+        email = 'student@hualixy.edu.cn'
+        code = self.m.send_campus_email_code(self.u2,email)['demo_code']
+        with self.assertRaises(DomainError) as error:
+            self.m.send_campus_email_code(self.u2,email)
+        self.assertEqual(error.exception.status,429)
+        for _ in range(6):
+            with self.assertRaises(DomainError):
+                self.m.verify_campus_email_code(self.u2,email,'000000')
+        with self.assertRaises(DomainError) as error:
+            self.m.verify_campus_email_code(self.u2,email,code)
+        self.assertEqual(error.exception.status,429)
+        with patch.object(self.m,'trial',True), patch.object(self.m,'send_smtp_email',return_value=False):
+            with self.assertRaises(DomainError) as error:
+                self.m.send_campus_email_code(self.u1,email)
+            self.assertEqual(error.exception.status,503)
+            self.assertIsNone(self.m._setting_json(f'campus_email_code:{self.u1}',None))
+
+    def test_cleanup_preserves_registered_recent_and_unrelated_files(self):
+        up = self.m.add_upload(self.u1,make_jpeg_bytes(),'receipt')
+        folder = Path(self.tmp.name)/'uploads'
+        old = time.time()-90000
+        for name in (up['id']+'.webp',up['id']+'_thumb.webp','a'*32+'.webp','a'*32+'_thumb.webp','keep.webp'):
+            path = folder/name
+            path.touch()
+            os.utime(path,(old,old))
+        recent = folder/('b'*32+'.webp')
+        recent.touch()
+        self.assertEqual(self.m.ops_cleanup_storage(self.admin)['removed_files'],2)
+        for name in (up['id']+'.webp',up['id']+'_thumb.webp','keep.webp',recent.name):
+            self.assertTrue((folder/name).exists())
+        self.assertEqual(self.m.ops_cleanup_storage(self.admin)['removed_files'],0)
+
+    def test_admin_reports_batch_moderate_and_ops_health(self):
+        p1 = self._publish(self.u1, '待批量下架物品', price=5000, cat='living')
+        bm = self.m.batch_moderate_products(self.admin, [p1], 'remove', '描述不规范请补充细节')
+        self.assertEqual(bm['processed'], 1)
+        self.assertEqual(self.m.product(p1, self.admin)['status'], 'removed')
+
+        for kind in ('summary', 'orders', 'colleges', 'staff'):
+            raw = self.m.export_admin_report_csv(self.admin, kind)
+            self.assertTrue(raw.startswith(b'\xef\xbb\xbf'))
+
+        h = self.m.ops_health_overview(self.admin)
+        self.assertIn('disk_percent', h)
+        cl = self.m.ops_cleanup_storage(self.admin)
+        self.assertTrue(cl['ok'])
+        al = self.m.ops_send_alert_test(self.admin)
+        self.assertTrue(al['ok'])
+
+
+if __name__ == '__main__':
+    unittest.main()

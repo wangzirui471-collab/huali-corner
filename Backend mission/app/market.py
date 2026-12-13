@@ -33,12 +33,13 @@ from . import moderation
 from .ops.service import OpsService
 from .growth.service import GrowthService
 from .campus_eco.service import CampusEcoService
+from .platform_pro.service import PlatformProService
 from pathlib import Path
 
 
 class Market(Store, AccountService, UserProfiles, UserAvatars, CatalogService, TradeService,
              CommunityService, SupportService, StaffService,
-             ModerationService, OpsService, GrowthService, CampusEcoService):
+             ModerationService, OpsService, GrowthService, CampusEcoService, PlatformProService):
     """试用版应用的组合根。"""
 
     def __init__(self,root,trial=False):

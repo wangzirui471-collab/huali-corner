@@ -626,7 +626,13 @@ export async function adminDesk(raw = '') {
     ]);
     body = overviewSection({ content, staff, sellers, audit });
   } else if (key === 'dashboard') {
-    body = dashboardSection(await api('/admin/dashboard'));
+    const tools = state.config?.platform_pro ? `<div class="ops-tools listing-tools">
+      <strong>导出 CSV</strong>
+      ${[['summary','运营汇总'],['orders','最近 2000 笔订单'],['colleges','学院统计'],['staff','客服统计']].map(([key,label]) =>
+        `<button class="btn secondary sm" data-action="export-csv" data-value="${key}">${label}</button>`).join('')}
+      <button class="btn primary sm" data-action="ops-health">系统巡检</button>
+    </div>` : '';
+    body = tools + dashboardSection(await api('/admin/dashboard'));
   } else if (key === 'growth') {
     body = growthSection(await api('/admin/analytics'));
   } else if (key === 'people') {

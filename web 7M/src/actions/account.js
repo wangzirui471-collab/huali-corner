@@ -86,10 +86,16 @@ export const clicks = {
     }
     modal(`<h2>申请在校生身份核验</h2>
       <p class="muted">通过审核后点亮「已认证在校生」专属徽章。仅用于校内身份核验，上传证件照片时请遮盖身份证号等敏感信息。</p>
+      ${state.config?.platform_pro ? `<form id="email-verify">
+        <label class="field">校园邮箱<input name="email" type="email" placeholder="请输入高校邮箱" required maxlength="254"></label>
+        <div class="ops-tools"><input name="code" inputmode="numeric" aria-label="邮箱验证码" placeholder="6 位验证码" autocomplete="one-time-code" required pattern="[0-9]{6}">
+        <button type="button" class="btn secondary" data-action="email-send">发送验证码</button></div>
+        <p role="status"></p><button class="btn primary full">验证校园邮箱</button>
+      </form><h3>或申请人工审核</h3>` : ''}
       <form id="campus-verify-form">
         ${field('学院、班级或学号后四位说明 *', 'student_hint', 'text', '', 'required maxlength="80" placeholder="例如：计算机工程学院 23计科2班 学号尾号 0418"')}
         ${field('校园邮箱（选填）', 'campus_email', 'email', '', 'maxlength="80" placeholder="可选填写学校邮箱加速审核"')}
-        <label class="field"><span>打码学生证 / 校园卡 / 教务截图（选填，仅审核客服可见）</span><input type="file" name="proof_file" accept="image/jpeg,image/png,image/webp"><small>图片加密保存为私密凭证，绝不对外公开。</small></label>
+        <label class="field"><span>打码学生证 / 校园卡 / 教务截图（选填，仅审核客服可见）</span><input type="file" name="proof_file" accept="image/jpeg,image/png,image/webp"><small>图片仅用于人工核验。</small></label>
         <button class="btn primary full">提交核验申请</button>
       </form>`);
   },

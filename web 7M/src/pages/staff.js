@@ -270,6 +270,9 @@ function productRow(p) {
   } else {
     acts = `<button class="btn secondary danger" data-action="moderate-product" data-id="${p.id}">强制下架</button>`;
   }
+  if (state.config?.platform_pro && !removed) {
+    acts = `<label class="batch-pick"><input type="checkbox" name="moderation-id" value="${p.id}" aria-label="选择${e(p.title)}">选择</label>` + acts;
+  }
   const tags = [removed ? 'removed' : 'available'];
   if (p.under_review) tags.push('review');
   return row(
@@ -290,6 +293,10 @@ function productsSection({ products, removed }) {
   const rows = [...products, ...removed];
   return `<section class="panel desk-panel">
     ${panelHead('全部商品')}
+    ${state.config?.platform_pro ? `<div class="ops-tools">
+      <button class="btn secondary" data-action="moderate-selection" data-value="approve">批量通过</button>
+      <button class="btn secondary danger" data-action="moderate-selection" data-value="remove">批量下架</button>
+      <small>只处理当前可见的勾选项，最多 40 件</small></div>` : ''}
     <p class="desk-lead">命中「平台限制」类目的商品会带「审核中」标记，放行展示、等人判定；
     下架必须填理由并通知卖家，被平台下架的商品卖家不能自行重新上架。</p>
     ${chips('products', [

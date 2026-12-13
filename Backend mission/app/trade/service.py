@@ -34,12 +34,15 @@ class TradeService(ValidationMixin):
                 self.require(want and want['status']=='open','该求购已成交或不存在')
             items=[]
             for p in products:
-                price=p['price'];offer=c.execute("SELECT amount FROM offers WHERE product_id=? AND buyer_id=? AND status='accepted' ORDER BY id DESC LIMIT 1",(p['id'],u)).fetchone()
+                price=p['price'];offer=c.execute("SELECT amount FROM offers WHERE product_id=? AND buyer_id=? AND status='accepted' AND (accepted_at IS NULL OR accepted_at>?) ORDER BY id DESC LIMIT 1",(p['id'],u,time.time()-86400)).fetchone()
                 if offer:price=min(price,offer['amount'])
                 data=json.loads(p['data']);items.append({'id':p['id'],'title':p['title'],'price':price,'region':p['region'],'edition':data.get('edition',''),'notes':data.get('notes',''),'missing':data.get('missing',''),'accessories':data.get('accessories',''),'photo':data['photos'][0]['url']})
+            # 原子条件锁单：按商品逐一验证仍为 available 才预留，彻底防并发超卖
+            for p in sorted(products, key=lambda item: item['id']):
+                cur=c.execute("UPDATE products SET status='reserved' WHERE id=? AND status='available'",(p['id'],))
+                self.require(cur.rowcount==1,'手慢了一步，部分商品刚被其他同学拍下',409)
             subtotal=sum(p['price'] for p in items);fee=max(p['delivery_fee'] for p in products) if delivery=='delivery' else 0
             oid=c.execute('INSERT INTO orders(buyer_id,seller_id,items,subtotal,delivery_fee,total,delivery,address,appointment,status,created,request_key,want_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(u,seller,json.dumps(items,ensure_ascii=False),subtotal,fee,subtotal+fee,delivery,address,appointment,'awaiting_payment',time.time(),key,want['id'] if want is not None else None)).lastrowid
-            for p in products:c.execute("UPDATE products SET status='reserved' WHERE id=?",(p['id'],))
             if want is not None:
                 # 求购撮合成交：标记该求购已完成，并记 5% 撮合服务费（向下取整到分）。
                 # 订单里存 want_id，订单作废时才能靠它把求购放回 open（见 restore_want）。
@@ -54,9 +57,30 @@ class TradeService(ValidationMixin):
         r['items']=json.loads(r['items']);r['ledger']=self.rows('SELECT kind,amount,created FROM ledger WHERE order_id=? ORDER BY id',(oid,))
         r['changes']=self.rows('SELECT * FROM order_changes WHERE order_id=? ORDER BY id DESC',(oid,))
         r['notes']=self.rows('SELECT * FROM order_notes WHERE order_id=? ORDER BY id DESC',(oid,))
-        r['buyer']=self.profile(r['buyer_id'])['nickname'];r['seller']=self.profile(r['seller_id'])['nickname'];return r
+        r['buyer']=self.profile(r['buyer_id'])['nickname'];r['seller']=self.profile(r['seller_id'])['nickname']
+        if u in (r['buyer_id'],r['seller_id']):
+            r['receipts']=self.order_receipts(oid)
+        return r
 
-    def orders(self,u):return [self.order(u,r['id']) for r in self.rows('SELECT id FROM orders WHERE buyer_id=? OR seller_id=? ORDER BY id DESC',(u,u))]
+    def orders(self,u):
+        orders=self.rows('SELECT o.*,b.nickname buyer,s.nickname seller FROM orders o JOIN users b ON b.id=o.buyer_id JOIN users s ON s.id=o.seller_id WHERE o.buyer_id=? OR o.seller_id=? ORDER BY o.id DESC',(u,u))
+        for start in range(0,len(orders),400):
+            batch={o['id']:o for o in orders[start:start+400]}
+            marks=','.join('?' for _ in batch)
+            for o in batch.values():
+                o.update(items=json.loads(o['items']),ledger=[],changes=[],notes=[],receipts=[])
+            for table,field,cols,direction in (
+                ('ledger','ledger','order_id,kind,amount,created','ASC'),
+                ('order_changes','changes','*','DESC'),('order_notes','notes','*','DESC')):
+                for row in self.rows(f'SELECT {cols} FROM {table} WHERE order_id IN ({marks}) ORDER BY id {direction}',tuple(batch)):
+                    oid=row['order_id']
+                    if field=='ledger':
+                        row.pop('order_id')
+                    batch[oid][field].append(row)
+            keys=tuple(f'order_receipts:{oid}' for oid in batch)
+            for row in self.rows(f'SELECT key,value FROM settings WHERE key IN ({marks})',keys):
+                batch[int(row['key'].split(':')[1])]['receipts']=json.loads(row['value'])
+        return orders
 
     def journal(self,c,oid,kind,amount):c.execute('INSERT OR IGNORE INTO ledger(order_id,kind,amount,created) VALUES(?,?,?,?)',(oid,kind,amount,time.time()))
 

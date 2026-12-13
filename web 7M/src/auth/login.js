@@ -26,6 +26,8 @@ export function clearAccount(){
   state.token = ''; state.me = null; state.cart = [];
   clearPoll();
   state.pendingWant = null;
+  state.campus = 'gz-huali';
+  try { sessionStorage.removeItem('hc-campus'); } catch {}
   forgetSession();
   // 公用电脑隐私保护：退出登录或注销账号时，彻底清理本地保存的微信号、发布草稿、足迹与购物车缓存。
   try {
@@ -37,7 +39,7 @@ export function clearAccount(){
   } catch {}
   try {
     for (const k of Object.keys(sessionStorage)) {
-      if (k.startsWith('hc-cart-')) sessionStorage.removeItem(k);
+      if (k.startsWith('hc-cart-') || k.startsWith('hc-draft-photos-')) sessionStorage.removeItem(k);
     }
   } catch {}
 }

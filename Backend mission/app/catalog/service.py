@@ -13,10 +13,17 @@ PROMOTE_TIERS={'1d':(1,100),'3d':(3,300),'7d':(7,500)}
 
 class CatalogService(ValidationMixin):
     def add_upload(self,u,content,angle,private=False):
-        self.require(angle in ['front','side','top','extra','proof'],'图片角度不正确')
+        self.require(angle in ['front','side','top','extra','proof','receipt'],'图片角度不正确')
+        if angle=='receipt':private=True
         self.require(0<len(content)<=5*1024*1024,'单张图片需小于5MB')
         # 防止恶意脚本只循环上传孤儿图片却不发布，打爆服务器硬盘。
-        owned=self.rows('SELECT id FROM uploads WHERE user_id=? AND private=?',(u,int(private)))
+        # 已关联订单的凭证不占用待发布图片额度。
+        if private:
+            binding = "CONCAT('receipt:',uploads.id)" if self.dialect=='mysql' else "('receipt:' || uploads.id)"
+            owned=self.rows(f'''SELECT id FROM uploads WHERE user_id=? AND private=1
+                AND NOT EXISTS (SELECT 1 FROM settings WHERE key={binding}) LIMIT 40''',(u,))
+        else:
+            owned=self.rows('SELECT id FROM uploads WHERE user_id=? AND private=0',(u,))
         if len(owned)>=40:
             used_text=' '.join(r['data'] or '' for r in self.rows('SELECT data FROM products WHERE seller_id=?',(u,)))
             orphans=[r['id'] for r in owned if ('/media/'+r['id']) not in used_text]
@@ -24,17 +31,24 @@ class CatalogService(ValidationMixin):
         try:
             with Image.open(io.BytesIO(content)) as im:
                 self.require(im.width*im.height<=20000000,'图片尺寸过大')
-                im=ImageOps.exif_transpose(im).convert('RGB');im.thumbnail((1600,1600))
-                out=io.BytesIO();im.save(out,'WEBP',quality=85)
+                # 自动按拍摄方向纠偏并转为纯净 RGB，显式清空 EXIF（剥离 GPS 经纬度与设备隐私）
+                clean_im=ImageOps.exif_transpose(im).convert('RGB')
+                full_im=clean_im.copy();full_im.thumbnail((1600,1600))
+                out=io.BytesIO();full_im.save(out,'WEBP',quality=84,exif=b'')
+                thumb_im=clean_im.copy();thumb_im.thumbnail((480,480))
+                thumb_out=io.BytesIO();thumb_im.save(thumb_out,'WEBP',quality=76,exif=b'')
         except (UnidentifiedImageError,OSError,ValueError,Image.DecompressionBombError):raise DomainError('请上传有效的JPEG/PNG/WebP图片')
         digest=hashlib.sha256(out.getvalue()).hexdigest();fid=secrets.token_hex(16)
         path=self.root/'uploads'/(fid+'.webp');path.write_bytes(out.getvalue())
+        thumb_path=self.root/'uploads'/(fid+'_thumb.webp')
         try:
+            thumb_path.write_bytes(thumb_out.getvalue())
             with self.tx() as c:c.execute('INSERT INTO uploads VALUES(?,?,?,?,?,?)',(fid,u,str(path),digest,angle,int(private)))
         except Exception:
             path.unlink(missing_ok=True)
+            thumb_path.unlink(missing_ok=True)
             raise
-        return {'id':fid,'url':'/media/'+fid,'angle':angle,'private':private}
+        return {'id':fid,'url':'/media/'+fid,'thumb_url':'/media/'+fid+'?size=thumb','angle':angle,'private':private,'exif_stripped':True}
 
     def publish(self,u,d):
         self.require(self.profile(u)['score']>=60,'信誉分低于60，暂不能发布；可在客服中心申诉',403)
@@ -155,11 +169,22 @@ class CatalogService(ValidationMixin):
         # 公开商品流只展示状态正常卖家的在售商品（F-01）：被封禁 / 注销 / 停用的
         # 卖家，其商品即使还挂在 available 也不再出现在列表，买家也就摸不到下单入口。
         where=["p.status IN ('available','sold')" if include_sold else 'p.status=?',"u.status='active'"];args=[] if include_sold else ['available']
+        if f.get('max_price') is not None:
+            where.append('p.price<=?')
+            args.append(max(0,int(f['max_price'])))
         if f.get('seller'):where.append('p.seller_id=?');args.append(int(f['seller']))
         if f.get('category'):where.append('p.category=?');args.append(f['category'])
         rows=self.rows('SELECT p.*,u.nickname,u.college seller_college,u.score FROM products p JOIN users u ON u.id=p.seller_id WHERE '+(' AND '.join(where))+' ORDER BY p.id DESC',tuple(args))
         base=[]
         for r in rows:
+            zone=f.get('zone')
+            if zone:
+                region=r['region'].upper()
+                if zone=='教学综合区':
+                    if not re.search('综合楼|行政楼|仓库|教学|图书馆|文体',region):
+                        continue
+                elif not (region.startswith(zone) or ' '+zone in region):
+                    continue
             d=json.loads(r['data'] or '{}');d.pop('proof',None)
             wechat=d.pop('contact_wechat','')
             mod=d.pop('moderation',None)
@@ -303,9 +328,13 @@ class CatalogService(ValidationMixin):
             target='available';clear_promote=False
         else:raise DomainError('不支持的商品操作')
         with self.tx() as c:
-            current=c.execute('SELECT seller_id,status FROM products WHERE id=?',(pid,)).fetchone()
-            self.require(current and current['seller_id']==u and current['status']==p['status'],'商品状态已变化，请刷新后重试',409)
-            c.execute('UPDATE products SET status=?,promoted_until=? WHERE id=?',(target,0 if clear_promote else (p['promoted_until'] or 0),pid))
+            cur=c.execute('UPDATE products SET status=?,promoted_until=? WHERE id=? AND seller_id=? AND status=? AND COALESCE(delisted_by,0)=0',
+                          (target,0 if clear_promote else (p['promoted_until'] or 0),pid,u,p['status']))
+            self.require(cur.rowcount==1,'商品状态已变化，请刷新后重试',409)
+            if action=='delist':
+                self.record_trash(c,u,'product',pid,p['title'])
+            else:
+                c.execute('DELETE FROM settings WHERE key=?',(f'trash:{u}:product:{pid}',))
         return self.product(pid,u)
 
     def polish_product(self,u,pid):

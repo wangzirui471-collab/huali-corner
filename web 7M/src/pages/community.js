@@ -40,6 +40,7 @@ export function postCard(p) {
     </header>
     <p class="post-body">${e(p.body)}</p>
     <footer class="post-actions">
+      ${state.config?.platform_pro && p.user_id === state.me?.id ? `<button class="post-action quiet" data-action="trash-post" data-id="${p.id}">删除帖子</button>` : ''}
       <button class="post-action" data-action="comments" data-id="${p.id}">
         ${icon('message')}评论 / 回复${replies ? `<span class="reply-count">${replies}</span>` : ''}
       </button>

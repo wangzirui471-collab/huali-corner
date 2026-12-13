@@ -17,7 +17,8 @@ export function demoPhoto(p){
 export function demoTag(p){ return demoPhoto(p) !== null ? 'AI演示图' : '演示配图'; }
 
 export function productPicture(p, detail=false){
-  const url = p.photos?.[0]?.url || '';
+  const full = p.photos?.[0]?.url || '';
+  const url = !detail && /^\/media\/[a-f0-9]{32}$/.test(full) ? full + '?size=thumb' : full;
   // 演示商品可能没有实拍图（例如 AI 批量生成的）：给占位块，别让整页渲染崩掉。
   if (!url){
     return `<div class="photo-placeholder" role="img" aria-label="${e(p.title)}暂无实拍图">${icon('camera')}<span>暂无实拍</span></div>`;

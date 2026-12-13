@@ -162,7 +162,7 @@ class GrowthService(ValidationMixin):
         return {'ok': True, 'item': target, 'qa': qa}
 
     # --- 快速改价与降价提醒收藏者（#2） ------------------------------------
-    def update_product_price(self, u, pid, new_price):
+    def update_product_price(self, u, pid, new_price, expected_price=None):
         pid = int(pid)
         new_price = self.cents(new_price, '新价格')
         now = time.time()
@@ -175,15 +175,17 @@ class GrowthService(ValidationMixin):
             old_price = int(p['price'] or 0)
             self.require(new_price != old_price, '新价格与当前价格相同，无需修改')
             data = json.loads(p['data'] or '{}')
+            self.require(expected_price is None or expected_price == old_price, '商品价格已变动', 409)
             dropped = new_price < old_price
             if dropped:
                 prev_orig = int(data.get('original_price') or 0)
                 data['original_price'] = max(prev_orig, old_price)
                 data['price_dropped_at'] = now
-            c.execute(
-                'UPDATE products SET price=?,data=? WHERE id=?',
-                (new_price, json.dumps(data, ensure_ascii=False), pid),
+            cur = c.execute(
+                "UPDATE products SET price=?,data=? WHERE id=? AND status='available' AND price=?",
+                (new_price, json.dumps(data, ensure_ascii=False), pid, old_price),
             )
+            self.require(cur.rowcount == 1, '商品状态已变化', 409)
             c.execute(
                 'INSERT INTO audit(actor,target,type,delta,reason,created) VALUES(?,?,?,?,?,?)',
                 (u, pid, 'price_update', new_price - old_price, f'商品 #{pid} 改价：{old_price/100:.2f} -> {new_price/100:.2f}', now),
@@ -1188,35 +1190,35 @@ class GrowthService(ValidationMixin):
         return {'ok': True, 'woke': woke}
 
     # --- 可插拔站外校园邮箱异步通知引擎 -------------------------------------
+    def smtp_ready(self):
+        return all(os.environ.get('HUALI_SMTP_'+k,'').strip() for k in ('HOST','USER','PASS'))
+
+    def send_smtp_email(self, address, subject, body):
+        if not self.smtp_ready():
+            return False
+        try:
+            user = os.environ['HUALI_SMTP_USER'].strip()
+            msg = EmailMessage()
+            msg['Subject'] = subject
+            msg['From'] = os.environ.get('HUALI_SMTP_FROM','').strip() or user
+            msg['To'] = address
+            msg.set_content(body)
+            port = int(os.environ.get('HUALI_SMTP_PORT','465') or 465)
+            import ssl
+            with smtplib.SMTP_SSL(os.environ['HUALI_SMTP_HOST'].strip(), port, timeout=10, context=ssl.create_default_context()) as smtp:
+                smtp.login(user, os.environ['HUALI_SMTP_PASS'].strip())
+                return not smtp.send_message(msg)
+        except (OSError, ValueError, smtplib.SMTPException):
+            return False
+
     def dispatch_email_notice(self, user_id, subject, body, pref_key='handover'):
-        host = os.environ.get('HUALI_SMTP_HOST', '').strip()
-        user = os.environ.get('HUALI_SMTP_USER', '').strip()
-        pwd = os.environ.get('HUALI_SMTP_PASS', '').strip()
-        if not (host and user and pwd):
+        if not self.smtp_ready():
             return False
         prefs = self.get_notify_prefs(user_id)
-        if not prefs.get('email_enabled') or not prefs.get('email'):
+        if not prefs.get('email_enabled') or not prefs.get('email') or (pref_key and not prefs.get(pref_key,True)):
             return False
-        if pref_key and not prefs.get(pref_key, True):
-            return False
-        to_addr = prefs['email']
-        port = int(os.environ.get('HUALI_SMTP_PORT', '465') or 465)
-        sender = os.environ.get('HUALI_SMTP_FROM', user).strip() or user
-
-        def _send():
-            try:
-                msg = EmailMessage()
-                msg['Subject'] = f'【华立转角】{subject}'
-                msg['From'] = sender
-                msg['To'] = to_addr
-                msg.set_content(f'{body}\n\n（如不希望继续收到邮件提醒，可在华立转角「我的 → 提醒设置」随时关闭）')
-                with smtplib.SMTP_SSL(host, port, timeout=10) as s:
-                    s.login(user, pwd)
-                    s.send_message(msg)
-            except Exception:
-                pass
-
-        threading.Thread(target=_send, daemon=True).start()
+        body += '\n\n（如不希望继续收到邮件提醒，可在华立转角「我的 → 提醒设置」随时关闭）'
+        threading.Thread(target=self.send_smtp_email,args=(prefs['email'],'【华立转角】'+subject,body),daemon=True).start()
         return True
 
     # --- 桌宠跨设备偏好同步（补齐阿里云端接口，消灭 404） -------------------

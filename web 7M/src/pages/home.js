@@ -72,7 +72,11 @@ function homeParams(favorite=false){
   if(!favorite&&state.swapOnly) params.set('swap','1');
   if(!favorite&&state.campus&&state.campus!=='all') params.set('campus',state.campus);
   if(myZone) params.set('prefer_region',myZone);
-  if(!(free||favorite||capped||zoned)){params.set('limit',String(PAGE_SIZE));params.set('page','1');}
+  if(state.config?.platform_pro){
+    if(free||capped) params.set('max_price',free?'0':String(Math.floor(state.priceMax)));
+    if(zoned) params.set('zone',state.zone);
+  }
+  if(state.config?.platform_pro||!(free||favorite||capped||zoned)){params.set('limit',String(PAGE_SIZE));params.set('page','1');}
   return params;
 }
 export function productsURL(favorite=false){ return '/products?'+homeParams(favorite); }
@@ -211,6 +215,29 @@ const CTA_ART = `<svg class="home-cta-art" viewBox="0 0 168 120" aria-hidden="tr
 </svg>`;
 
 /** 保留原首页渲染与加载失败重试，兼容 Vue Router 的频道 hash。 */
+function liveTicker(box) {
+  let items = [], cursor = 0;
+  async function next() {
+    if (!box.isConnected) return;
+    if (!document.hidden && !box.matches(':hover, :focus-within')) {
+      if (!cursor) {
+        try { items = (await api('/ticker/live?campus='+encodeURIComponent(state.campus||'gz-huali'))).items || []; }
+        catch { items = []; }
+      }
+      if (!box.isConnected) return;
+      const event = items[cursor];
+      box.hidden = !event;
+      if (event) {
+        const link = event.product_id ? `<a href="/item/${event.product_id}">${e(event.text)}</a>` : `<span>${e(event.text)}</span>`;
+        box.innerHTML = `<b>校园动态</b>${link}`;
+        cursor = (cursor + 1) % items.length;
+      }
+    }
+    setTimeout(next, items.length ? 6500 : 30000);
+  }
+  next();
+}
+
 export async function home(favorite=false){
   const epoch=state.renderId, token=state.token;
 
@@ -241,7 +268,7 @@ export async function home(favorite=false){
     </div>
   </section>` : '';
 
-  shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${head}${welcomeStrip}${favorite?'':gradeRecommendBar()}${favorite?'':'<div data-home-campaign></div>'}${favorite?'':navigation()}${favorite?'':quickBar()}
+  shell(`<div class="home-page${favorite ? '' : ' mint-browse'}">${head}${!favorite && state.config?.platform_pro ? '<div class="campus-ticker" hidden></div>' : ''}${welcomeStrip}${favorite?'':gradeRecommendBar()}${favorite?'':'<div data-home-campaign></div>'}${favorite?'':navigation()}${favorite?'':quickBar()}
     <div data-home-catalog aria-busy="true">${skeletonGrid(8)}</div>
     ${favorite?'':recentRail()}
     ${favorite?'':`<section class="home-cta"><div class="home-cta-copy"><small>好物循环 · 校园流转</small><strong>你闲置的，正是别人需要的。</strong><p>发布一本旧书、一盏台灯，让好物在校园里继续传递。</p></div><button class="btn primary" data-go="publish">${icon('plus')}发布我的闲置</button>${CTA_ART}</section>`}
@@ -249,6 +276,8 @@ export async function home(favorite=false){
   const root = $('.home-page');
   const catalog = root.querySelector('[data-home-catalog]');
   mountHomeHero(root);
+  const ticker = root.querySelector('.campus-ticker');
+  if (ticker) liveTicker(ticker);
   if (!favorite && !window.HUALI_STATIC_DEMO) {
     api('/campaign').then(camp => {
       const box = root.querySelector('[data-home-campaign]');
@@ -280,7 +309,7 @@ export async function home(favorite=false){
   if(priceCap) products=products.filter(product=>product.price<=priceCap);
   const activeZone=!favorite?String(state.zone||''):'';
   if(activeZone) products=products.filter(product=>matchZone(product.region,activeZone));
-  const local=free||favorite||Boolean(priceCap)||Boolean(activeZone);
+  const local=!state.config?.platform_pro&&(free||favorite||Boolean(priceCap)||Boolean(activeZone));
   const initial=local?products.slice(0,PAGE_SIZE):products;
   const feed=createProductFeed({initial,size:PAGE_SIZE,fetchPage:async page=>{
     if(local) return products.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE);

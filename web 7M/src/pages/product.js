@@ -33,22 +33,32 @@ function mismatchNotice(p){
   return `<div class="notice warn">${icon('alert')}<span><b>卖家介绍与成色可能不一致</b><p>介绍中提到「全新」，成色标注为「${e(cond)}」。交付时请当面核对实物与描述。</p></span></div>`;
 }
 
-// 详情页此前是死胡同：看完只能返回。这里补两个兜底入口，
-// 数据直接复用列表接口的 seller/category 下推过滤，不新增后端路由。
+function benchmark(b) {
+  if (!b || !b.current) return '';
+  return `<div class="campus-range">
+    <div><strong>同类标价中位数 ¥${money(b.median)}</strong><span>${b.count} 件标价</span></div>
+    <div class="range-track" aria-hidden="true"><i style="left:${b.percent}%"></i></div>
+    <div><span>¥${money(b.min)}</span><span>当前 ¥${money(b.current)}</span><span>¥${money(b.max)}</span></div>
+    <small>${e(b.verdict)}。仅参考其他在售商品，未计入免费送和示例商品。</small>
+  </div>`;
+}
+
 async function recommendations(p){
-  // 必须排除当前商品，否则「该卖家的其他闲置」第一件就是它自己。
   const pick = list => (list || []).filter(x => x.id !== p.id && x.status === 'available').slice(0, 4);
-  const [sameSeller, sameCategory] = await Promise.all([
+  const [sameSeller, related] = await Promise.all([
     api('/products?seller=' + p.seller_id).catch(() => []),
-    api('/products?category=' + p.category).catch(() => []),
+    state.config?.platform_pro ? api('/product/similar?id=' + p.id).catch(() => null) : null,
   ]);
+  const sameCategory = related?.similar || await api('/products?category=' + p.category).catch(() => []);
+  const others = pick(sameCategory);
   const sections = [
-    ['该卖家的其他闲置', pick(sameSeller)],
-    ['同类的其他闲置', pick(sameCategory.filter(x => x.seller_id !== p.seller_id))],
+    ['该卖家的其他闲置', pick(sameSeller.filter(x => !others.some(y => y.id === x.id)))],
+    [related ? '同校相似好物' : '同类的其他闲置', others],
   ];
-  return sections.filter(([, items]) => items.length)
+  const html = sections.filter(([, items]) => items.length)
     .map(([title, items]) => `<section class="panel"><div class="section-heading"><h2>${e(title)}</h2></div><div class="product-grid">${items.map(card).join('')}</div></section>`)
     .join('');
+  return {html,range:benchmark(related?.benchmark)};
 }
 
 export async function product(id){
@@ -66,7 +76,7 @@ export async function product(id){
   const activity = activeAgo(p.refreshed_at || p.created, { recentOnly: true });
   const verifiedBadge = (p.seller_verified || p.campus_verified)
     ? '<span class="campus-badge is-verified" data-campus-badge>已认证在校生</span>'
-    : '<span class="campus-badge" data-campus-badge>校内认证试点</span>';
+    : '<span class="campus-badge" data-campus-badge>未认证</span>';
   const warmBadge = p.warm_senior ? '<span class="campus-badge is-warm">暖心学长</span>' : '';
   const rep = p.reputation || {};
   const repParts = [
@@ -108,16 +118,17 @@ export async function product(id){
     ${p.voice_url ? `<div class="detail-media-card"><span class="eyebrow">卖家语音介绍</span><audio class="detail-audio" controls preload="metadata" src="${e(p.voice_url)}"></audio></div>` : ''}
   </section>
   <section class="detail-info">
-    <div class="detail-status-row"><span class="tag${sold ? ' danger' : ''}">${e(sold ? '已出' : statusNames[p.status])} · ${e(state.config?.campus || '广州校区')}</span>${activity ? `<span class="active-pill detail-active">${e(activity)}</span>` : ''}${p.multi_angle ? '<span class="mini-tag near-pill">多图实拍</span>' : ''}<span class="detail-heat muted">已有 ${Math.max(1, Number(p.views || 0))} 人浏览 · ${Number(p.favorites || 0)} 人收藏</span></div>
+    <div class="detail-status-row"><span class="tag${sold ? ' danger' : ''}">${e(sold ? '已出' : statusNames[p.status])} · ${e(({'gz-huali':'广州校区','jm-huali':'江门校区','zc-union':'增城高校联盟'})[p.campus] || '广州校区')}</span>${activity ? `<span class="active-pill detail-active">${e(activity)}</span>` : ''}${p.multi_angle ? '<span class="mini-tag near-pill">多图实拍</span>' : ''}<span class="detail-heat muted">已有 ${Math.max(0, Number(p.views || 0))} 人浏览 · ${Number(p.favorites || 0)} 人收藏</span></div>
     <h1>${e(p.title)}</h1>
     <p class="muted">${e(editionLine(p))}</p>
     <div class="detail-price">${priceLabel(p)}</div>
+    <div data-campus-range></div>
     <div class="seller-row-wrap">
-      <a class="seller-box" href="/profile/${p.seller_id}" data-go="profile/${p.seller_id}"><span class="avatar large">${e(initialChar(p.nickname))}</span><span><b>${e(p.nickname)}${verifiedBadge}${warmBadge}${p.seller_trusted ? '<span class="trusted-tag">诚信卖家</span>' : ''}</b><small>${e(p.seller_college)} · 信誉 ${p.score}/100${activity ? ' · ' + e(activity) : ''}</small><small class="seller-rep-line">${e(repParts)}</small></span>${icon('arrow')}</a>
+      <a class="seller-box" href="/profile/${p.seller_id}" data-go="profile/${p.seller_id}"><span class="avatar large">${e(initialChar(p.nickname))}</span><span><b>${e(p.nickname)}${verifiedBadge}${warmBadge}${p.seller_trusted ? '<span class="trusted-tag">诚信卖家</span>' : ''}</b><small>${e(p.seller_college)} · 信誉 ${p.score}/100</small><small class="seller-rep-line">${e(repParts)}</small></span>${icon('arrow')}</a>
       ${!isSeller ? `<button type="button" class="btn ${p.following ? 'secondary' : 'primary'} sm seller-follow-btn" data-action="toggle-follow" data-id="${p.seller_id}" data-on="${!p.following}">${p.following ? '已关注' : '+ 关注卖家'}</button>` : ''}
     </div>
     <div class="facts">
-      <div><span>自提 / 交付区域</span><b class="fact-region">${icon('pin')}${e(p.region)} <button type="button" class="text-button spot-map-btn" data-action="campus-map-spot" data-region="${e(p.region)}">🗺️ 楼栋实景与步行估算</button></b></div>
+      <div><span>自提 / 交付区域</span><b class="fact-region">${icon('pin')}${e(p.region)} <button type="button" class="text-button spot-map-btn" data-action="campus-map-spot" data-region="${e(p.region)}">查看地点与步行估算</button></b></div>
       <div><span>所属校区</span><b>${e({ 'gz-huali': '广州华立学院 · 广州校区', 'jm-huali': '广州华立学院 · 江门校区', 'zc-union': '增城高教园联盟（支持跨校）' }[p.campus] || '广州华立学院 · 广州校区')}</b></div>
       <div><span>购买时间</span><b>${e(p.bought || '未确认')}</b></div>
       <div><span>成色</span><b>${e(p.condition || '见实拍与介绍')}</b></div>
@@ -132,7 +143,7 @@ export async function product(id){
     ${p.stale ? `<div class="notice warn">${icon('clock')}<span><b>该商品已超过 30 天未刷新</b><p>建议预约前先点击下方公开提问或私聊，确认卖家是否还在校、物品是否仍在。</p></span></div>` : ''}
     <div class="notice">${icon('check')} 交付时请核对版次、笔记、缺页和附件。三视图不等于正版鉴定；本平台不承诺包赔。</div>
     ${p.under_review ? `<div class="notice review">${icon('clock')}<span><b>该商品正在人工复核</b><p>复核期间可以正常浏览，但建议先联系客服确认后再下单；若确认违规将被下架。</p></span></div>` : ''}
-    ${p.original_price ? `<div class="estimate">同类闲置常见成交 ¥${money(Math.round(p.original_price*.15))}—${money(Math.round(p.original_price*.5))}<small>按原价折旧粗略估算，只作比价参考，不代表平台定价或成交保证。</small></div>` : ''}
+    ${p.original_price ? `<div class="estimate">原价折旧估算 ¥${money(Math.round(p.original_price*.15))}—${money(Math.round(p.original_price*.5))}<small>按原价的 15% 至 50% 估算，实际价格取决于成色和需求。</small></div>` : ''}
     ${isSeller && available ? `<div class="detail-actions seller-quick-bar"><button class="btn primary" data-action="polish" data-id="${p.id}">${icon('refresh')}一键擦亮</button><button class="btn secondary" data-action="edit-product" data-id="${p.id}">编辑商品</button><button class="btn secondary" data-action="quick-price" data-id="${p.id}" data-price="${(p.price/100).toFixed(2)}">快速调价</button><button class="btn secondary" data-action="mark-sold" data-id="${p.id}">${icon('check')}标记已出</button><button class="btn secondary" data-action="delist" data-id="${p.id}">${icon('down')}下架</button></div>` : ''}
     ${isSeller && sold && p.manual_sold ? `<div class="detail-actions seller-quick-bar"><button class="btn primary" data-action="reopen-sold" data-id="${p.id}">${icon('refresh')}撤销已出 · 恢复在售</button></div>` : ''}
     ${!isSeller ? `<div class="detail-primary-cta">
@@ -176,6 +187,10 @@ ${qaSection}
   const recSlot = document.querySelector('[data-product-recommendations]');
   recommendations(p).then(extras => {
     if (!recSlot || !recSlot.isConnected || epoch !== state.renderId || token !== state.token) return;
-    recSlot.innerHTML = extras;
+    recSlot.innerHTML = extras.html;
+    if (extras.range) {
+      document.querySelector('[data-campus-range]').innerHTML = extras.range;
+      document.querySelector('.detail-info .estimate')?.remove();
+    }
   }).catch(() => {});
 }

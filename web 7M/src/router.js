@@ -144,7 +144,7 @@ export async function render(){
       product: () => product(id),
       publish,
       cart: cartPage,
-      orders,
+      orders: () => orders(fullPath),
       listings: myProducts,
       community,
       forum:()=>forum(id),
