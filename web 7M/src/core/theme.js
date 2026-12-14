@@ -74,6 +74,7 @@ export function toggleTheme(){
 }
 
 export function initTheme(){
+  applyUiPrefs();
   return applyTheme(currentTheme());
 }
 
@@ -132,4 +133,65 @@ export function saveMyZone(zone){
     else localStorage.removeItem(MY_ZONE_KEY);
   } catch {}
   return clean;
+}
+
+const UI_PREFS_KEY = 'hc-ui-prefs';
+const HIDE_PET_KEY = 'hc-pet-hidden';
+const DEFAULT_UI_PREFS = { calmMotion: false, compactFeed: false, hidePet: false };
+
+export function readUiPrefs(){
+  let raw = {};
+  try { raw = JSON.parse(localStorage.getItem(UI_PREFS_KEY) || '{}') || {}; } catch {}
+  let petHidden = Boolean(raw.hidePet);
+  try {
+    const savedHide = localStorage.getItem(HIDE_PET_KEY);
+    if (savedHide === '1') petHidden = true;
+    else if (savedHide === '0') petHidden = false;
+  } catch {}
+  return {
+    calmMotion: Boolean(raw.calmMotion),
+    compactFeed: Boolean(raw.compactFeed),
+    hidePet: petHidden,
+  };
+}
+
+export function applyUiPrefs(prefs = readUiPrefs()){
+  const next = {
+    calmMotion: Boolean(prefs.calmMotion),
+    compactFeed: Boolean(prefs.compactFeed),
+    hidePet: Boolean(prefs.hidePet),
+  };
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    if (next.calmMotion) root.setAttribute('data-motion', 'calm');
+    else root.removeAttribute('data-motion');
+    if (next.compactFeed) root.setAttribute('data-density', 'compact');
+    else root.removeAttribute('data-density');
+    const pet = document.getElementById('ai-pet');
+    if (pet) pet.hidden = next.hidePet;
+  }
+  return next;
+}
+
+export function saveUiPrefs(patch = {}){
+  const cur = readUiPrefs();
+  const next = {
+    calmMotion: patch.calmMotion !== undefined ? Boolean(patch.calmMotion) : cur.calmMotion,
+    compactFeed: patch.compactFeed !== undefined ? Boolean(patch.compactFeed) : cur.compactFeed,
+    hidePet: patch.hidePet !== undefined ? Boolean(patch.hidePet) : cur.hidePet,
+  };
+  try {
+    localStorage.setItem(UI_PREFS_KEY, JSON.stringify(next));
+    if (patch.hidePet !== undefined) localStorage.setItem(HIDE_PET_KEY, next.hidePet ? '1' : '0');
+  } catch {}
+  return applyUiPrefs(next);
+}
+
+export function resetUiPrefs(){
+  try {
+    localStorage.removeItem(UI_PREFS_KEY);
+    localStorage.removeItem(HIDE_PET_KEY);
+  } catch {}
+  setTheme('starry');
+  return applyUiPrefs({ ...DEFAULT_UI_PREFS });
 }

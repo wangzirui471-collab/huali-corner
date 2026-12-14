@@ -9,6 +9,7 @@
 // onPetPrefChange 后自己做——设置面板不该知道桌宠怎么渲染。
 
 import { $ } from '../core/dom.js';
+import { saveUiPrefs } from '../core/theme.js';
 import {
   SKINS, SKIN_LIST, PENDING_SKINS, DEFAULT_SKIN, currentSkin, customSkin,
   saveCustomSkin, clearCustomSkin, getSkinId, setSkinId,
@@ -356,6 +357,7 @@ function bindPanes(){
   if (show){
     show.onchange = () => {
       setHidden(!show.checked);
+      saveUiPrefs({ hidePet: !show.checked });
       schedulePushPetPrefs();
       emit('show');
     };

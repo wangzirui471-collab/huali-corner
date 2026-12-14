@@ -1,5 +1,6 @@
 """平台进阶能力全链路测试：清隐私缩略图、防超卖锁、7天回收站、批量管理、比价推荐、实时播报、交易凭证、校内邮箱认证、运营报表导出、批量审核与运维巡检。"""
 from unittest.mock import patch
+import json
 import zipfile
 import os, io, sys, tempfile, threading, time, unittest
 from pathlib import Path
@@ -385,6 +386,64 @@ class PlatformProTests(unittest.TestCase):
         ov = self.m.ops_overview_counts(self.admin)
         self.assertIn('follow_total', ov)
         self.assertIn('live_bulletins', ov)
+
+    def test_admin_products_list_feature_and_ops_overview(self):
+        p1 = self._publish(self.u1, '考研数学全书', price=2600, cat='books')
+        p2 = self._publish(self.u1, '折叠小台灯', price=1900, cat='living')
+        p3 = self._publish(self.u1, '无线降噪耳机', price=9800, cat='electronics')
+        with self.m.tx() as c:
+            raw_p2 = json.loads(c.execute('SELECT data FROM products WHERE id=?', (p2,)).fetchone()['data'])
+            raw_p2['moderation'] = {'verdict': 'review', 'reviewed': False, 'hits': []}
+            c.execute('UPDATE products SET data=? WHERE id=?', (json.dumps(raw_p2, ensure_ascii=False), p2))
+
+        o1 = self.m.checkout(self.u2, {'product_ids': [p3], 'key': 'adm-ov-1', 'delivery': 'pickup', 'appointment': time.time() + 3600})['id']
+        self.m.order_action(self.u2, o1, 'pay', {})
+
+        with self.assertRaises(DomainError) as err:
+            self.m.admin_products_list(self.u1, {})
+        self.assertEqual(err.exception.status, 403)
+        with self.assertRaises(DomainError) as err:
+            self.m.admin_feature_product(self.u2, {'id': p1, 'featured': True, 'days': 3})
+        self.assertEqual(err.exception.status, 403)
+        with self.assertRaises(DomainError):
+            self.m.admin_products_list(self.admin, {'status': 'bad'})
+
+        res = self.m.admin_products_list(self.admin, {})
+        self.assertEqual(res['counts']['total'], 3)
+        self.assertEqual(res['counts']['available'], 2)
+        self.assertEqual(res['counts']['review'], 1)
+        self.assertEqual(len(self.m.admin_products_list(self.admin, {'status': 'review'})['items']), 1)
+        self.assertEqual(self.m.admin_products_list(self.admin, {'category': 'books'})['items'][0]['id'], p1)
+        self.assertEqual(self.m.admin_products_list(self.admin, {'q': str(p2)})['items'][0]['id'], p2)
+
+        for bad_days in (0, 31, '3', True):
+            with self.assertRaises(DomainError):
+                self.m.admin_feature_product(self.admin, {'id': p1, 'featured': True, 'days': bad_days})
+
+        feat = self.m.admin_feature_product(self.admin, {'id': p1, 'featured': True, 'days': 5})
+        self.assertTrue(feat['featured'])
+        self.assertGreater(feat['promoted_until'], time.time())
+        self.assertEqual(len(self.m.admin_products_list(self.admin, {'status': 'promoted'})['items']), 1)
+
+        with self.assertRaises(DomainError) as err:
+            self.m.admin_feature_product(self.admin, {'id': p3, 'featured': True, 'days': 3})
+        self.assertEqual(err.exception.status, 409)
+
+        unfeat = self.m.admin_feature_product(self.admin, {'id': p1, 'featured': False})
+        self.assertFalse(unfeat['featured'])
+        self.assertEqual(unfeat['promoted_until'], 0)
+        self.assertEqual(len(self.m.admin_products_list(self.admin, {'status': 'promoted'})['items']), 0)
+        self.assertTrue(self.m.rows("SELECT id FROM audit WHERE type='promote'"))
+
+        ov = self.m.ops_overview_counts(self.admin)
+        self.assertEqual(ov['orders_total'], 1)
+        self.assertEqual(ov['orders_today'], 1)
+        self.assertEqual(ov['gmv_total'], 9800)
+        self.assertEqual(ov['gmv_today'], 9800)
+        self.assertEqual(ov['products_total'], 3)
+        self.assertEqual(ov['products_available'], 2)
+        self.assertEqual(ov['products_review'], 1)
+        self.assertGreaterEqual(ov['users_total'], 3)
 
 
 if __name__ == '__main__':

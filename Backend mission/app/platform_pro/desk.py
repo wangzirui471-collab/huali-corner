@@ -21,6 +21,8 @@ ORDER_STATUS_FILTERS = (
     'all', 'pending', 'paid', 'awaiting_handover',
     'completed', 'disputed', 'cancelled', 'refunded'
 )
+PRODUCT_STATUS_FILTERS = ('all', 'available', 'review', 'promoted', 'sold', 'removed')
+PRODUCT_CATEGORY_FILTERS = ('', 'books', 'living', 'electronics', 'sports')
 DUE = "(o.status='disputed' OR (o.status IN ('paid','awaiting_handover') AND o.appointment<?))"
 
 
@@ -357,13 +359,228 @@ class OperationsDesk(ValidationMixin):
         order['receipt_count'] = len(receipts) if isinstance(receipts, list) else 0
         return order
 
+    @staticmethod
+    def _parse_product_data(raw):
+        try:
+            parsed = json.loads(raw or '{}')
+            return parsed if isinstance(parsed, dict) else {}
+        except (ValueError, TypeError):
+            return {}
+
+    def admin_products_list(self, u, query):
+        self.admin(u)
+        status = str(query.get('status', 'all') or 'all')
+        self.require(status in PRODUCT_STATUS_FILTERS, '商品状态筛选无效')
+        category = str(query.get('category', '') or '')
+        self.require(category in PRODUCT_CATEGORY_FILTERS, '商品分类筛选无效')
+        q = str(query.get('q', '') or '').strip()[:40]
+        page_raw = str(query.get('page', '1') or '1')
+        self.require(page_raw.isdecimal() and len(page_raw) <= 6 and int(page_raw) > 0, '页码无效')
+        page = int(page_raw)
+        now = time.time()
+
+        all_meta = self.rows("SELECT id,status,promoted_until,data FROM products")
+        counts = {'total': 0, 'available': 0, 'review': 0, 'promoted': 0, 'sold': 0, 'removed': 0}
+        for meta in all_meta:
+            counts['total'] += 1
+            st = meta.get('status') or 'available'
+            if st in counts:
+                counts[st] += 1
+            parsed = self._parse_product_data(meta.get('data'))
+            mod = parsed.get('moderation') or {}
+            if st != 'removed' and isinstance(mod, dict) and mod and not mod.get('reviewed'):
+                counts['review'] += 1
+            if st == 'available' and float(meta.get('promoted_until') or 0) > now:
+                counts['promoted'] += 1
+
+        clauses, params = [], []
+        if category:
+            clauses.append('p.category=?')
+            params.append(category)
+        if status in ('available', 'sold', 'removed'):
+            clauses.append('p.status=?')
+            params.append(status)
+        elif status == 'promoted':
+            clauses.append("p.status='available' AND p.promoted_until>?")
+            params.append(now)
+        elif status == 'review':
+            clauses.append("p.status<>'removed'")
+        if q:
+            like = '%' + q + '%'
+            if q.isdecimal() and 0 < int(q) < 2**63:
+                clauses.append('(p.id=? OR p.title LIKE ? OR u.nickname LIKE ?)')
+                params.extend([int(q), like, like])
+            else:
+                clauses.append('(p.title LIKE ? OR u.nickname LIKE ?)')
+                params.extend([like, like])
+
+        where_sql = (' WHERE ' + ' AND '.join(clauses)) if clauses else ''
+        rows = self.rows(
+            "SELECT p.id,p.seller_id,p.title,p.category,p.price,p.delivery,p.region,"
+            "p.status,p.created,p.promoted_until,p.delisted_by,p.data,"
+            "COALESCE(u.nickname,'已注销用户') seller_name,COALESCE(u.score,100) seller_score "
+            "FROM products p LEFT JOIN users u ON u.id=p.seller_id"
+            + where_sql + " ORDER BY p.id DESC",
+            tuple(params)
+        )
+
+        filtered = []
+        for row in rows:
+            parsed = self._parse_product_data(row.get('data'))
+            mod = parsed.get('moderation') or {}
+            under_review = row.get('status') != 'removed' and isinstance(mod, dict) and bool(mod) and not mod.get('reviewed')
+            if status == 'review' and not under_review:
+                continue
+            filtered.append((row, parsed, under_review))
+
+        total = len(filtered)
+        page = min(page, max(1, (total + 19) // 20))
+        slice_rows = filtered[(page - 1) * 20:page * 20]
+        items = []
+        for row, parsed, under_review in slice_rows:
+            photos = parsed.get('photos') or []
+            thumb = ''
+            if isinstance(photos, list) and photos and isinstance(photos[0], dict):
+                thumb = str(photos[0].get('url') or '')
+            promoted_until = float(row.get('promoted_until') or 0)
+            relist_locked = False
+            if row.get('status') == 'removed':
+                if row.get('delisted_by'):
+                    relist_locked = True
+                elif hasattr(self, '_relist_lock'):
+                    relist_locked = bool(self._relist_lock(row, row.get('seller_id'))[0])
+            items.append({
+                'id': int(row['id']),
+                'seller_id': int(row['seller_id'] or 0),
+                'seller_name': str(row.get('seller_name') or '已注销用户'),
+                'seller_score': int(row.get('seller_score') or 100),
+                'title': str(row.get('title') or ''),
+                'category': str(row.get('category') or ''),
+                'price': int(row.get('price') or 0),
+                'delivery': str(row.get('delivery') or 'pickup'),
+                'region': str(row.get('region') or ''),
+                'status': str(row.get('status') or 'available'),
+                'created': float(row.get('created') or 0),
+                'promoted_until': promoted_until,
+                'promoted': row.get('status') == 'available' and promoted_until > now,
+                'delisted_by': int(row.get('delisted_by') or 0),
+                'relist_locked': relist_locked,
+                'under_review': under_review,
+                'campus': str(parsed.get('campus') or 'gz-huali'),
+                'thumb': thumb,
+            })
+
+        return {
+            'items': items,
+            'counts': counts,
+            'total': total,
+            'page': page,
+            'status': status,
+            'category': category,
+            'q': q,
+        }
+
+    def admin_feature_product(self, u, data):
+        self.admin(u)
+        pid = data.get('id')
+        self.require(type(pid) is int and 0 < pid < 2**63, '商品编号无效')
+        featured = bool(data.get('featured', True))
+        days = data.get('days', 3)
+        if featured:
+            self.require(type(days) is int and 1 <= days <= 30, '置顶天数需在 1 至 30 天之间')
+        now = time.time()
+        with self.tx() as c:
+            lock = ' FOR UPDATE' if self.dialect == 'mysql' else ''
+            p = c.execute(
+                'SELECT id,seller_id,title,status,promoted_until FROM products WHERE id=?' + lock,
+                (pid,)
+            ).fetchone()
+            self.require(p, '商品不存在', 404)
+            if featured:
+                self.require(p['status'] == 'available', '仅在售商品可设为官方推荐置顶', 409)
+            until = (now + days * 86400) if featured else 0
+            c.execute('UPDATE products SET promoted_until=? WHERE id=?', (until, pid))
+            title_short = str(p['title'] or '')[:24]
+            audit_reason = (
+                f'官方置顶推荐商品 #{pid}《{title_short}》{days} 天'
+                if featured else
+                f'取消商品 #{pid}《{title_short}》官方置顶'
+            )
+            self._ops_audit(c, u, 'promote', audit_reason, now)
+            notice = (
+                f'你的商品《{title_short}》已被平台选为「官方推荐」，置顶展示 {days} 天。'
+                if featured else
+                f'你的商品《{title_short}》已结束平台推荐置顶，恢复正常排序展示。'
+            )
+            if p['seller_id']:
+                self.notify(c, p['seller_id'], 'promote', notice, pid)
+        return {'ok': True, 'id': pid, 'featured': featured, 'promoted_until': until}
+
     def ops_overview_counts(self, u):
         self.admin(u)
         now = time.time()
+        lt = time.localtime(now)
+        today_start = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, lt.tm_wday, lt.tm_yday, lt.tm_isdst))
         follow_total = int((self.row("SELECT COUNT(*) n FROM orders o WHERE " + DUE, (now,)) or {}).get('n') or 0)
         board = self._setting_json(BOARD, {})
         live_bulletins = sum(
             1 for item in board.get('items', [])
             if item.get('start', 0) <= now < item.get('end', 0)
         )
-        return {'follow_total': follow_total, 'live_bulletins': live_bulletins}
+        ord_stats = self.row(
+            "SELECT COUNT(*) orders_total,"
+            "SUM(CASE WHEN created>=? THEN 1 ELSE 0 END) orders_today,"
+            "SUM(CASE WHEN status='disputed' THEN 1 ELSE 0 END) orders_disputed,"
+            "COALESCE(SUM(CASE WHEN status NOT IN ('awaiting_payment','pending','cancelled','refunded','partial_refunded') THEN total ELSE 0 END),0) gmv_total,"
+            "COALESCE(SUM(CASE WHEN created>=? AND status NOT IN ('awaiting_payment','pending','cancelled','refunded','partial_refunded') THEN total ELSE 0 END),0) gmv_today "
+            "FROM orders",
+            (today_start, today_start)
+        ) or {}
+        prod_rows = self.rows("SELECT status,promoted_until,data FROM products")
+        products_total = len(prod_rows)
+        products_available = 0
+        products_review = 0
+        products_promoted = 0
+        products_sold = 0
+        for row in prod_rows:
+            st = row.get('status') or 'available'
+            if st == 'available':
+                products_available += 1
+                if float(row.get('promoted_until') or 0) > now:
+                    products_promoted += 1
+            elif st == 'sold':
+                products_sold += 1
+            parsed = self._parse_product_data(row.get('data'))
+            mod = parsed.get('moderation') or {}
+            if st != 'removed' and isinstance(mod, dict) and mod and not mod.get('reviewed'):
+                products_review += 1
+        tkt_stats = self.row(
+            "SELECT SUM(CASE WHEN status NOT IN ('resolved','rejected') THEN 1 ELSE 0 END) open_tickets,"
+            "SUM(CASE WHEN type='campus_verify' AND status NOT IN ('resolved','rejected') THEN 1 ELSE 0 END) pending_verifies,"
+            "SUM(CASE WHEN type='no_show' AND status NOT IN ('resolved','rejected') THEN 1 ELSE 0 END) pending_no_shows "
+            "FROM tickets"
+        ) or {}
+        usr_stats = self.row(
+            "SELECT SUM(CASE WHEN status<>'deleted' THEN 1 ELSE 0 END) users_total,"
+            "SUM(CASE WHEN status='banned' THEN 1 ELSE 0 END) users_banned "
+            "FROM users"
+        ) or {}
+        return {
+            'follow_total': follow_total,
+            'live_bulletins': live_bulletins,
+            'gmv_total': int(ord_stats.get('gmv_total') or 0),
+            'gmv_today': int(ord_stats.get('gmv_today') or 0),
+            'orders_total': int(ord_stats.get('orders_total') or 0),
+            'orders_today': int(ord_stats.get('orders_today') or 0),
+            'orders_disputed': int(ord_stats.get('orders_disputed') or 0),
+            'products_total': products_total,
+            'products_available': products_available,
+            'products_review': products_review,
+            'products_promoted': products_promoted,
+            'products_sold': products_sold,
+            'open_tickets': int(tkt_stats.get('open_tickets') or 0),
+            'pending_verifies': int(tkt_stats.get('pending_verifies') or 0),
+            'pending_no_shows': int(tkt_stats.get('pending_no_shows') or 0),
+            'users_total': int(usr_stats.get('users_total') or 0),
+            'users_banned': int(usr_stats.get('users_banned') or 0),
+        }

@@ -60,18 +60,11 @@ export function bulletinDesk(board){
       <strong>${e(x.title)}</strong> · ${links[x.link]}<p>${e(x.body)}</p></div>`).join('')||'<p>还没有公告。排期后会在这里显示。</p>'}</section>`;
 }
 
-export function orderCenterTabs(mode){
-  return `<div class="desk-view-switch" role="tablist" aria-label="订单中心视图">
-    <button type="button" class="desk-tab ${mode==='orders'?'active':''}" data-go="admin/orders">全站订单查询</button>
-    <button type="button" class="desk-tab ${mode==='follow'?'active':''}" data-go="admin/follow">逾期与争议跟进</button>
-  </div>`;
-}
-
 export function followDesk(queue){
   const {items,counts,scope,page,total,now}=queue;
   const dest=(s,p)=>`admin/follow?scope=${s}&amp;page=${p}`;
   const pager=(label,n)=>`<button class="btn secondary sm" data-go="${dest(scope,n)}">${label}</button>`;
-  return `${orderCenterTabs('follow')}<section class="desk-panel"><div class="ops-line">
+  return `<section class="desk-panel"><div class="ops-line">
     ${Object.entries(scopes).map(([s,label])=>`<button class="btn sm ${scope===s?'primary':'secondary'}" data-go="${dest(s,1)}">${label} ${counts[s==='all'?'total':s]}</button>`).join('')}
     <button class="text-button" data-action="ops-refresh">刷新</button></div>
     <p class="muted">争议优先。其他订单在超过约定时间且尚未完成交接时列入。24 小时没有跟进可由其他管理员接手。</p>
@@ -97,7 +90,7 @@ export function ordersDesk(data){
   const dest=(s,p,kw=q)=>`admin/orders?status=${encodeURIComponent(s)}&amp;q=${encodeURIComponent(kw)}&amp;page=${p}`;
   const pager=(label,n)=>`<button class="btn secondary sm" data-go="${dest(status,n)}">${label}</button>`;
   const toneOf=st=>st==='completed'?'ok':st==='disputed'?'danger':['cancelled','refunded','partial_refunded'].includes(st)?'mute':'info';
-  return `${orderCenterTabs('orders')}<section class="desk-panel">
+  return `<section class="desk-panel">
     <div class="ops-line">
       ${orderTabs.map(([k,label,cntKey])=>`<button class="btn sm ${status===k?'primary':'secondary'}" data-go="${dest(k,1)}">${label} ${counts[cntKey]||0}</button>`).join('')}
       <button type="button" class="text-button" data-action="ops-refresh">刷新</button>
@@ -178,4 +171,87 @@ export function opsCenterDesk(data){
         </div>
       </div>`).join(''):'<p class="ops-case">还没有数据归档记录，可点击上方“立即手动备份”生成第一份快照。</p>'}
     </section>`;
+}
+
+const GOODS_TABS = [
+  ['all', '全部商品', 'total'],
+  ['available', '在售商品', 'available'],
+  ['review', '待人工复核', 'review'],
+  ['promoted', '官方置顶中', 'promoted'],
+  ['sold', '已售出', 'sold'],
+  ['removed', '已下架', 'removed'],
+];
+const GOODS_CATEGORIES = {
+  '': '全部分类',
+  books: '教材书籍',
+  living: '宿舍生活',
+  electronics: '电子数码',
+  sports: '运动好物',
+};
+
+export function goodsDesk(data){
+  const {items=[], counts={}, total=0, page=1, status='all', category='', q=''} = data || {};
+  const dest = (st, p, cat=category, kw=q) =>
+    `admin/goods?status=${encodeURIComponent(st)}&amp;category=${encodeURIComponent(cat)}&amp;q=${encodeURIComponent(kw)}&amp;page=${p}`;
+  const pager = (label, n) => `<button type="button" class="btn secondary sm" data-go="${dest(status, n)}">${label}</button>`;
+  const toneOf = p => p.under_review ? 'warn' : p.status === 'removed' ? (p.delisted_by ? 'danger' : 'mute') : p.status === 'sold' ? 'mute' : 'ok';
+
+  const rows = items.map(p => {
+    const canPick = state.config?.platform_pro && p.status === 'available';
+    const featuredBtn = p.status === 'available'
+      ? `<button type="button" class="btn ${p.promoted ? 'secondary' : 'primary'} sm" data-action="admin-feature-product" data-id="${p.id}" data-featured="${p.promoted ? '0' : '1'}">${p.promoted ? '取消置顶' : '官方置顶'}</button>`
+      : '';
+    let actBtn = '';
+    if (p.under_review) {
+      actBtn = `<button type="button" class="btn secondary sm" data-action="review-product" data-id="${p.id}" data-decision="approve">通过</button>
+        <button type="button" class="btn secondary sm danger" data-action="review-product" data-id="${p.id}" data-decision="reject">驳回</button>`;
+    } else if (p.status === 'removed') {
+      const locked = Boolean(p.delisted_by || p.relist_locked);
+      actBtn = locked
+        ? `<button type="button" class="btn secondary sm" data-action="restore-product" data-id="${p.id}">恢复上架</button>`
+        : '<span class="tag">卖家自下架</span>';
+    } else if (p.status === 'available') {
+      actBtn = `<button type="button" class="btn secondary sm danger" data-action="moderate-product" data-id="${p.id}">强下架</button>`;
+    }
+
+    return `<div class="desk-row console-goods-row">
+      ${p.thumb ? `<img class="goods-thumb" src="${e(p.thumb)}" alt="" loading="lazy">` : `<span class="row-glyph" data-tone="${toneOf(p)}">${icon('box')}</span>`}
+      <div class="desk-row-main">
+        <b>${e(p.title)}</b>
+        <small><span class="mono">#${p.id}</span> · ${e(GOODS_CATEGORIES[p.category] || p.category)} · 卖家 ${e(p.seller_name)}（#${p.seller_id} · 信誉 ${p.seller_score}） · <b>¥${money(p.price)}</b> · ${e(p.region || '校内')} · ${date(p.created)}</small>
+      </div>
+      ${p.under_review ? '<span class="review-tag inline">待复核</span>' : ''}
+      ${p.promoted ? `<span class="tag" title="置顶至 ${date(p.promoted_until)}">置顶至 ${date(p.promoted_until)}</span>` : ''}
+      <span class="state-pill" data-tone="${toneOf(p)}"><i aria-hidden="true"></i>${e(statusNames[p.status] || p.status)}</span>
+      ${canPick ? `<label class="batch-pick"><input type="checkbox" name="moderation-id" value="${p.id}" aria-label="选择${e(p.title)}">选择</label>` : ''}
+      <button type="button" class="btn secondary sm" data-go="item/${p.id}">查看</button>
+      ${featuredBtn}
+      ${actBtn}
+    </div>`;
+  }).join('') || '<p class="ops-case">当前筛选条件下没有找到商品。</p>';
+
+  return `<section class="desk-panel">
+    <div class="desk-toolbar">
+      ${GOODS_TABS.map(([k, label, cntKey]) =>
+        `<button type="button" class="btn sm ${status===k?'primary':'secondary'}" data-go="${dest(k, 1)}">${label} ${counts[cntKey]||0}</button>`
+      ).join('')}
+      <button type="button" class="text-button" data-action="ops-refresh">刷新</button>
+    </div>
+    <form id="admin-products-search" class="desk-search" data-status="${e(status)}">
+      ${icon('search')}
+      <select name="category" aria-label="按分类筛选">
+        ${Object.entries(GOODS_CATEGORIES).map(([v, label]) => `<option value="${v}"${category===v?' selected':''}>${label}</option>`).join('')}
+      </select>
+      <input type="search" name="q" value="${e(q)}" maxlength="40" placeholder="搜商品编号、标题或卖家昵称" aria-label="搜索商品">
+      <button type="submit" class="btn secondary sm">搜索</button>
+      ${(q || category) ? `<button type="button" class="btn ghost sm" data-go="${dest(status, 1, '', '')}">清空</button>` : ''}
+    </form>
+    ${state.config?.platform_pro ? `<div class="ops-tools">
+      <button type="button" class="btn secondary sm" data-action="moderate-selection" data-value="approve">批量复核通过</button>
+      <button type="button" class="btn secondary sm danger" data-action="moderate-selection" data-value="remove">批量强制下架</button>
+      <small class="muted">勾选在售或待复核商品后可批量操作（最多 40 件）</small>
+    </div>` : ''}
+    <div class="desk-list">${rows}</div>
+    <div class="ops-line">${page>1?pager('上一页',page-1):''}共 ${total} 件 · 第 ${page} 页${page*20<total?pager('下一页',page+1):''}</div>
+  </section>`;
 }

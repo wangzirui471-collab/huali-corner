@@ -342,6 +342,8 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/admin/follow' and method=='POST':return self.respond(m.follow_order(u,data))
             if p=='/api/admin/orders' and method=='GET':return self.respond(m.admin_orders_list(u,query))
             if p=='/api/admin/order' and method=='GET':return self.respond(m.admin_order_detail(u,int(query['id'])))
+            if p=='/api/admin/products' and method=='GET':return self.respond(m.admin_products_list(u,query))
+            if p=='/api/admin/product/feature' and method=='POST':return self.respond(m.admin_feature_product(u,data))
             if p=='/api/admin/platform-settings' and method in ('GET','POST'):
                 return self.respond(m.admin_platform_settings(u,data if method=='POST' else None))
             if p=='/api/admin/ops-backup' and method=='POST':return self.respond(m.admin_trigger_backup(u))

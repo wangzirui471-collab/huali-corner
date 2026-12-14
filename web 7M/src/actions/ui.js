@@ -5,7 +5,8 @@ import { $, toast } from '../core/dom.js';
 import { state } from '../core/state.js';
 import { goBack, render } from '../core/nav.js';
 import { modal, closeModal } from '../core/shell.js';
-import { setTheme, toggleTheme, themeToast, clearSearchHistory, clearRecentItems } from '../core/theme.js';
+import { setTheme, toggleTheme, themeToast, clearSearchHistory, clearRecentItems, resetUiPrefs, saveMyZone } from '../core/theme.js';
+import { openSettingsModal } from '../components/settings-modal.js';
 import { selectField } from '../components/forms.js';
 import { openPhotoLightbox } from '../components/lightbox.js';
 import { openPrivacyPolicy } from '../components/privacy-policy.js';
@@ -34,8 +35,24 @@ export const clicks = {
 
   'open-privacy': () => openPrivacyPolicy(),
 
+  'open-settings': () => openSettingsModal(),
+
+  'reset-settings': async () => {
+    resetUiPrefs();
+    saveMyZone('');
+    state.campus = 'gz-huali';
+    try { sessionStorage.removeItem('hc-campus'); } catch {}
+    toast('已恢复默认设置');
+    await render();
+    openSettingsModal();
+  },
+
   'set-theme': b => {
     const mode = setTheme(b.dataset.value);
+    document.querySelectorAll('.settings-mode-card').forEach(card => {
+      const badge = card.querySelector('.settings-mode-badge');
+      if (badge) badge.textContent = card.dataset.value === mode ? '当前使用' : '切换';
+    });
     toast(themeToast(mode));
   },
 

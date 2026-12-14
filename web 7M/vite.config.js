@@ -85,7 +85,7 @@ function preserveStyles() {
     name: 'huali-restore-static-styles',
     transformIndexHtml: {order: 'post', handler(html) {
       for (const [marker, tag] of stylesheetTags) {
-        const versioned = tag.replace(/href="([^"?]+\.css)"/, (full, href) => {
+        const versioned = tag.replace(/href="([^"?]+\.css)(?:\?[^"]*)?"/, (full, href) => {
           const h = shortHash(path.resolve(root, '.' + href));
           return h ? `href="${href}?v=${h}"` : full;
         });

@@ -211,6 +211,55 @@ export const clicks = {
     const r = await api('/admin/ops-cleanup',{});
     closeModal();
     toast(`清理了 ${r.removed_files} 个文件和 ${r.expired_sessions} 条过期会话`);
+  },
+  'admin-feature-product': async (b, id) => {
+    const featured = b.dataset.featured !== '0';
+    if (featured) {
+      const daysInput = await promptDialog('请输入官方推荐置顶天数（1 到 30 天）', '3', {
+        title: '设为官方推荐置顶',
+        okText: '确认置顶',
+        placeholder: '输入 1-30 的整数天数',
+      });
+      if (daysInput === null) return;
+      const days = Number(String(daysInput).trim());
+      if (!Number.isInteger(days) || days < 1 || days > 30) {
+        throw new Error('置顶天数必须是 1 至 30 之间的整数');
+      }
+      await api('/admin/product/feature', { id, featured: true, days });
+      clearListCache();
+      await render();
+      toast(`已置顶推荐 ${days} 天`);
+    } else {
+      if (!await confirmDialog('确认取消该商品的官方推荐置顶？取消后恢复正常排序展示。')) return;
+      await api('/admin/product/feature', { id, featured: false });
+      clearListCache();
+      await render();
+      toast('已取消官方置顶');
+    }
+  },
+  'content-remove': async (b, id) => {
+    const kind = b.dataset.kind || 'post';
+    const reason = await promptDialog('请输入移除该内容的理由（必填，会写入审计并通知作者）', '', {
+      title: '移除违规内容',
+      okText: '确认移除',
+    });
+    if (!reason?.trim()) return;
+    await api('/admin/content/action', { kind, id, action: 'remove', reason: reason.trim() });
+    clearListCache();
+    await render();
+    toast('已移除该内容');
+  },
+  'content-restore': async (b, id) => {
+    const kind = b.dataset.kind || 'post';
+    const reason = await promptDialog('请输入恢复展示的复核理由（必填，会写入审计）', '复核无违规，恢复展示', {
+      title: '恢复内容展示',
+      okText: '确认恢复',
+    });
+    if (!reason?.trim()) return;
+    await api('/admin/content/action', { kind, id, action: 'restore', reason: reason.trim() });
+    clearListCache();
+    await render();
+    toast('已恢复内容展示');
   }
 };
 
@@ -221,6 +270,15 @@ export const submits = {
     const qs = new URLSearchParams({ status: st, page: '1' });
     if (q) qs.set('q', q);
     go('admin/orders?' + qs.toString());
+  },
+  'admin-products-search': ({ form, d }) => {
+    const st = form.dataset.status || 'all';
+    const cat = String(d.category || '').trim();
+    const q = String(d.q || '').trim();
+    const qs = new URLSearchParams({ status: st, page: '1' });
+    if (cat) qs.set('category', cat);
+    if (q) qs.set('q', q);
+    go('admin/goods?' + qs.toString());
   },
   'platform-settings-form': async ({ form, d }) => {
     const payload = {

@@ -22,6 +22,9 @@ const FALLBACK_LOOT = [
 const LOOT_ACCENTS = ['#ffc278', '#ff9658', '#ffd98e', '#9af5ce'];
 
 function prefersReducedMotion() {
+  if (typeof document !== 'undefined' && document.documentElement?.getAttribute('data-motion') === 'calm') {
+    return true;
+  }
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
@@ -91,7 +94,7 @@ export function mountGlobalCosmos() {
   }
   if (cosmosSingleton) return cosmosSingleton.release;
 
-  const reduce = prefersReducedMotion();
+  const isCalm = () => prefersReducedMotion();
   const ac = new AbortController();
   const { signal } = ac;
 
@@ -155,24 +158,25 @@ export function mountGlobalCosmos() {
     canvas.height = h * ratio;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     buildStars();
-    if (reduce && isActive()) drawFrame(performance.now(), false);
+    if (isCalm() && isActive()) drawFrame(performance.now(), false);
   }
 
   function drawFrame(now, scheduleNext) {
     if (disposed || !canvas.isConnected) return;
     if (!isActive()) { raf = 0; return; }
+    const calm = isCalm();
     const dt = Math.min(40, Math.max(0, now - prev)) / 1000;
     prev = now;
     ctx.clearRect(0, 0, w, h);
 
     const radius = Math.min(205, Math.max(150, w * 0.14));
-    const holding = Boolean(holdOrigin && now - holdAt > 180 && !reduce);
+    const holding = Boolean(holdOrigin && now - holdAt > 180 && !calm);
     const holdPower = holding ? Math.min(1, (now - holdAt - 180) / 850) : 0;
     const ease = Math.min(1, dt * 8.5);
     const active = [];
 
     for (const s of stars) {
-      if (!reduce) {
+      if (!calm) {
         s.ox += s.vx * dt;
         s.oy += s.vy * dt;
         if (s.ox < -20) s.ox = w + 20;
@@ -184,10 +188,10 @@ export function mountGlobalCosmos() {
       const focus = holding ? holdOrigin : pointer;
       const dist = focus ? Math.hypot(focus.x - s.ox, focus.y - s.oy) : Infinity;
       const rZone = holding ? radius * (1.22 + holdPower * 0.45) : radius;
-      const want = focus && !reduce ? Math.max(0, 1 - dist / rZone) : 0;
-      s.power = reduce ? 0 : s.power + (want - s.power) * Math.min(1, dt * 12);
+      const want = focus && !calm ? Math.max(0, 1 - dist / rZone) : 0;
+      s.power = calm ? 0 : s.power + (want - s.power) * Math.min(1, dt * 12);
 
-      if (focus && want > 0 && !reduce) {
+      if (focus && want > 0 && !calm) {
         if (holding) {
           const dx = focus.x - s.ox, dy = focus.y - s.oy;
           const swirl = (0.3 + holdPower * 0.42) * want;
@@ -200,12 +204,12 @@ export function mountGlobalCosmos() {
           s.y += (s.oy + (focus.y - s.oy) * pull - s.y) * ease;
         }
       } else {
-        s.x += (s.ox - s.x) * (reduce ? 1 : ease);
-        s.y += (s.oy - s.y) * (reduce ? 1 : ease);
+        s.x += (s.ox - s.x) * (calm ? 1 : ease);
+        s.y += (s.oy - s.y) * (calm ? 1 : ease);
       }
 
       if (s.power > 0.025) active.push(s);
-      const glow = reduce ? 0.68 : 0.45 + 0.35 * Math.sin(now * 0.0018 + s.phase);
+      const glow = calm ? 0.68 : 0.45 + 0.35 * Math.sin(now * 0.0018 + s.phase);
       ctx.fillStyle = s.power > 0.22 ? '#fff3c4' : s.tint;
       ctx.globalAlpha = s.power > 0.22 ? Math.min(1, 0.75 + s.power * 0.25) : glow;
       const sr = s.r + s.power * 2.45;
@@ -279,7 +283,7 @@ export function mountGlobalCosmos() {
     }
     sparks = sparks.filter(sp => sp.life > 0);
 
-    if (scheduleNext && !reduce && !document.hidden && isActive()) {
+    if (scheduleNext && !calm && !document.hidden && isActive()) {
       raf = requestAnimationFrame(t => drawFrame(t, true));
     } else {
       raf = 0;
@@ -288,7 +292,11 @@ export function mountGlobalCosmos() {
 
   function kick() {
     if (disposed || !isActive()) return;
-    if (reduce) { drawFrame(performance.now(), false); return; }
+    if (isCalm()) {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+      drawFrame(performance.now(), false);
+      return;
+    }
     if (!raf && !document.hidden) {
       prev = performance.now();
       raf = requestAnimationFrame(t => drawFrame(t, true));
@@ -312,64 +320,62 @@ export function mountGlobalCosmos() {
       })
     : null;
   stateObserver?.observe(document.body, { attributes: true, attributeFilter: ['data-surface'] });
-  stateObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  stateObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-motion'] });
 
-  if (!reduce) {
-    window.addEventListener('pointermove', ev => {
-      if (!isActive()) return;
-      const pt = { x: ev.clientX, y: ev.clientY };
-      pointer = pt;
-      if (holdOrigin) holdOrigin = pt;
-    }, { passive: true, signal });
+  window.addEventListener('pointermove', ev => {
+    if (!isActive() || isCalm()) return;
+    const pt = { x: ev.clientX, y: ev.clientY };
+    pointer = pt;
+    if (holdOrigin) holdOrigin = pt;
+  }, { passive: true, signal });
 
-    window.addEventListener('pointerdown', ev => {
-      if (!isActive()) return;
-      if (ev.target instanceof Element && ev.target.closest(COSMOS_IGNORE_TARGET)) return;
-      const pt = { x: ev.clientX, y: ev.clientY };
-      pointer = pt;
-      holdOrigin = pt;
-      holdAt = performance.now();
-      ripples.push({ x: pt.x, y: pt.y, r: 8, speed: 175, life: 1 });
-      for (const s of stars) {
-        const dx = s.x - pt.x, dy = s.y - pt.y;
-        const d = Math.hypot(dx, dy);
-        if (d > 4 && d < 140) {
-          const push = (1 - d / 140) * 15;
-          s.x += (dx / d) * push;
-          s.y += (dy / d) * push;
-        }
+  window.addEventListener('pointerdown', ev => {
+    if (!isActive() || isCalm()) return;
+    if (ev.target instanceof Element && ev.target.closest(COSMOS_IGNORE_TARGET)) return;
+    const pt = { x: ev.clientX, y: ev.clientY };
+    pointer = pt;
+    holdOrigin = pt;
+    holdAt = performance.now();
+    ripples.push({ x: pt.x, y: pt.y, r: 8, speed: 175, life: 1 });
+    for (const s of stars) {
+      const dx = s.x - pt.x, dy = s.y - pt.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 4 && d < 140) {
+        const push = (1 - d / 140) * 15;
+        s.x += (dx / d) * push;
+        s.y += (dy / d) * push;
       }
-    }, { signal });
+    }
+  }, { signal });
 
-    const releaseHold = () => {
-      if (holdOrigin && performance.now() - holdAt > 180 && isActive()) {
-        const origin = holdOrigin;
-        ripples.push({ x: origin.x, y: origin.y, r: 10, speed: 245, life: 1.15 });
-        for (let i = 0; i < 24; i++) {
-          const a = (Math.PI * 2 * i) / 24 + Math.random() * 0.25;
-          const v = 135 + Math.random() * 225;
-          sparks.push({
-            x: origin.x, y: origin.y,
-            vx: Math.cos(a) * v, vy: Math.sin(a) * v,
-            r: 4 + Math.random() * 5,
-            life: 0.75 + Math.random() * 0.4,
-            color: tints[i % tints.length],
-          });
-        }
+  const releaseHold = () => {
+    if (holdOrigin && performance.now() - holdAt > 180 && isActive() && !isCalm()) {
+      const origin = holdOrigin;
+      ripples.push({ x: origin.x, y: origin.y, r: 10, speed: 245, life: 1.15 });
+      for (let i = 0; i < 24; i++) {
+        const a = (Math.PI * 2 * i) / 24 + Math.random() * 0.25;
+        const v = 135 + Math.random() * 225;
+        sparks.push({
+          x: origin.x, y: origin.y,
+          vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+          r: 4 + Math.random() * 5,
+          life: 0.75 + Math.random() * 0.4,
+          color: tints[i % tints.length],
+        });
       }
-      holdOrigin = null;
-      holdAt = 0;
-    };
+    }
+    holdOrigin = null;
+    holdAt = 0;
+  };
 
-    window.addEventListener('pointerup', releaseHold, { signal });
-    window.addEventListener('blur', () => { pointer = null; releaseHold(); }, { signal });
-    document.addEventListener('mouseleave', () => { pointer = null; releaseHold(); }, { signal });
-    window.addEventListener('pointercancel', () => { pointer = null; releaseHold(); }, { signal });
-    window.addEventListener('resize', measure, { signal });
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) kick();
-    }, { signal });
-  }
+  window.addEventListener('pointerup', releaseHold, { signal });
+  window.addEventListener('blur', () => { pointer = null; releaseHold(); }, { signal });
+  document.addEventListener('mouseleave', () => { pointer = null; releaseHold(); }, { signal });
+  window.addEventListener('pointercancel', () => { pointer = null; releaseHold(); }, { signal });
+  window.addEventListener('resize', measure, { signal });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) kick();
+  }, { signal });
 
   const release = () => {
     disposed = true;
@@ -416,7 +422,7 @@ export function mountHeroBurst(root) {
   const closeBtn = hero?.querySelector('[data-theater-close]');
   if (!hero || !tray || !grid || !burstBtn) return;
 
-  const reduce = prefersReducedMotion();
+  const isCalm = () => prefersReducedMotion();
   const ac = new AbortController();
   const { signal } = ac;
   const palette = ['#ffe24c', '#ff9d47', '#ffd166', '#ff7340', '#9af5ce', '#fff4cc'];
