@@ -15,6 +15,7 @@ import { mountPet } from '../components/ai-pet.js';
 import { registerActions } from '../actions/index.js';
 import { registerChangeHandlers } from '../actions/change.js';
 import { mountGlobalCosmos } from '../components/showcase-fx.js';
+import { mountConfettiGift } from '../components/confetti-gift.js';
 
 function warmHomeBundle(){
   const campus = encodeURIComponent(state.campus || 'gz-huali');
@@ -105,6 +106,7 @@ export function schedulePrefetch(){
 export function startApplication(){
   initTheme();
   const disposeCosmos = mountGlobalCosmos();
+  const disposeGift = mountConfettiGift();
   applicationActive = true;
   let alive = true;
   let syncingAccount = false;
@@ -193,6 +195,7 @@ export function startApplication(){
     clearInterval(badgeTimer);
     document.getElementById('huali-offline-banner')?.remove();
     disposeCosmos?.();
+    disposeGift?.();
     cancelPrefetch();
     controller.abort();
     disposeSession();

@@ -301,16 +301,18 @@ function backTopZone(){
 
 function defaultPos(){
   const { w, h } = size();
-  // 手机上抬，避开底部五个入口；桌面上贴右下角。
-  const bottom = window.innerWidth <= 850 ? 96 : 28;
-  let x = window.innerWidth - w - 20;
+  // 手机上抬至底部导航栏上方，桌面贴靠右下角固定安全锚点（为左侧礼盒留出间距，绝不压盖列表与页码）。
+  const narrow = window.innerWidth <= 850;
+  const bottom = narrow ? 84 : 24;
+  const rightMargin = narrow ? 14 : 20;
+  let x = window.innerWidth - w - rightMargin;
   let y = window.innerHeight - h - bottom;
   const zone = backTopZone();
   if (zone){
     const hit = x + w > zone.left && x < zone.right && y + h > zone.top && y < zone.bottom;
     if (hit){
-      if (window.innerWidth <= 850) x = Math.max(4, zone.left - w - 10);  // 手机：挪到按钮左边，继续贴底
-      else y = Math.max(4, zone.top - h - 10);                            // 桌面：跳到按钮上方
+      if (narrow) x = Math.max(4, zone.left - w - 10);
+      else y = Math.max(4, zone.top - h - 10);
     }
   }
   return { x, y };
@@ -332,21 +334,38 @@ function restorePos(){
 // --- 面板 ---------------------------------------------------------------
 // 面板高度会随消息变长：不重新夹回视口的话，底部（输入框、隐私提示）会被
 // 推到屏幕外，overflow:hidden 直接切掉——这就是「底部被裁」的根因。
+function topSafeEdge(){
+  const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 72;
+  return Math.max(16, Math.round(headerH) + 12);
+}
+
 function placePanel(){
   const panel = $('#ai-pet-panel');
   const body = $('#ai-pet-body');
   if (!panel || !body || panel.hidden || panel.classList.contains('is-max')) return;
   const b = body.getBoundingClientRect();
-  const pw = panel.offsetWidth, ph = panel.offsetHeight;
   const gap = 10, edge = 12;
+  const topSafe = topSafeEdge();
+  const bottomSafe = window.innerWidth <= 850 ? 78 : 14;
+  const spaceAbove = Math.max(0, b.top - topSafe - gap);
+  const spaceBelow = Math.max(0, window.innerHeight - bottomSafe - b.bottom - gap);
+  const openBelow = spaceAbove < 240 && spaceBelow > spaceAbove;
 
-  let left = b.left + b.width / 2 - pw / 2;
+  if (!panelSize) {
+    const availH = openBelow ? spaceBelow : spaceAbove;
+    const capH = Math.max(240, Math.min(560, availH));
+    panel.style.maxHeight = capH + 'px';
+  }
+
+  const pw = panel.offsetWidth, ph = panel.offsetHeight;
+  // 右缘对齐桌宠右侧边缘，不向左侧核心列表区大幅伸出
+  let left = b.right - pw;
   left = Math.min(Math.max(edge, left), Math.max(edge, window.innerWidth - pw - edge));
 
-  // 优先放在宠物上方；放不下翻到下方；再放不下就夹在视口内（整块必须可见）。
-  let top = b.top - ph - gap;
-  if (top < edge) top = b.bottom + gap;
-  top = Math.min(Math.max(edge, top), Math.max(edge, window.innerHeight - ph - edge));
+  let top = openBelow ? (b.bottom + gap) : (b.top - ph - gap);
+  const minTop = topSafe;
+  const maxTop = Math.max(minTop, window.innerHeight - ph - edge);
+  top = Math.min(Math.max(minTop, top), maxTop);
 
   panel.style.left = left + 'px';
   panel.style.top = top + 'px';
@@ -757,6 +776,8 @@ function applySkin(){
   const body = $('#ai-pet-body');
   if (body) body.setAttribute('aria-label', `AI 助手${skin.name}，点一下聊天，长按摸摸，拖动移动`);
   petEl.hidden = getHidden();
+  const giftBtn = document.getElementById('hc-gift-trigger');
+  if (giftBtn) giftBtn.classList.toggle('is-solo', Boolean(petEl.hidden));
   petEl.style.opacity = String(getOpacity());
 
   // 图集（或用户上传的图）能不能解码，决定用精灵还是降级成字钮。

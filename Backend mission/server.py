@@ -43,7 +43,7 @@ class Handler(BaseHTTPRequestHandler):
         if extra_headers:
             for k,v in extra_headers.items():self.send_header(k,v)
         self.send_header('Referrer-Policy','same-origin');self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
-        self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+        self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'")
         self.end_headers()
         if not head_only:self.wfile.write(body)
     def discard_body(self,length,cap=32*1024*1024):
