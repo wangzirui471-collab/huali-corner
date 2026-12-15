@@ -307,6 +307,17 @@ function defaultPos(){
   const rightMargin = narrow ? 14 : 20;
   let x = window.innerWidth - w - rightMargin;
   let y = window.innerHeight - h - bottom;
+  // 窄屏礼盒彩蛋与桌宠同在右下角安全高度（礼盒固定贴右 right:16px，40×40）：
+  // 默认位主动贴靠礼盒左侧并留 6px 净间距，避免桌宠压住礼盒导致点按/长按礼花被拦截。
+  if (narrow) {
+    const gift = document.getElementById('hc-gift-trigger');
+    if (gift && !gift.hidden) {
+      const gr = gift.getBoundingClientRect();
+      if (gr.width > 0 && y + h > gr.top && y < gr.bottom) {
+        x = Math.max(4, Math.min(x, Math.round(gr.left - w - 6)));
+      }
+    }
+  }
   const zone = backTopZone();
   if (zone){
     const hit = x + w > zone.left && x < zone.right && y + h > zone.top && y < zone.bottom;
