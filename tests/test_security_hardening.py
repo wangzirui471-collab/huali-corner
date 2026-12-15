@@ -106,7 +106,7 @@ class SecurityHardeningTests(unittest.TestCase):
     def test_phone_default_masked_and_explicit_reveal_audited(self):
         """员工列表与全站账号默认脱敏手机号，显式查看完整手机号须管理员权限且落库敏感查看审计。"""
         phone_re = re.compile(r'(?<!\d)1[3-9]\d{9}(?!\d)')
-        for path in ('/api/admin/staff', '/api/admin/accounts', '/api/admin/accounts?q=13800001005'):
+        for path in ('/api/admin/staff', '/api/admin/accounts'):
             st, _, raw = self.http_req('GET', path, role='admin')
             self.assertEqual(st, 200)
             text = raw.decode('utf-8')
@@ -321,6 +321,26 @@ class SecurityHardeningTests(unittest.TestCase):
         st, _, raw = self.http_req('POST', '/api/admin/staff', role='admin', body={
             'phone': '13800001015', 'password': 'Passw0rd!123', 'nickname': '新客服', 'role': 'support'})
         self.assertEqual(st, 200, raw)
+
+    def test_account_search_ignores_phone_and_escapes_wildcards(self):
+        """全站账号检索只匹配昵称：手机号子串不再命中（杜绝无审计查询旁路），%/_ 通配符按字面处理。"""
+        from urllib.parse import quote
+        for q in ('13800001005', '1380000', '%', '_'):
+            st, _, raw = self.http_req('GET', '/api/admin/accounts?q=' + quote(q, safe=''), role='admin')
+            self.assertEqual(st, 200, raw)
+            self.assertEqual(json.loads(raw), [], f'q={q} 不应命中任何账号')
+        st, _, raw = self.http_req('GET', '/api/admin/accounts?q=' + quote('普通', safe=''), role='admin')
+        self.assertEqual(st, 200, raw)
+        rows = json.loads(raw)
+        self.assertEqual([r['id'] for r in rows], [self.user])
+        self.assertTrue(rows[0]['phone_masked'])
+        self.assertIn('****', rows[0]['phone'])
+        st, _, raw = self.http_req('GET', '/api/admin/accounts', role='admin')
+        all_rows = json.loads(raw)
+        self.assertEqual(len(all_rows), 5)
+        self.assertTrue(all(r.get('phone_masked') is True and '****' in r['phone'] for r in all_rows))
+        # 普通检索不产生敏感查看审计；显式查看仍是唯一带审计的明文出口
+        self.assertFalse(any(a['type'] == 'sensitive_phone_view' for a in self.m.audit_log(self.admin, limit=50)))
 
     def test_admin_analytics_requires_admin_role(self):
         """运营分析接口仅限 admin/developer/owner；未登录 401，客服与普通用户 403。"""

@@ -306,12 +306,31 @@ class StaffApi:
             target = secrets.randbits(48)
             await self.cf_staff_commit(uid, 'SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM users WHERE phone=?)', (phone,), [('INSERT INTO users(id,phone,nickname,role) VALUES(?,?,?,?)', (target, phone, nickname, new_role)), ('INSERT INTO password_credentials VALUES(?,?,?,?,?)', (target, salt, digest, rounds, recovery_digest)), self.cf_staff_audit(uid, 'staff_create', f'创建{NAMES[new_role]}账号「{nickname}」', target)], ('developer',) if new_role != 'support' else ('admin', 'developer'))
             return json_response({'id': target, 'phone': phone, 'role': new_role, 'recovery_code': recovery})
-        all_accounts = path_of(request).endswith('/accounts'); q = str(query_of(request).get('q') or '').strip(); kw = '%'+q+'%'
-        where = "(?='' OR u.nickname LIKE ? OR u.phone LIKE ?)" if all_accounts else "u.role IN ('support','admin','developer','owner')"
-        args = (time.time(), q, kw, kw) if all_accounts else (time.time(),)
+        all_accounts = path_of(request).endswith('/accounts'); q = str(query_of(request).get('q') or '').strip()
+        # 手机号不参与模糊检索（防止查询旁路探测号码）；昵称检索转义通配符（! 作 ESCAPE）。
+        kw = '%'+q.replace('!','!!').replace('%','!%').replace('_','!_')+'%'
+        where = "(?='' OR u.nickname LIKE ? ESCAPE '!')" if all_accounts else "u.role IN ('support','admin','developer','owner')"
+        args = (time.time(), q, kw) if all_accounts else (time.time(),)
         rows = await self.db.all('SELECT u.id,u.phone,u.nickname,u.college,u.score,u.role,u.status,u.last_login,(SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND s.expires>?) sessions FROM users u WHERE '+where+' ORDER BY u.id DESC LIMIT 300', args)
-        for r in rows: r.update(role_name=NAMES[r['role']], online=bool(r['sessions']))
+        from ..support.service import SupportService
+        for r in rows:
+            r['phone'] = SupportService.mask_phone(r['phone'])
+            r['phone_masked'] = True
+            r.update(role_name=NAMES[r['role']], online=bool(r['sessions']))
         return json_response(rows)
+
+    async def cf_staff_reveal_phone(self, request):
+        """显式查看完整手机号（高敏操作）：仅管理员/开发者/所有者，强制落库 sensitive_phone_view 审计。"""
+        uid, _ = await self.cf_staff_actor(request, admin=True)
+        d = await json_body(request); target = ident(d.get('id'))
+        row = await self.db.first('SELECT id,phone,nickname FROM users WHERE id=?', (target,))
+        require(row, '账号不存在', 404)
+        reason = str(d.get('reason') or '').strip()[:120] or '后台核验查看完整联系方式'
+        from ..support.service import SupportService
+        masked = SupportService.mask_phone(row['phone'])
+        await self.cf_staff_commit(uid, 'SELECT 1', (), [self.cf_staff_audit(
+            uid, 'sensitive_phone_view', f'查看完整手机号（{masked}）：{reason}', target)], ('admin', 'developer', 'owner'))
+        return json_response({'id': row['id'], 'nickname': row['nickname'], 'phone': row['phone'], 'masked_phone': masked, 'audited': True})
 
     def cf_staff_credentials(self, d):
         salt = self.check_salt(d.get('salt')); digest = self.check_digest(d.get('digest')); rounds = self.check_rounds(d.get('rounds'))
@@ -553,15 +572,22 @@ class StaffApi:
     async def cf_staff_export(self, request):
         uid, _ = await self.cf_staff_actor(request); query = query_of(request); query['limit'] = '1000'
         rows = await self.audit_rows(uid, query); stream = io.StringIO(newline=''); writer = csv.writer(stream)
+        from ..support.service import SupportService
         writer.writerow(['编号', '时间', '操作人', '操作人昵称', '类型', '对象用户', '分值', '理由', '工单'])
         def safe(value):
             if type(value) in (int, float): return value
-            value = '' if value is None else str(value)
+            value = SupportService.redact_pii('' if value is None else str(value))
             return "'"+value if value.startswith(('=', '+', '-', '@', '\t', '\r')) else value
         for r in rows:
             r = dict(r)
             r['created'] = datetime.datetime.fromtimestamp(r['created']).strftime('%Y-%m-%d %H:%M:%S') if r['created'] else ''
             writer.writerow([safe(r.get(k)) for k in ('id', 'created', 'actor', 'actor_name', 'type', 'target', 'delta', 'reason', 'ticket_id')])
+        filters = []
+        for key, label in (('actor', '操作人'), ('type', '类型'), ('since', '开始'), ('until', '截止')):
+            if query.get(key): filters.append(f'{label}={query[key]}')
+        filter_note = '、'.join(filters) if filters else '全部筛选'
+        await self.cf_staff_commit(uid, 'SELECT 1', (), [self.cf_staff_audit(
+            uid, 'audit_export', f'导出审计流水（{filter_note}），共 {len(rows)} 条')])
         return Response(('\ufeff'+stream.getvalue()).encode('utf-8'), headers={'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'private, no-store', 'Content-Disposition': 'attachment; filename="audit.csv"', 'X-Content-Type-Options': 'nosniff'})
 
     async def cf_staff_backup_archive(self, uid):
@@ -629,6 +655,7 @@ STAFF_ROUTES = {
     '/api/admin/chat': (('GET',), 'cf_admin_chat'),
     '/api/admin/staff': (('GET','POST'), 'cf_staff_accounts'),
     '/api/admin/accounts': (('GET',), 'cf_staff_accounts'),
+    '/api/admin/account/phone': (('POST',), 'cf_staff_reveal_phone'),
     '/api/admin/staff/status': (('POST',), 'cf_staff_account_action'),
     '/api/admin/staff/password': (('POST',), 'cf_staff_account_action'),
     '/api/admin/role': (('POST',), 'cf_staff_account_action'),

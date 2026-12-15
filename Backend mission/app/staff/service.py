@@ -44,18 +44,20 @@ class StaffService(ValidationMixin):
         return rows
 
     def all_accounts(self, u, q=''):
-        """全量账号清单：所有注册用户，支持按昵称或手机号检索，但返回结果服务端默认脱敏手机号。"""
+        """全量账号清单：所有注册用户，支持按昵称检索（手机号不参与模糊匹配，避免借检索旁路探测号码），
+        返回结果服务端默认脱敏手机号；查看完整手机号走显式审计接口。"""
         self.admin(u)
         now = time.time()
         needle = str(q or '').strip()
-        kw = '%' + needle + '%'
+        # 转义 LIKE 通配符（! 作 ESCAPE 字符，SQLite / MySQL 通用），避免 q=% 或 q=_ 扩大结果集。
+        kw = '%' + needle.replace('!', '!!').replace('%', '!%').replace('_', '!_') + '%'
         rows = self.rows(
             """SELECT u.id,u.phone,u.nickname,u.college,u.score,u.role,u.status,u.last_login,
                       (SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.id AND s.expires>?) sessions
                FROM users u
-               WHERE (?='' OR u.nickname LIKE ? OR u.phone LIKE ?)
+               WHERE (?='' OR u.nickname LIKE ? ESCAPE '!')
                ORDER BY u.id DESC LIMIT 300""",
-            (now, needle, kw, kw))
+            (now, needle, kw))
         for r in rows:
             r['phone'] = self.mask_phone(r['phone'])
             r['phone_masked'] = True

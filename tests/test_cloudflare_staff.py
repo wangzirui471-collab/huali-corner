@@ -241,6 +241,71 @@ class StaffTests(CloudCase):
             friendship = restored.execute('SELECT requester,target,message,status FROM friendships').fetchone()
             self.assertEqual(friendship, (2, 3, '测试好友', 'accepted'))
 
+    async def test_staff_accounts_masked_and_reveal_phone_audited(self):
+        """CF 人员/全站账号清单默认脱敏，手机号不参与模糊检索；显式查看完整号仅管理员及以上且落敏感审计。"""
+        from urllib.parse import quote
+        self.db.execute("UPDATE users SET phone='13800001005' WHERE id=2")
+        self.db.commit()
+        for path in ('/api/admin/staff', '/api/admin/accounts'):
+            r = await self.req(path, uid=1)
+            self.assertEqual(r.status, 200, r.body)
+            text = json.dumps(r.body, ensure_ascii=False)
+            self.assertNotRegex(text, r'(?<!\d)1[3-9]\d{9}(?!\d)')
+            self.assertNotIn('u1@test.invalid', text)
+            self.assertTrue(r.body and all(row.get('phone_masked') is True and '***' in row['phone'] for row in r.body))
+        # 手机号子串/通配符不得成为检索旁路
+        for q in ('13800001005', '1380000', '%', '_'):
+            r = await self.req('/api/admin/accounts?q=' + quote(q, safe=''), uid=1)
+            self.assertEqual(r.status, 200, r.body)
+            self.assertEqual(r.body, [], f'q={q} 不应命中任何账号')
+        r = await self.req('/api/admin/accounts?q=' + quote('测试用户2', safe=''), uid=1)
+        self.assertEqual(r.status, 200, r.body)
+        self.assertEqual([row['id'] for row in r.body], [2])
+        self.assertTrue(r.body[0]['phone_masked'])
+        self.assertIn('****', r.body[0]['phone'])
+        # 显式查看完整手机号：user/support 403；admin/developer 200 并落库审计（理由不存明文号）
+        body = {'id': 2, 'reason': '处理交易争议核实联系'}
+        for uid in (2, 4):
+            self.assertEqual((await self.post('/api/admin/account/phone', body, uid=uid)).status, 403)
+        for uid in (1, 5):
+            r = await self.post('/api/admin/account/phone', body, uid=uid)
+            self.assertEqual(r.status, 200, r.body)
+            self.assertEqual(r.body['phone'], '13800001005')
+            self.assertEqual(r.body['masked_phone'], '138****1005')
+            self.assertTrue(r.body['audited'])
+        logs = self.db.execute("SELECT actor,target,type,reason FROM audit WHERE type='sensitive_phone_view'").fetchall()
+        self.assertEqual(len(logs), 2)
+        self.assertEqual({row['actor'] for row in logs}, {1, 5})
+        for row in logs:
+            self.assertEqual(row['target'], 2)
+            self.assertIn('138****1005', row['reason'])
+            self.assertNotIn('13800001005', row['reason'])
+
+    async def test_audit_export_redacts_pii_and_records_export(self):
+        """CF 审计导出对手机号/邮箱二次脱敏、保留公式转义，并写入 audit_export 导出留痕。"""
+        self.db.execute("INSERT INTO audit(actor,type,reason,created) VALUES(1,'credit',?,1)",
+                        ('\t=1+1 联系 13800001005 或 ops@example.com',))
+        self.db.commit()
+        r = await self.req('/api/audit/export', uid=1)
+        self.assertEqual(r.status, 200, r.body)
+        self.assertTrue(r.body.startswith(b'\xef\xbb\xbf'))
+        text = r.body.decode('utf-8-sig')
+        self.assertIn("'\t=1+1", text)
+        self.assertNotIn('13800001005', text)
+        self.assertNotIn('ops@example.com', text)
+        self.assertIn('138****1005', text)
+        self.assertIn('op***@example.com', text)
+        logs = self.db.execute("SELECT actor,reason FROM audit WHERE type='audit_export'").fetchall()
+        self.assertEqual(len(logs), 1)
+        self.assertEqual(logs[0]['actor'], 1)
+        self.assertNotIn('13800001005', logs[0]['reason'])
+        self.assertIn('共 1 条', logs[0]['reason'])
+        # 客服仍只能导出本人记录，且同样写入导出留痕
+        r2 = await self.req('/api/audit/export', uid=4)
+        self.assertEqual(r2.status, 200, r2.body)
+        self.assertNotIn('ops@example.com', r2.body.decode('utf-8-sig'))
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit WHERE type='audit_export'").fetchone()[0], 2)
+
     async def test_backup_role_matrix_includes_owner(self):
         """备份矩阵：owner/admin/developer 可备份并留痕；support/user 不可。"""
         from app.cloudflare.crypto import session_digest
