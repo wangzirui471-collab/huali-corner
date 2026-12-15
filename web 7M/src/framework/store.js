@@ -39,4 +39,7 @@ export const useSiteStore = defineStore('site', () => ({
   messageCursor: ref(0),
   pendingWant: ref(null),
   mediaURLs: shallowRef(new Set()),
+  uiTheme: ref('light'),
+  starryCanvas: ref(true),
+  confettiEnabled: ref(true),
 }));

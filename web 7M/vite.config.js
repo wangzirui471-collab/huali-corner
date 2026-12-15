@@ -32,6 +32,13 @@ function preserveStyles() {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         const url = new URL(req.url, 'http://local.invalid');
+        if (url.pathname === '/theme-boot.js') {
+          const bootFile = path.resolve(root, 'theme-boot.js');
+          if (fs.existsSync(bootFile)) {
+            res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+            return fs.createReadStream(bootFile).pipe(res);
+          }
+        }
         if (!url.pathname.endsWith('.css') || url.searchParams.has('import')) return next();
         const file = path.resolve(root, '.' + decodeURIComponent(url.pathname));
         if (!file.startsWith(root) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return next();
@@ -42,11 +49,13 @@ function preserveStyles() {
     transformIndexHtml:
       {order: 'pre', handler(html) {
         stylesheetTags.clear();
-        return html.replace(/<link\b[^>]*rel="stylesheet"[^>]*>/g, tag => {
-          const marker = '<!--huali-style-' + stylesheetTags.size + '-->';
-          stylesheetTags.set(marker, tag);
-          return marker;
-        });
+        return html
+          .replace(/<script\b[^>]*src="\/theme-boot\.js(?:\?[^"]*)?"[^>]*><\/script>/g, () => '<!--huali-theme-boot-->')
+          .replace(/<link\b[^>]*rel="stylesheet"[^>]*>/g, tag => {
+            const marker = '<!--huali-style-' + stylesheetTags.size + '-->';
+            stylesheetTags.set(marker, tag);
+            return marker;
+          });
       }},
     /** 仅复制公开网页资源，绝不把小程序源码、依赖、源码和配置当成公网网页文件发布。 */
     writeBundle(options) {
@@ -72,6 +81,8 @@ function preserveStyles() {
       const css = 'src/components/product-moderation.css';
       fs.mkdirSync(path.dirname(path.join(out, css)), {recursive: true});
       fs.writeFileSync(path.join(out, css), minifyStaticCss(fs.readFileSync(path.join(root, css), 'utf8')), 'utf8');
+      const themeBoot = path.join(root, 'theme-boot.js');
+      if (fs.existsSync(themeBoot)) fs.copyFileSync(themeBoot, path.join(out, 'theme-boot.js'));
       // 输出标准根路径小图标与爬虫规则，消除浏览器报错并阻止搜索引擎抓取后台路径
       const ico = path.join(root, 'assets/favicon.ico');
       if (fs.existsSync(ico)) fs.copyFileSync(ico, path.join(out, 'favicon.ico'));
@@ -91,6 +102,9 @@ function preserveStyles() {
         });
         html = html.replace(marker, versioned);
       }
+      const bootHash = shortHash(path.join(root, 'theme-boot.js'));
+      const bootTag = bootHash ? `<script src="/theme-boot.js?v=${bootHash}"></script>` : '<script src="/theme-boot.js"></script>';
+      html = html.replace('<!--huali-theme-boot-->', bootTag);
       return html;
     }},
   }];

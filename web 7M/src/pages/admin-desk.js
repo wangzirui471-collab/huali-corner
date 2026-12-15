@@ -103,7 +103,7 @@ const TITLES = {
   overview: '经营总览',
   dashboard: '经营大屏与风控',
   goods: '全站商品管理',
-  shops: '店铺处置',
+  shops: '整店处置',
   orders: '全站订单查询',
   follow: '逾期与争议跟进',
   tickets: '售后工单总览',
@@ -279,11 +279,8 @@ const panelHead = (title, action = '') =>
   `<header class="desk-panel-head"><h2>${e(title)}</h2>${action}</header>`;
 
 function row(tags, search, inner, opts = {}) {
-  const glyph = opts.glyph
-    ? `<span class="row-glyph" data-tone="${opts.tone || 'mute'}">${icon(opts.glyph)}</span>`
-    : '';
   const go = opts.go ? ` data-go="${e(opts.go)}" role="link" tabindex="0"` : '';
-  return `<div class="desk-row${opts.go ? ' is-clickable' : ''}"${go} data-group="${e(search.group)}" data-tags="${e(tags.join(' '))}" data-search="${e(search.text)}">${glyph}${inner}</div>`;
+  return `<div class="desk-row${opts.go ? ' is-clickable' : ''}"${go} data-group="${e(search.group)}" data-tags="${e(tags.join(' '))}" data-search="${e(search.text)}">${inner}</div>`;
 }
 
 // --- 1. 经营总览 ----------------------------------------------------------
@@ -423,7 +420,7 @@ function shopRow(s) {
 function shopsSection({ sellers }) {
   const live = sellers.filter(s => s.available > 0);
   return `<section class="panel desk-panel">
-    ${panelHead('店铺处置')}
+    ${panelHead('卖家在售商品批量处置列表')}
     <p class="desk-lead">批量下架一次处理该卖家全部<strong>在售</strong>商品，只写一条审计并发送一条通知；已预留或已售出的商品不受影响。</p>
     <div class="desk-summary">
       <span>共 <b>${sellers.length}</b> 个有商品的卖家</span>
@@ -692,7 +689,7 @@ function auditSection({ rows, params }) {
   const until = params.get('until') || '';
   const names = {};
   return `<section class="panel desk-panel">
-    ${panelHead('操作审计', '<button type="button" class="btn secondary" data-action="audit-export">导出表格</button>')}
+    ${panelHead('审计处置流水记录', '<button type="button" class="btn secondary" data-action="audit-export">导出表格</button>')}
     <p class="desk-lead">按操作类型、操作人编号与时间范围检索全站管理记录并导出备份表格。</p>
     <form id="audit-filter-form" class="desk-form-row">
       <label class="field"><span>类型</span>

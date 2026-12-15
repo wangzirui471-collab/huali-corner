@@ -42,7 +42,7 @@ for (const file of cssFiles) {
   assert.ok(fs.existsSync(builtFile), '构建遗漏样式 ' + relative);
   assert.ok(fs.statSync(builtFile).size > 0 && fs.statSync(builtFile).size <= fs.statSync(file).size, '样式输出异常 ' + relative);
 }
-for (const file of ['favicon.ico', 'robots.txt']) {
+for (const file of ['favicon.ico', 'robots.txt', 'theme-boot.js']) {
   assert.ok(fs.existsSync(path.join(dist, file)), '缺少标准站点文件 ' + file);
 }
 for (const file of ['package.json', 'package-lock.json', 'vite.config.js', 'node_modules', 'src/main.js', 'miniprogram', 'miniprogram/package.json']) {

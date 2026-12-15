@@ -1,6 +1,6 @@
-/* 同校标价与动态沿用转角的墨绿字、薄荷底和橙色价格标记 */
-:root { --campus-text:#126047; --campus-fill:#ebf7ef; --campus-rule:#b7dcc9 }
-:root[data-theme="dark"] { --campus-text:#98ecc2; --campus-fill:#183b31; --campus-rule:#467761 }
+/* 同校标价与动态沿用极简深蓝灰双主题语义令牌 */
+:root { --campus-text:#1E293B; --campus-fill:#EEF2F7; --campus-rule:#CBD5E1 }
+:root[data-theme="starry"] { --campus-text:#CBD5E1; --campus-fill:rgba(17,23,36,.82); --campus-rule:rgba(148,163,184,.24) }
 .campus-ticker:not([hidden]), .ops-tools, .batch-pick, .trash-row {
   display:flex; align-items:center; gap:10px;
 }
@@ -23,9 +23,9 @@
 .ops-tools { flex-wrap:wrap; margin:12px 0 }
 .listing-tools { padding:14px; background:var(--campus-fill); color:var(--campus-text); border-radius:12px }
 .ops-tools select, #email-verify input { padding:9px; border-radius:9px; border:1px solid var(--campus-rule); color:inherit; background:transparent; min-width:0 }
-.ops-tools select option { color:#272c28; background:white }
+.ops-tools select option { color:var(--ho-ink, #0F172A); background:var(--ho-surface-2, #FFFFFF) }
 .batch-pick { cursor:pointer; padding:6px; gap:6px; font-size:14px; white-space:nowrap }
-.batch-pick input[type=checkbox] { width:18px; height:18px; accent-color:#137356; margin:0 }
+.batch-pick input[type=checkbox] { width:18px; height:18px; accent-color:#1E293B; margin:0 }
 #email-verify { margin-bottom:24px }
 #email-verify .ops-tools input { flex:1 1 110px }
 #email-verify [role=status] { color:var(--campus-text) }
@@ -50,8 +50,8 @@
   .listing-tools small { flex-basis:100% }
 }
 
-.order-card:focus { outline: 2px solid #279966; outline-offset: 3px }
-#receipt-form .btn.primary, .product-mobile-bar .btn.primary, .listing-actions .btn.primary { color:#fff !important; background:#155840 !important }
+.order-card:focus { outline: 2px solid #334155; outline-offset: 3px }
+#receipt-form .btn.primary, .product-mobile-bar .btn.primary, .listing-actions .btn.primary { color:#fff !important; background:#1E293B !important }
 @media (max-width:760px) {
   body:has(.product-mobile-bar) .mobile-nav,
   body:has(.product-mobile-bar,.listing-group,#receipt-form) #ai-pet:has(#ai-pet-panel[hidden]) { display:none !important }

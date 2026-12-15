@@ -1,28 +1,31 @@
 'use strict';
-// 基础设施层 · 三态主题模式（星空/夜间/白天）、最近浏览足迹与搜索历史
+// 基础设施层 · 双主题模式（纯净白天默认 / 深邃星空暗色）、外观偏好与浏览记录
+
+import { state } from './state.js';
 
 const THEME_KEY = 'hc-theme-mode';
-const THEME_MODES = ['starry', 'dark', 'light'];
-const THEME_LABELS = { starry: '星空', dark: '夜间', light: '白天' };
-const THEME_COLORS = { starry: '#130b16', dark: '#0d1310', light: '#f7f9f7' };
+const THEME_MODES = ['light', 'starry'];
+const THEME_LABELS = { light: '纯净白天', starry: '深邃星空' };
+const THEME_COLORS = { light: '#F8FAFC', starry: '#080B12' };
 const THEME_TOASTS = {
-  starry: '已切换至星空模式',
-  dark: '已切换至夜间模式',
-  light: '已切换至白天模式'
+  light: '已切换至纯净白天模式',
+  starry: '已切换至深邃星空模式',
 };
 const HISTORY_KEY = 'hc-search-history';
 const RECENT_KEY_PREFIX = 'hc-recent-items-';
 
 export function normalizeTheme(mode){
-  return THEME_MODES.includes(mode) ? mode : 'starry';
+  if (mode === 'starry' || mode === 'dark') return 'starry';
+  return 'light';
 }
 
 export function currentTheme(){
   try {
     const saved = localStorage.getItem(THEME_KEY);
-    if (THEME_MODES.includes(saved)) return saved;
+    if (saved === 'starry' || saved === 'dark') return 'starry';
+    if (saved === 'light') return 'light';
   } catch {}
-  return 'starry';
+  return 'light';
 }
 
 export function nextThemeMode(mode){
@@ -41,6 +44,7 @@ export function themeToast(mode){
 export function applyTheme(mode){
   const next = normalizeTheme(mode);
   const upcoming = nextThemeMode(next);
+  state.uiTheme = next;
   if (typeof document !== 'undefined') {
     document.documentElement.setAttribute('data-theme', next);
     const meta = document.querySelector('meta[name="theme-color"]');
@@ -137,7 +141,13 @@ export function saveMyZone(zone){
 
 const UI_PREFS_KEY = 'hc-ui-prefs';
 const HIDE_PET_KEY = 'hc-pet-hidden';
-const DEFAULT_UI_PREFS = { calmMotion: false, compactFeed: false, hidePet: false };
+const DEFAULT_UI_PREFS = {
+  calmMotion: false,
+  compactFeed: false,
+  hidePet: false,
+  starryCanvas: true,
+  confettiEnabled: true,
+};
 
 export function readUiPrefs(){
   let raw = {};
@@ -152,6 +162,8 @@ export function readUiPrefs(){
     calmMotion: Boolean(raw.calmMotion),
     compactFeed: Boolean(raw.compactFeed),
     hidePet: petHidden,
+    starryCanvas: raw.starryCanvas !== false,
+    confettiEnabled: raw.confettiEnabled !== false,
   };
 }
 
@@ -160,15 +172,28 @@ export function applyUiPrefs(prefs = readUiPrefs()){
     calmMotion: Boolean(prefs.calmMotion),
     compactFeed: Boolean(prefs.compactFeed),
     hidePet: Boolean(prefs.hidePet),
+    starryCanvas: prefs.starryCanvas !== false,
+    confettiEnabled: prefs.confettiEnabled !== false,
   };
+  state.starryCanvas = next.starryCanvas;
+  state.confettiEnabled = next.confettiEnabled;
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
     if (next.calmMotion) root.setAttribute('data-motion', 'calm');
     else root.removeAttribute('data-motion');
     if (next.compactFeed) root.setAttribute('data-density', 'compact');
     else root.removeAttribute('data-density');
+    if (next.starryCanvas) root.removeAttribute('data-starry-canvas');
+    else root.setAttribute('data-starry-canvas', 'off');
+    if (next.confettiEnabled) root.removeAttribute('data-confetti');
+    else root.setAttribute('data-confetti', 'off');
     const pet = document.getElementById('ai-pet');
     if (pet) pet.hidden = next.hidePet;
+    const gift = document.getElementById('hc-gift-trigger');
+    if (gift) {
+      gift.hidden = !next.confettiEnabled;
+      gift.classList.toggle('is-solo', next.hidePet);
+    }
   }
   return next;
 }
@@ -179,6 +204,8 @@ export function saveUiPrefs(patch = {}){
     calmMotion: patch.calmMotion !== undefined ? Boolean(patch.calmMotion) : cur.calmMotion,
     compactFeed: patch.compactFeed !== undefined ? Boolean(patch.compactFeed) : cur.compactFeed,
     hidePet: patch.hidePet !== undefined ? Boolean(patch.hidePet) : cur.hidePet,
+    starryCanvas: patch.starryCanvas !== undefined ? Boolean(patch.starryCanvas) : cur.starryCanvas,
+    confettiEnabled: patch.confettiEnabled !== undefined ? Boolean(patch.confettiEnabled) : cur.confettiEnabled,
   };
   try {
     localStorage.setItem(UI_PREFS_KEY, JSON.stringify(next));
@@ -192,6 +219,6 @@ export function resetUiPrefs(){
     localStorage.removeItem(UI_PREFS_KEY);
     localStorage.removeItem(HIDE_PET_KEY);
   } catch {}
-  setTheme('starry');
+  setTheme('light');
   return applyUiPrefs({ ...DEFAULT_UI_PREFS });
 }

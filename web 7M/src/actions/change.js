@@ -14,9 +14,11 @@ export function registerChangeHandlers(){
     if (ev.target.id === 'sort-select'){ state.filter.sort = ev.target.value; state.homeLimit = 40; go('home'); }
     if (ev.target.classList?.contains('settings-control')){
       const key = ev.target.dataset.setting;
-      if (key === 'calmMotion' || key === 'compactFeed' || key === 'hidePet'){
+      if (key === 'calmMotion' || key === 'compactFeed' || key === 'hidePet' || key === 'starryCanvas' || key === 'confettiEnabled'){
         const on = Boolean(ev.target.checked);
         saveUiPrefs({ [key]: on });
+        if (key === 'starryCanvas') toast(on ? '已开启深邃星空动态背景' : '已关闭深邃星空动态背景');
+        if (key === 'confettiEnabled') toast(on ? '已开启右下角礼花彩蛋' : '已关闭右下角礼花彩蛋');
         if (key === 'calmMotion') toast(on ? '已开启柔和与省电模式' : '已恢复灵动特效');
         if (key === 'compactFeed') toast(on ? '已切换至紧凑好物排版' : '已恢复标准卡片排版');
         if (key === 'hidePet') toast(on ? '已隐藏桌面伙伴小转' : '已显示桌面伙伴小转');

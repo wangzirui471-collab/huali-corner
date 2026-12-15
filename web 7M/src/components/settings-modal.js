@@ -1,5 +1,5 @@
 'use strict';
-// 组件层 · 全站设置中心弹窗（外显模式、界面手感、默认校区与快捷工具）
+// 组件层 · 全站设置中心弹窗（双主题切换、星空交互、礼花彩蛋、校区与固定底栏）
 
 import { e, icon } from '../core/dom.js';
 import { state } from '../core/state.js';
@@ -7,9 +7,8 @@ import { modal } from '../core/shell.js';
 import { currentTheme, readMyZone, readUiPrefs } from '../core/theme.js';
 
 const THEME_OPTIONS = [
-  ['starry', '星空模式', '暖橘暮色星空，交互星点轻连线', 'starry'],
-  ['dark', '夜间模式', '深墨护眼低眩光，夜晚浏览不刺眼', 'dark'],
-  ['light', '白天模式', '柔和清新浅色底，强光环境下清晰耐看', 'light'],
+  ['light', '纯净白天', '全站默认素雅浅灰白，极简深蓝灰克制点缀', 'light'],
+  ['starry', '深邃星空', '纯粹深夜墨黑配银白星轨，磨砂层级护眼柔和', 'starry'],
 ];
 
 const CAMPUS_OPTIONS = [
@@ -64,53 +63,63 @@ export function openSettingsModal(){
         <span class="settings-head-icon">${icon('settings')}</span>
         <div>
           <h2>界面与偏好设置</h2>
-          <p class="muted">切换星空 / 夜间 / 白天模式，调整排版手感与常用校园片区。</p>
+          <p class="muted">切换纯净白天与深邃星空模式，管理星空交互、礼花彩蛋与校园偏好。</p>
         </div>
       </div>
 
-      <section class="settings-sec" aria-label="视觉模式">
-        <h3>视觉模式</h3>
-        <div class="settings-mode-grid">${modeCards}</div>
-      </section>
+      <div class="settings-body">
+        <section class="settings-sec" aria-label="主题切换">
+          <h3>主题切换</h3>
+          <div class="settings-mode-grid">${modeCards}</div>
+        </section>
 
-      <section class="settings-sec" aria-label="浏览与交互体验">
-        <h3>浏览与交互体验</h3>
-        <div class="settings-switch-list">
-          ${toggleRow('calmMotion', '柔和与省电模式', '减弱星空漂浮粒子、悬停倾斜与装饰动效，笔记本续航更省电', prefs.calmMotion)}
-          ${toggleRow('compactFeed', '紧凑好物排版', '收窄卡片留白与间距，一屏能多看几件校园闲置好物', prefs.compactFeed)}
-          ${toggleRow('hidePet', '隐藏桌面伙伴小转', '暂时收起右下角悬浮形象，需要时可再开启或从顶部栏唤出对话', prefs.hidePet)}
-        </div>
-      </section>
+        <section class="settings-sec" aria-label="外观动效与彩蛋">
+          <h3>星空交互与彩蛋</h3>
+          <div class="settings-switch-list">
+            ${toggleRow('starryCanvas', '深邃星空动态背景', '在深邃星空模式下绘制交互星轨（切后台自动暂停，关闭后零画布渲染）', prefs.starryCanvas)}
+            ${toggleRow('confettiEnabled', '右下角礼花彩蛋', '前后台右下角展示轻量礼盒图标，点按随机混爆、长按蓄力盛大爆发', prefs.confettiEnabled)}
+            ${toggleRow('calmMotion', '柔和与省电模式', '减弱星空漂浮、卡片动效与礼花粒子量，笔记本续航更省电', prefs.calmMotion)}
+          </div>
+        </section>
 
-      <section class="settings-sec" aria-label="常驻校区与自提片区">
-        <h3>常驻校区与自提片区</h3>
-        <div class="settings-select-grid">
-          <label class="field">
-            <span>常用校区</span>
-            <select class="settings-control" data-setting="campus">
-              ${CAMPUS_OPTIONS.map(([v, label]) => `<option value="${v}"${campus === v ? ' selected' : ''}>${label}</option>`).join('')}
-            </select>
-          </label>
-          <label class="field">
-            <span>常用自提片区</span>
-            <select class="settings-control" data-setting="myZone">
-              ${ZONE_OPTIONS.map(([v, label]) => `<option value="${e(v)}"${zone === v ? ' selected' : ''}>${e(label)}</option>`).join('')}
-            </select>
-          </label>
-        </div>
-      </section>
+        <section class="settings-sec" aria-label="布局与伙伴">
+          <h3>布局与伙伴</h3>
+          <div class="settings-switch-list">
+            ${toggleRow('compactFeed', '紧凑好物排版', '收窄卡片留白与间距，一屏能多看几件校园闲置好物', prefs.compactFeed)}
+            ${toggleRow('hidePet', '隐藏桌面伙伴小转', '暂时收起右下角悬浮形象，需要时可再开启或从顶部栏唤出对话', prefs.hidePet)}
+          </div>
+        </section>
 
-      <section class="settings-sec" aria-label="快捷工具与缓存管理">
-        <h3>快捷工具与记录管理</h3>
-        <div class="settings-quick-actions">
-          ${loggedIn ? `<button type="button" class="btn secondary sm" data-action="notify-prefs">消息提醒设置</button>` : ''}
-          ${state.config?.ai ? `<button type="button" class="btn secondary sm" data-action="pet-settings">桌宠形象与语音</button>` : ''}
-          ${loggedIn ? `<button type="button" class="btn secondary sm" data-action="ops-modal-go" data-target="me">前往个人中心</button>` : ''}
-          <button type="button" class="btn secondary sm" data-action="clear-search-history">清空搜索记录</button>
-          <button type="button" class="btn secondary sm" data-action="clear-recent-items">清空浏览足迹</button>
-          <button type="button" class="btn secondary sm" data-action="open-privacy">隐私与交易规范</button>
-        </div>
-      </section>
+        <section class="settings-sec" aria-label="常驻校区与自提片区">
+          <h3>常驻校区与自提片区</h3>
+          <div class="settings-select-grid">
+            <label class="field">
+              <span>常用校区</span>
+              <select class="settings-control" data-setting="campus">
+                ${CAMPUS_OPTIONS.map(([v, label]) => `<option value="${v}"${campus === v ? ' selected' : ''}>${label}</option>`).join('')}
+              </select>
+            </label>
+            <label class="field">
+              <span>常用自提片区</span>
+              <select class="settings-control" data-setting="myZone">
+                ${ZONE_OPTIONS.map(([v, label]) => `<option value="${e(v)}"${zone === v ? ' selected' : ''}>${e(label)}</option>`).join('')}
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="settings-sec" aria-label="快捷工具与记录管理">
+          <h3>快捷工具与记录管理</h3>
+          <div class="settings-quick-actions">
+            ${loggedIn ? `<button type="button" class="btn secondary sm" data-action="notify-prefs">消息提醒设置</button>` : ''}
+            ${state.config?.ai ? `<button type="button" class="btn secondary sm" data-action="pet-settings">桌宠形象与语音</button>` : ''}
+            ${loggedIn ? `<button type="button" class="btn secondary sm" data-action="ops-modal-go" data-target="me">前往个人中心</button>` : ''}
+            <button type="button" class="btn secondary sm" data-action="clear-search-history">清空搜索记录</button>
+            <button type="button" class="btn secondary sm" data-action="clear-recent-items">清空浏览足迹</button>
+            <button type="button" class="btn secondary sm" data-action="open-privacy">隐私与交易规范</button>
+          </div>
+        </section>
+      </div>
 
       <footer class="settings-foot">
         <button type="button" class="text-button" data-action="reset-settings">恢复默认设置</button>

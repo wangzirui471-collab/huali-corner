@@ -178,20 +178,19 @@ export function promptDialog(message, defaultValue = '', opts = {}){
 }
 
 function settingsButton(compact = false){
-  return `<button type="button" class="${compact ? 'console-tool-btn' : 'header-settings-btn'}" data-action="open-settings" aria-label="界面与偏好设置" title="打开设置（切换星空/夜间/白天模式与偏好）">${icon('settings')}<span>设置</span></button>`;
+  return `<button type="button" class="${compact ? 'console-tool-btn' : 'header-settings-btn'}" data-action="open-settings" aria-label="界面与偏好设置" title="打开设置（切换纯净白天 / 深邃星空模式与偏好）">${icon('settings')}<span>设置</span></button>`;
 }
 
 function consoleShell(content, active, mode){
   const adminOk = isAdmin(state.me);
   const staffOk = isStaff(state.me);
-  const roleLabel = active === 'admin' ? '平台管理后台' : '客服治理后台';
   return `<div class="market-app console-app">
     <header class="console-header" data-market-header>
       <div class="console-header-inner">
         <div class="console-brand-group">
           <button class="console-brand" data-go="${adminOk?'admin/overview':'staff'}">
             <img class="brand-mark" src="${asset('/assets/logo-mark-96.webp')}" width="36" height="36" decoding="async" alt="华立转角">
-            <span><strong>华立转角 · 运营控制台</strong><small>独立管理平台 · ${roleLabel}</small></span>
+            <span><strong>华立转角 · 运营控制台</strong><small>独立运营工作区</small></span>
           </button>
           <nav class="console-switch" aria-label="后台工作区切换">
             ${adminOk?`<button class="console-switch-btn${active==='admin'?' active':''}" data-go="admin/overview">${icon('chart')}<span>平台管理后台</span></button>`:''}
@@ -206,7 +205,7 @@ function consoleShell(content, active, mode){
         </div>
       </div>
     </header>
-    <div class="simulation-bar console-status-bar">独立运营管理台 · 数据与学生前台实时同步 · 所有处置均留审计日志</div>
+    <div class="simulation-bar console-status-bar">数据与学生前台实时同步 · 所有处置均留审计日志</div>
     <main class="market-main console-main">${content}</main>
   </div>`;
 }
