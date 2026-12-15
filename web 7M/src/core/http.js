@@ -11,6 +11,9 @@ import { state } from './state.js';
 const CACHE_RULES = [
   // TTL 只决定「多久后需要重新取」，任何 POST 都会立刻清空，不必为了新鲜度把 TTL 压得很短。
   [/^\/(products|posts)(\?|$)/, 60000],
+  [/^\/(bulletins|campaign)(\?|$)/, 60000],
+  [/^\/ticker\/live(\?|$)/, 30000],
+  [/^\/(eco|charity|services\/verified|carbon\/me|carbon\/leaderboard)(\?|$)/, 60000],
   [/^\/(product|profile|user\/profile)(\?|$)/, 120000],
   [/^\/(my-products|orders|offers|me)(\?|$)/, 60000],
   [/^\/(order|want|friend\/state|notifications)(\?|$)/, 30000],

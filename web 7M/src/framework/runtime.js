@@ -16,8 +16,17 @@ import { registerActions } from '../actions/index.js';
 import { registerChangeHandlers } from '../actions/change.js';
 import { mountGlobalCosmos } from '../components/showcase-fx.js';
 
+function warmHomeBundle(){
+  const campus = encodeURIComponent(state.campus || 'gz-huali');
+  prefetch(productsURL());
+  if (state.config?.operations_desk) prefetch('/bulletins?campus=' + campus);
+  prefetch('/campaign');
+  if (state.config?.platform_pro) prefetch('/ticker/live?campus=' + campus);
+}
+
 const PAGE_WARM = {
-  home: () => prefetch(productsURL()),
+  home: warmHomeBundle,
+  eco: () => prefetch('/eco?kind=rental&campus=' + encodeURIComponent(state.campus || 'gz-huali')),
   community: () => prefetch('/posts?limit=20'),
   me: () => prefetch('/me'),
   orders: () => prefetch('/orders'),
@@ -26,7 +35,7 @@ const PAGE_WARM = {
   credit: () => prefetch('/credit/history'),
   support: () => prefetch('/tickets'),
 };
-const PUBLIC_WARM = ['home', 'community'];
+const PUBLIC_WARM = ['home', 'community', 'eco'];
 const warmedAt = new Map();
 let applicationActive = false;
 let idlePrefetch = null;
@@ -76,8 +85,11 @@ export function schedulePrefetch(){
     timerPrefetch = null;
     if (!applicationActive) return;
     try {
-      if (h.startsWith('community')) prefetch(productsURL());
-      else if (h.startsWith('home') || h === '') prefetch('/posts?limit=20');
+      if (h.startsWith('community') || h.startsWith('eco')) warmHomeBundle();
+      else if (h.startsWith('home') || h === '') {
+        prefetch('/posts?limit=20');
+        prefetch('/eco?kind=rental&campus=' + encodeURIComponent(state.campus || 'gz-huali'));
+      }
       // 登录后最高频的两个去向，空闲时顺手预热；已经缓存过的会直接跳过。
       if (state.token && !h.startsWith('me')) prefetch('/me');
     } catch {}

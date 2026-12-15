@@ -149,3 +149,44 @@ test('clearListCache forces workbench endpoints to refetch immediately', async (
   assert.equal(calls, 2);
   assert.equal(next.calls, 2);
 });
+
+test('home secondary feeds and eco entries are cached and cleared by POST', async () => {
+  state.token = 'home-eco-user';
+  clearListCache();
+  let gets = 0;
+  globalThis.fetch = async (url, opts) => {
+    if (opts && opts.method === 'POST') return Response.json({ ok: true });
+    gets++;
+    return Response.json({ url, n: gets });
+  };
+  const paths = [
+    '/bulletins?campus=gz-huali',
+    '/campaign',
+    '/ticker/live?campus=gz-huali',
+    '/eco?kind=rental&campus=gz-huali',
+    '/charity',
+    '/services/verified',
+    '/carbon/me',
+    '/carbon/leaderboard',
+  ];
+  for (const p of paths) {
+    await api(p);
+    await api(p);
+  }
+  assert.equal(gets, paths.length, 'home/eco read endpoints must hit cache on second call');
+  await api('/posts', { topic: '交流', body: 'trigger cache clear' });
+  await api('/bulletins?campus=gz-huali');
+  assert.equal(gets, paths.length + 1, 'POST write must invalidate home/eco caches');
+});
+
+test('realtime messaging and badge endpoints are never cached', async () => {
+  state.token = 'realtime-user';
+  clearListCache();
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return Response.json({ calls }); };
+  for (const p of ['/messages?room_id=1', '/messages/poll?room_id=1&after=0', '/rooms', '/badges']) {
+    await api(p);
+    await api(p);
+  }
+  assert.equal(calls, 8, 'realtime endpoints must always bypass cache');
+});

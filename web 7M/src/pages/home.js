@@ -218,15 +218,16 @@ const CTA_ART = `<svg class="home-cta-art" viewBox="0 0 168 120" aria-hidden="tr
 
 /** 保留原首页渲染与加载失败重试，兼容 Vue Router 的频道 hash。 */
 function liveTicker(box) {
-  let items = [], cursor = 0;
+  let items = [], cursor = 0, timer = 0, stopped = false;
   async function next() {
-    if (!box.isConnected) return;
+    timer = 0;
+    if (stopped || !box.isConnected) return;
     if (!document.hidden && !box.matches(':hover, :focus-within')) {
       if (!cursor) {
         try { items = (await api('/ticker/live?campus='+encodeURIComponent(state.campus||'gz-huali'))).items || []; }
         catch { items = []; }
       }
-      if (!box.isConnected) return;
+      if (stopped || !box.isConnected) return;
       const event = items[cursor];
       box.hidden = !event;
       if (event) {
@@ -235,9 +236,15 @@ function liveTicker(box) {
         cursor = (cursor + 1) % items.length;
       }
     }
-    setTimeout(next, items.length ? 6500 : 30000);
+    if (!stopped && box.isConnected) {
+      timer = setTimeout(next, items.length ? 6500 : 30000);
+    }
   }
   next();
+  return () => {
+    stopped = true;
+    if (timer) { clearTimeout(timer); timer = 0; }
+  };
 }
 
 export async function home(favorite=false){
@@ -288,7 +295,8 @@ export async function home(favorite=false){
   const notices=root.querySelector('[data-notices]');
   if(notices) fillBulletins(notices);
   const ticker = root.querySelector('.campus-ticker');
-  if (ticker) liveTicker(ticker);
+  const stopTicker = ticker ? liveTicker(ticker) : null;
+  if (stopTicker) state.homeView = { dispose: stopTicker };
   if (!favorite && !window.HUALI_STATIC_DEMO) {
     api('/campaign').then(camp => {
       const box = root.querySelector('[data-home-campaign]');
@@ -338,5 +346,5 @@ export async function home(favorite=false){
       <div class="home-feed-end"><p data-feed-status role="status" aria-live="polite">${feed.hasMore?'继续向下，发现更多好物':initial.length?'已经看到全部好物了':''}</p><button class="btn secondary load-more" data-action="load-more" ${feed.hasMore?'':'hidden'}>加载更多好物</button></div>
     </section>`;
   catalog.setAttribute('aria-busy', 'false');
-  mountHomeFeed({root,feed,favorite,renderCard});
+  mountHomeFeed({root,feed,favorite,renderCard,onDispose:stopTicker});
 }

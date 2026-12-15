@@ -171,10 +171,13 @@ html[data-theme="dark"] .mint-browse .price-line .cur {
   .mint-topic-link { font-size: 12px; padding: 7px 11px; gap: 5px; }
   .mint-carousel-controls { gap: 4px; }
   .mint-carousel-arrow { width: 34px; }
-  .mint-side { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: 1fr; height: 56px; gap: 6px; }
-  .mint-side > button { border-radius: 12px; padding: 6px 10px; }
-  .mint-side strong { font-size: 14px; margin: 0; }
-  .mint-side small, .mint-side span:not(.mint-side-photo) { font-size: 11px; color: var(--ho-ink-2); }
+  .mint-side { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-rows: 1fr; height: 62px; gap: 6px; }
+  .mint-side > button { border-radius: 12px; padding: 8px 36% 8px 10px; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+  .mint-side strong { font-size: 14px; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .mint-side small, .mint-side span:not(.mint-side-photo) { font-size: 11px; color: var(--ho-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .mint-browse .product-grid { gap: 10px; }
   .mint-browse .card-content { padding: 9px; }
+}
+@media (max-width: 420px) {
+  .mint-side span:not(.mint-side-photo) { font-size: 10.5px; letter-spacing: -.02em; }
 }

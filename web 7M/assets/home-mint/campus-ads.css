@@ -267,11 +267,12 @@
   .campus-ad-scene { width:min(72%,290px); height:86%; }
   .campus-ad-book { inset:10% 10% 5%; }
   .campus-ad-map { width:56%; right:4%; bottom:3%; }
-  .campus-side-print { height:70%; border-radius:6px; }
+  .mint-side > [data-campus-side-ad] .campus-side-art { left:64%; }
+  .campus-side-print { width:82%; height:72%; border-radius:6px; }
 }
 @media(max-width:360px) {
   .mint-hero [data-campus-ad]:not([hidden]) { min-height:282px; }
-  .mint-side > [data-campus-side-ad] .campus-side-art { left:56%; }
+  .mint-side > [data-campus-side-ad] .campus-side-art { left:66%; }
 }
 @media(prefers-reduced-motion:reduce) {
   .mint-hero [data-campus-ad] *, .mint-side .campus-side-print { animation:none; transition:none; }

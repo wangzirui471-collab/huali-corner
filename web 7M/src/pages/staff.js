@@ -109,7 +109,8 @@ function deskShell(section, title, desc, body) {
 }
 
 function deskNav(active) {
-  return `<nav class="desk-nav" aria-label="工作台分区"><span class="desk-nav-label">工作台</span>${SECTIONS.map(([key, label, ic]) =>
+  const allowed = isAdmin() ? SECTIONS : SECTIONS.filter(([key]) => key !== 'audit');
+  return `<nav class="desk-nav" aria-label="工作台分区"><span class="desk-nav-label">工作台</span>${allowed.map(([key, label, ic]) =>
     `<button class="desk-tab ${key === active ? 'active' : ''}" data-go="staff/${key}">${icon(ic)}<span>${label}</span></button>`
   ).join('')}</nav>`;
 }
@@ -534,7 +535,7 @@ export async function staffDesk(section = 'overview') {
          </section>`, 'home');
     return;
   }
-  const key = SECTIONS.some(([k]) => k === section) ? section : 'overview';
+  const key = (SECTIONS.some(([k]) => k === section) && (section !== 'audit' || isAdmin())) ? section : 'overview';
 
   let body;
   if (key === 'overview') {

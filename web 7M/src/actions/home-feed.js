@@ -8,7 +8,7 @@
 import { state } from '../core/state.js';
 
 /** 路由切页时统一释放分页观察器和滚动监听。 */
-export function mountHomeFeed({root, feed, favorite, renderCard}){
+export function mountHomeFeed({root, feed, favorite, renderCard, onDispose}){
   const epoch=state.renderId, token=state.token;
   const grid=root.querySelector('.product-grid');
   const more=root.querySelector('[data-action="load-more"]');
@@ -54,6 +54,7 @@ export function mountHomeFeed({root, feed, favorite, renderCard}){
     dispose(){
       disposed=true; feed.dispose(); observer?.disconnect();
       cleanup.forEach(fn=>fn());
+      if (typeof onDispose === 'function') onDispose();
       if(state.homeView===view) state.homeView=null;
     }
   };

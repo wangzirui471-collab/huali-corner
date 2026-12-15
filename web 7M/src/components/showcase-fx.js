@@ -2,6 +2,7 @@
 // 主站旗舰视觉互动引擎：深空极光牵星画布、引力蓄力爆发、盲袋物理粒子秀、3D 镜面倾角与磁吸按键
 
 import { e } from '../core/dom.js';
+import { api } from '../core/http.js';
 import { money } from '../core/format.js';
 import { demoPhotoIndex } from './catalog-photo.js';
 
@@ -438,11 +439,7 @@ export function mountHeroBurst(root) {
     if (loaded || window.HUALI_STATIC_DEMO) return;
     loaded = true;
     try {
-      const res = await fetch('/api/products?limit=24', { cache: 'no-store' });
-      if (!res.ok) return;
-      const ct = (res.headers.get('Content-Type') || '').toLowerCase();
-      if (!ct.includes('json')) return;
-      const list = await res.json();
+      const list = await api('/products?limit=24');
       if (Array.isArray(list)) {
         pool = list.filter(item => item && item.id && item.status === 'available');
       }

@@ -90,6 +90,15 @@ const VALID_SECTIONS = new Set([
   'ops', 'words', 'ai', 'audit',
 ]);
 
+/** 解析后台路由与运营工作台总开关守卫：开关关闭时同步拦截直达受控分区及指向受控分区的别名。 */
+export function resolveAdminSection(rawSection = '', opsEnabled = false) {
+  const raw = String(rawSection || '').trim();
+  const normalized = ROUTE_ALIASES[raw] || raw;
+  const blocked = !opsEnabled && (OPS_ONLY_SECTIONS.has(normalized) || raw === 'marketing');
+  const key = VALID_SECTIONS.has(normalized) ? normalized : 'overview';
+  return { raw, normalized, key, blocked };
+}
+
 const TITLES = {
   overview: '经营总览',
   dashboard: '经营大屏与风控',
@@ -147,6 +156,8 @@ const AUDIT_LABELS = {
   ticket_refund: '同意退款', ticket_reject: '驳回工单', ticket_resolved: '结案',
   ticket_review: '提交复核', dossier_view: '查阅用户档案',
   ops_follow: '订单跟进', ops_bulletin: '公告管理', ops_settings: '平台配置调整', ops_backup: '手动数据归档', ops_cleanup: '清理过期数据',
+  ops_report_export: '导出运营报表', audit_export: '导出审计流水', ops_alert_test: '运维巡检提醒测试',
+  campaign_schedule_update: '更新节日专题排期', search_gap_clear: '清理缺口热词', sensitive_phone_view: '查看完整手机号',
   product_moderate: '平台处置商品', product_review: '审核商品',
   role_change: '角色变更', operator_password_reset: '重置密码', ai_config: 'AI 客服设置',
   staff_create: '新建运营账号', staff_disable: '停用账号', staff_enable: '启用账号',
@@ -863,10 +874,23 @@ export async function adminDesk(raw = '') {
 
   const [rawSection, qs] = String(raw || '').split('?');
   const params = new URLSearchParams(qs || '');
-  const normalized = ROUTE_ALIASES[rawSection] || rawSection;
-  const key = VALID_SECTIONS.has(normalized) ? normalized : 'overview';
+  const opsOn = Boolean(state.config?.operations_desk);
+  const resolved = resolveAdminSection(rawSection, opsOn);
+  if (resolved.blocked) {
+    const blockedBody = `<section class="panel desk-panel">
+      ${panelHead('该运营分区当前未开放')}
+      <p class="desk-lead">当前环境已关闭运营工作台扩展开关，此分区及对应受控接口暂不可访问。</p>
+      <div class="error-actions">
+        <button type="button" class="btn primary" data-go="admin/overview">返回经营总览</button>
+        <button type="button" class="btn secondary" data-go="admin/growth">查看活动专题与缺口</button>
+      </div>
+    </section>`;
+    deskShell('overview', '该运营分区当前未开放', '当前环境已关闭运营工作台扩展开关，此分区及对应接口暂不可访问。', blockedBody, {});
+    return;
+  }
+  const key = resolved.key;
 
-  const opsPromise = state.config?.operations_desk ? api('/admin/ops-overview').catch(() => null) : Promise.resolve(null);
+  const opsPromise = opsOn ? api('/admin/ops-overview').catch(() => null) : Promise.resolve(null);
 
   let body;
   let opsOverview = null;

@@ -23,6 +23,8 @@ const minifiedAssetCss = new Set([
   path.normalize('assets/home-mint/market-carousel-v2.css'),
   path.normalize('assets/home-mint/campus-experiences.css'),
   path.normalize('assets/home-mint/campus-ads.css'),
+  path.normalize('assets/home-mint/platform.css'),
+  path.normalize('assets/home-mint/showcase-fx.css'),
 ]);
 for (const file of assetFiles) {
   const relative = path.relative(root, file);
