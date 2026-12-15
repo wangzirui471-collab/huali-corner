@@ -3,7 +3,7 @@
 背景：原来的「人员与权限」只列运营账号（客服/管理员/开发者），普通同学
 在后台完全不可见，想把人提成客服只能靠手改库。这里锁住三条：
   1. all_accounts 返回普通用户；
-  2. 搜索能按昵称/手机号命中；
+  2. 搜索只按昵称命中；手机号不参与检索（Z-04 关闭无审计查询旁路）；
   3. 只有管理员/开发者能看，客服与普通用户不行；改身份按四级规则走。
 
 运行：
@@ -49,11 +49,12 @@ class AllAccountsTests(unittest.TestCase):
         # 在线标记与运营账号视图同名字段，前端一套渲染就能复用
         self.assertIn('online', user_row)
 
-    def test_search_by_nickname_and_phone(self):
+    def test_search_by_nickname_only_no_phone_bypass(self):
         by_nick = self.m.all_accounts(self.dev, '张同学')
         self.assertEqual([r['id'] for r in by_nick], [self.usr])
-        by_phone = self.m.all_accounts(self.dev, '13800000054')
-        self.assertEqual([r['id'] for r in by_phone], [self.usr])
+        # 手机号不参与检索（整号/前缀/通配符均不得命中），查看完整手机号走显式审计接口
+        for q in ('13800000054', '1380000005', '%', '_'):
+            self.assertEqual(self.m.all_accounts(self.dev, q), [], f'q={q} 不应命中任何账号')
         none = self.m.all_accounts(self.dev, '不存在的人')
         self.assertEqual(none, [])
 
