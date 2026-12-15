@@ -59,7 +59,9 @@ export function modal(html){
     document.removeEventListener('keydown', modalTrapHandler);
     modalTrapHandler = null;
   }
-  overlay.innerHTML = `<div class="modal-backdrop" data-modal-backdrop><section class="modal" role="dialog" aria-modal="true"><button type="button" class="modal-close" data-action="close" aria-label="关闭">${icon('close')}</button>${html}</section></div>`;
+  // 关闭键与滚动内容分离：关闭键固定在 .modal（不滚动）右上角，正文放在 .modal-body 内独立滚动，
+  // 长内容滚到底部时关闭键仍在视口内可点击（Z-08）。
+  overlay.innerHTML = `<div class="modal-backdrop" data-modal-backdrop><section class="modal" role="dialog" aria-modal="true"><button type="button" class="modal-close" data-action="close" aria-label="关闭">${icon('close')}</button><div class="modal-body">${html}</div></section></div>`;
   lockBodyScroll(true);
   overlay.querySelector('[data-modal-backdrop]')?.addEventListener('click', ev => {
     if (ev.target === ev.currentTarget) closeModal();

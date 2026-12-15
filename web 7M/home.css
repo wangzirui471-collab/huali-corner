@@ -3116,6 +3116,13 @@ html[data-theme="starry"] .desk-filter-row select {
   flex-direction: column;
   overflow: hidden;
 }
+.modal:has(.settings-modal) .modal-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 .settings-modal {
   flex: 1;
   min-height: 0;

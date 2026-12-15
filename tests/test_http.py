@@ -57,6 +57,18 @@ class HttpTests(unittest.TestCase):
                 self.assertEqual(self.req('/')[0],200)
                 self.assertEqual(self.req('/..%2fweb-private/secret.txt')[0],404)
                 self.assertEqual(self.req('/escape/secret.txt')[0],404)
+    def test_hidden_dot_paths_do_not_fall_back_to_spa_index(self):
+        # 直连后端时隐藏点文件/点目录必须 404，不得回退成首页 200；正常 SPA 路由不受影响。
+        for path in ('/.env', '/.git/config', '/.git/HEAD', '/%2eenv', '/foo/.hidden/bar'):
+            with self.subTest(path=path):
+                status, body, _ = self.req(path)
+                self.assertEqual(status, 404)
+                self.assertNotIn('<title>转角', body.decode('utf-8', 'ignore'))
+        for path in ('/', '/home', '/admin/audit', '/product/101'):
+            with self.subTest(path=path):
+                status, body, _ = self.req(path)
+                self.assertEqual(status, 200)
+                self.assertIn('<title>转角 · 校园二手好物集</title>', body.decode('utf-8'))
     def test_bearer_token_without_python39_string_method(self):
         class LegacyString(str):
             def removeprefix(self,*args):raise AttributeError('unavailable before Python 3.9')

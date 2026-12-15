@@ -223,7 +223,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.respond(raw,kind='image/webp',cache=cache,etag=etag,head_only=head_only)
             if not p.startswith('/api/'):
                 web=self.server.web
-                file=(web/(unquote(p).lstrip('/') if p!='/' else 'index.html')).resolve()
+                relative=unquote(p).lstrip('/') if p!='/' else 'index.html'
+                # 直连后端时隐藏点文件/点目录（.env、.git/config 等）必须 404，绝不能回退成首页 200。
+                if any(seg.startswith('.') for seg in relative.split('/') if seg):
+                    m.require(False,'页面不存在',404)
+                file=(web/relative).resolve()
                 root=str(web)
                 try:inside=os.path.commonpath([root,str(file)])==root
                 except ValueError:inside=False

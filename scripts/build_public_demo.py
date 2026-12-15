@@ -55,7 +55,7 @@ def build(output):
     for product in products:
         for photo in product['photos']:photo['url']='.'+photo['url']
     (output/'demo-data.json').write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
-    (output/'_headers').write_text("/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: same-origin\n  Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'self'\n",encoding='utf-8')
+    (output/'_headers').write_text("/*\n  X-Content-Type-Options: nosniff\n  X-Frame-Options: DENY\n  Referrer-Policy: same-origin\n  Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'self'\n",encoding='utf-8')
     (output/'.nojekyll').touch()
     return output
 

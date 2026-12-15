@@ -277,7 +277,12 @@ function reanchor(prev){
   const now = petEl.getBoundingClientRect();
   if (!now.width) return;
   if (Math.abs(now.width - prev.width) < .5 && Math.abs(now.height - prev.height) < .5) return;
-  moveTo(prev.left + prev.width / 2 - now.width / 2, prev.bottom - now.height);
+  let pos = moveTo(prev.left + prev.width / 2 - now.width / 2, prev.bottom - now.height);
+  if (overlapsGift(pos)) {
+    // 缩放/换肤后若与礼盒重叠，同样迁移到默认安全位并写回。
+    const safe = defaultPos();
+    pos = moveTo(safe.x, safe.y);
+  }
   savePos();
   placePanel();
   fitBubble();
@@ -310,12 +315,9 @@ function defaultPos(){
   // 窄屏礼盒彩蛋与桌宠同在右下角安全高度（礼盒固定贴右 right:16px，40×40）：
   // 默认位主动贴靠礼盒左侧并留 6px 净间距，避免桌宠压住礼盒导致点按/长按礼花被拦截。
   if (narrow) {
-    const gift = document.getElementById('hc-gift-trigger');
-    if (gift && !gift.hidden) {
-      const gr = gift.getBoundingClientRect();
-      if (gr.width > 0 && y + h > gr.top && y < gr.bottom) {
-        x = Math.max(4, Math.min(x, Math.round(gr.left - w - 6)));
-      }
+    const gr = giftVisibleRect();
+    if (gr && y + h > gr.top && y < gr.bottom) {
+      x = Math.max(4, Math.min(x, Math.round(gr.left - w - 6)));
     }
   }
   const zone = backTopZone();
@@ -335,11 +337,36 @@ function savePos(){
   }catch(_){ /* 隐私模式下写不了，位置不记忆即可 */ }
 }
 
+// 当前可见礼盒的视口矩形：用于旧存档位置/缩放后的碰撞迁移，避免桌宠压住礼盒拦截点击。
+function giftVisibleRect(){
+  const gift = document.getElementById('hc-gift-trigger');
+  if (!gift || gift.hidden) return null;
+  const cs = getComputedStyle(gift);
+  if (cs.display === 'none' || cs.visibility === 'hidden') return null;
+  const gr = gift.getBoundingClientRect();
+  return gr.width > 0 && gr.height > 0 ? gr : null;
+}
+
+function overlapsGift(pos){
+  const gr = giftVisibleRect();
+  if (!gr) return false;
+  const { w, h } = size();
+  const gap = 4;
+  return pos.x + w > gr.left - gap && pos.x < gr.right + gap && pos.y + h > gr.top - gap && pos.y < gr.bottom + gap;
+}
+
 function restorePos(){
   let p = null;
   try{ p = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); }catch(_){ p = null; }
   const ok = p && Number.isFinite(p.x) && Number.isFinite(p.y);
-  return moveTo(ok ? p.x : defaultPos().x, ok ? p.y : defaultPos().y);
+  let pos = ok ? moveTo(p.x, p.y) : moveTo(defaultPos().x, defaultPos().y);
+  if (ok && overlapsGift(pos)) {
+    // 旧版本保存的位置可能正压在礼盒上：迁移到默认安全位并写回 localStorage，避免升级后礼盒仍被桌宠拦截。
+    const safe = defaultPos();
+    pos = moveTo(safe.x, safe.y);
+    savePos();
+  }
+  return pos;
 }
 
 // --- 面板 ---------------------------------------------------------------
