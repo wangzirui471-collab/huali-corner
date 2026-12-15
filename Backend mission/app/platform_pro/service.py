@@ -219,7 +219,7 @@ class PlatformProService(OperationsDesk):
             self._set_setting_json(c,key,{'email':addr,'code':code,'sent_at':now,'expires_at':now+600,'attempts':0})
         if not self.trial:
             return {'ok':True,'delivered':'demo','demo_code':code,'message':'仅本地演示使用'}
-        if not self.send_smtp_email(addr,'【华立转角】校园邮箱认证',f'验证码为 {code}，10 分钟内有效，请勿转发。'):
+        if not self.send_smtp_email(addr,'【转角】校园邮箱认证',f'验证码为 {code}，10 分钟内有效，请勿转发。'):
             with self.tx() as c:
                 # 迟到的发信失败回调不能删掉用户重新申请的验证码。
                 current = c.execute('SELECT value FROM settings WHERE key=?'+lock,(key,)).fetchone()
@@ -420,7 +420,7 @@ class PlatformProService(OperationsDesk):
         target = str(to_email or os.environ.get('HUALI_ALERT_EMAIL') or '').strip()
         masked_target = self.mask_phone(target) if target else '未配置告警邮箱'
         summary = (
-            f"华立转角运维健康巡检报告\n"
+            f"转角运维健康巡检报告\n"
             f"磁盘使用率：{health['disk_percent']}%（剩余 {health['disk_free_gb']}GB）\n"
             f"媒体文件：{health['media_files']} 个（{health['media_mb']}MB），待清理孤儿文件 {health['orphan_files']} 个\n"
             f"待处理工单：{health['open_tickets']} 件\n"
@@ -428,7 +428,7 @@ class PlatformProService(OperationsDesk):
         sent = False
         if target and hasattr(self, 'send_smtp_email'):
             try:
-                sent = bool(self.send_smtp_email(target, '【华立转角】运维巡检健康报告', summary))
+                sent = bool(self.send_smtp_email(target, '【转角】运维巡检健康报告', summary))
             except (OSError, ValueError, RuntimeError, smtplib.SMTPException) as err:
                 print(f'[ops_alert_test] 邮件发送失败（目标 {masked_target}）：{err.__class__.__name__}', file=sys.stderr)
                 sent = False

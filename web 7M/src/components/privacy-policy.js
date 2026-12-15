@@ -20,9 +20,9 @@ export function detectPrivacyRisk(text){
 /** 打开《隐私保护与校园交易规范》弹窗（注册页、页脚、个人中心通用）。 */
 export function openPrivacyPolicy(){
   modal(`<div class="privacy-doc">
-    <span class="eyebrow">华立转角 · 合规与安全</span>
+    <span class="eyebrow">转角 · 合规与安全</span>
     <h2>隐私保护与校园交易规范</h2>
-    <p class="muted">生效日期：2026 年 12 月 · 适用范围：华立转角校园二手平台</p>
+    <p class="muted">生效日期：2026 年 12 月 · 适用范围：转角校园二手平台</p>
     <section class="privacy-block">
       <h3>1. 我们收集哪些信息，只用于什么</h3>
       <ul>

@@ -75,7 +75,7 @@ export async function community(){
     <div class="community-hub">
       <section class="community-hero">
         <div class="community-hero-copy">
-          <span class="community-eyebrow">华立校园广场 · 社区与论坛统一入口</span>
+          <span class="community-eyebrow">转角校园广场 · 社区与论坛统一入口</span>
           <h1>校园广场</h1>
           <p>求购、寻物启事、拼车拼单、考研资料、代拿快递、交换人生一站互通。</p>
         </div>

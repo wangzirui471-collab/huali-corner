@@ -1,4 +1,4 @@
-﻿华立转角 Windows 页面与备份修复
+﻿转角 Windows 页面与备份修复
 
 1. 在原终端按 Ctrl+C 停止网站。
 2. 后端程序文件放进 E:\zi\huali-corner-trial\Backend mission\，前端放进 E:\zi\huali-corner-trial\web 7M\，

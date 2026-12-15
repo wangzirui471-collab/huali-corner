@@ -17,7 +17,7 @@ let failProducts = false;
 
 /** 业务 API 完全合成，不代理生产、不发送模型请求，不读真实数据库。 */
 function payload(url) {
-  if (url.pathname === '/api/config') return {name: '华立转角', trial: true, ai: true, auth_mode: 'client_kdf', colleges: ['计算机工程学院'], grades: ['2026'], categories: [['books', '教材书籍']], regions: ['广州校区']};
+  if (url.pathname === '/api/config') return {name: '转角', trial: true, ai: true, auth_mode: 'client_kdf', colleges: ['计算机工程学院'], grades: ['2026'], categories: [['books', '教材书籍']], regions: ['广州校区']};
   if (url.pathname === '/api/me') return user;
   if (url.pathname === '/api/products') return url.searchParams.get('category') && url.searchParams.get('category') !== 'books' ? [] : [product];
   if (url.pathname === '/api/product') return product;

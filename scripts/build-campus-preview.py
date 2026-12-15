@@ -61,8 +61,8 @@ if(model){
 }
 """
     html = """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>华立转角 · 逐栋校园 3D 导览</title><style>""" + css + panel_css + """</style></head><body><main>
-<header><small>广州华立学院 · 广州增城校区 / 华立转角</small><h1>校园 3D 导览</h1><p>点击楼体或名称查看实景。拖动转向，点「全部楼名」切换标注，也可以查找 L7、五教或图书馆。</p></header>
+<title>转角 · 逐栋校园 3D 导览</title><style>""" + css + panel_css + """</style></head><body><main>
+<header><small>广州华立学院 · 广州增城校区 / 转角</small><h1>校园 3D 导览</h1><p>点击楼体或名称查看实景。拖动转向，点「全部楼名」切换标注，也可以查找 L7、五教或图书馆。</p></header>
 <div class="layout"><section class="scene"><div class="stage"><canvas id="campus" tabindex="0" aria-label="三维校园，方向键旋转，正负键缩放"></canvas><div class="stagemeta"><span>校园形状依据手绘图与航拍参考</span><span>广州增城 · 71 个可查地点</span></div></div>
 <div class="toolbar" aria-label="模型操作"><button data-turn="-.25" aria-label="向左旋转">↶</button><button data-turn=".25" aria-label="向右旋转">↷</button><button data-zoom="-.22" aria-label="缩小">−</button><button data-zoom=".22" aria-label="放大">＋</button><button id="top">俯视</button><button id="reset">复位</button><button id="labels" aria-pressed="false">全部楼名</button></div></section>
 <aside class="panel"><p>地点名录 · 对照照片</p><div id="building-panel"></div></aside></div>

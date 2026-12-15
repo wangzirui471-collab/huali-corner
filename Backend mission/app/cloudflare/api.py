@@ -249,7 +249,7 @@ class Api(AuthApi, StaffApi, CatalogApi, CommunityApi, TradeApi, FriendApi, AiSu
             'auth_mode': 'client_kdf',
             'pbkdf2_rounds': crypto.ROUNDS,
             'phone_verified': False,
-            'name': '华立转角',
+            'name': '转角',
             'pilot': '计算机工程学院',
             'campus': '广州校区',
             'support_hours': '08:00–20:00',

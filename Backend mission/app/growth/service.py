@@ -1222,8 +1222,8 @@ class GrowthService(ValidationMixin):
         prefs = self.get_notify_prefs(user_id)
         if not prefs.get('email_enabled') or not prefs.get('email') or (pref_key and not prefs.get(pref_key,True)):
             return False
-        body += '\n\n（如不希望继续收到邮件提醒，可在华立转角「我的 → 提醒设置」随时关闭）'
-        threading.Thread(target=self.send_smtp_email,args=(prefs['email'],'【华立转角】'+subject,body),daemon=True).start()
+        body += '\n\n（如不希望继续收到邮件提醒，可在转角「我的 → 提醒设置」随时关闭）'
+        threading.Thread(target=self.send_smtp_email,args=(prefs['email'],'【转角】'+subject,body),daemon=True).start()
         return True
 
     # --- 桌宠跨设备偏好同步（补齐阿里云端接口，消灭 404） -------------------

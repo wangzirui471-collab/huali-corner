@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as root:
                 expect(page.get_by_role('dialog')).to_contain_text('账号未验证')
                 expect(page.locator('[data-action=demo-login]')).to_have_count(0)
                 page.get_by_role('button',name='注册账号',exact=True).click()
-                expect(page.get_by_role('heading',name='加入华立转角',exact=True)).to_be_visible()
+                expect(page.get_by_role('heading',name='加入转角',exact=True)).to_be_visible()
                 expect(page.locator('#register-form [name=phone]')).to_be_focused()
                 page.locator('[name=phone]').fill(phone)
                 page.locator('[name=nickname]').fill(nickname)

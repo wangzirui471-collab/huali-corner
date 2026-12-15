@@ -1,10 +1,10 @@
 @echo off
 chcp 65001 >nul
-title 华立转角 · 试用版 8080
+title 转角 · 试用版 8080
 cd /d "%~dp0Backend mission"
 
 echo.
-echo   华立转角 · 学院试用版
+echo   转角 · 学院试用版
 echo   ----------------------------------------
 
 rem 必须用装了 Pillow 的 Python：server.py 一启动就 import PIL。

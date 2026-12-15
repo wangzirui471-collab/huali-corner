@@ -65,7 +65,7 @@ export async function openSharePoster({ title, priceText, region, condition, pho
   ctx.fillRect(0, 0, W, 118);
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 34px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText('华立转角 · 校园二手好物', 44, 62);
+  ctx.fillText('转角 · 校园二手好物', 44, 62);
   ctx.fillStyle = '#d3efe0';
   ctx.font = '22px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
   ctx.fillText('广州校区同学闲置 · 校内公共区域当面核对交接', 44, 96);
@@ -97,7 +97,7 @@ export async function openSharePoster({ title, priceText, region, condition, pho
     ctx.fillStyle = '#60746a';
     ctx.font = 'bold 28px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('华立转角 · 校园实拍闲置', W / 2, imgY + imgH / 2);
+    ctx.fillText('转角 · 校园实拍闲置', W / 2, imgY + imgH / 2);
     ctx.textAlign = 'left';
   }
   ctx.restore();
@@ -156,7 +156,7 @@ export async function openSharePoster({ title, priceText, region, condition, pho
   ctx.fillText(shortUrl, 44, 1012);
 
   const dataUrl = canvas.toDataURL('image/png');
-  const fileName = `华立转角-${String(title || '好物').replace(/[\\/:*?"<>|]/g, '').slice(0, 16)}.png`;
+  const fileName = `转角-${String(title || '好物').replace(/[\\/:*?"<>|]/g, '').slice(0, 16)}.png`;
   modal(`<div class="poster-modal">
     <span class="eyebrow">校园群转发海报</span>
     <h2>长按或点击保存海报图</h2>
@@ -261,7 +261,7 @@ export async function openBundleShopPoster({ nickname, college, items, profileUr
   ctx.fillText(String(profileUrl || location.href).slice(0, 44), 42, footY + 128);
 
   const dataUrl = canvas.toDataURL('image/png');
-  const fileName = `华立转角-清仓小铺-${String(nickname || '同学').slice(0, 10)}.png`;
+  const fileName = `转角-清仓小铺-${String(nickname || '同学').slice(0, 10)}.png`;
   modal(`<div class="poster-modal">
     <span class="eyebrow">毕业清仓九宫格长图</span>
     <h2>长按或点击保存清仓清单图</h2>

@@ -17,7 +17,7 @@ const server = http.createServer((req, res) => {
     if (url.pathname === "/api/config")
       return res.end(
         JSON.stringify({
-          name: "华立转角",
+          name: "转角",
           trial: true,
           ai: mode === "pet",
           auth_mode: "client_kdf",

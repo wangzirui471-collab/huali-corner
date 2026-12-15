@@ -21,7 +21,7 @@ const sidePhotos = {
 // 轮播标题用可缩放的页面文字。
 export const heroSlides = [
   {
-    eyebrow:'广州校区 · 校门', title:'好物，从华立出发', description:'把闲置留在校园，交给刚好需要的同学。',
+    eyebrow:'广州校区 · 校门', title:'好物，从转角出发', description:'把闲置留在校园，交给刚好需要的同学。',
     cta:'发布我的闲置', go:'publish', art:'gate', tab:'校园'
   },
   {

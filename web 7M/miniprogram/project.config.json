@@ -1,5 +1,5 @@
 {
-  "description": "华立转角 · 校园二手（体验版）。把 appid 换成自己的真实 AppID 后才能上传体验版；urlCheck 已关，方便本地/局域网调试。",
+  "description": "转角 · 校园二手（体验版）。把 appid 换成自己的真实 AppID 后才能上传体验版；urlCheck 已关，方便本地/局域网调试。",
   "projectname": "huali-corner",
   "appid": "touristappid",
   "compileType": "miniprogram",

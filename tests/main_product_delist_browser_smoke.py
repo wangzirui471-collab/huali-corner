@@ -62,7 +62,7 @@ def run():
 
                 a, w, s, guest = [page_for(session) for session in [administrator, support, seller, None]]
                 expect(a.locator('.desktop-navigation')).to_contain_text('管理员工作台')
-                expect(a.locator('.brand-text')).to_contain_text('华立转角')
+                expect(a.locator('.brand-text')).to_contain_text('转角')
                 expect(guest.get_by_role('button', name='下架商品', exact=True)).to_have_count(0)
                 for page in [s, guest]:
                     page.goto(base + '/#product/' + str(keep), wait_until='networkidle')

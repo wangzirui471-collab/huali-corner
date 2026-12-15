@@ -13,7 +13,7 @@ import { rememberSession, forgetSession } from '../core/session.js';
 import { mountPet } from '../components/ai-pet.js';
 
 export function publicDemoNotice(){
-  modal(`<span class="eyebrow">华立转角 · 公开演示</span><h2>先逛逛，看看转角</h2><p>这是公开演示版，不收集手机号、收货地址、照片或聊天内容，也不进行真实交易。</p><p class="muted">可以体验搜索、分类、商品详情、卖家主页和社区样例。其余功能可在本地模拟版体验。</p><button class="btn primary full" data-action="close">继续逛逛</button>`);
+  modal(`<span class="eyebrow">转角 · 公开演示</span><h2>先逛逛，看看转角</h2><p>这是公开演示版，不收集手机号、收货地址、照片或聊天内容，也不进行真实交易。</p><p class="muted">可以体验搜索、分类、商品详情、卖家主页和社区样例。其余功能可在本地模拟版体验。</p><button class="btn primary full" data-action="close">继续逛逛</button>`);
 }
 
 export function needLogin(){
@@ -85,7 +85,7 @@ export function trialLoginModal(mode='login'){
   const grades = state.config.grades || [];
   const grade = `<label class="field"><span>年级 *</span><select name="grade" required><option value="">请选择入学年份</option>${grades.map(g => `<option value="${e(g)}">${e(g)}</option>`).join('')}</select></label>`;
   const major = field('专业（可选，自填）','major','text','','maxlength="24" placeholder="如：软件工程（不超过24字）"');
-  const title = mode === 'register' ? '加入华立转角' : mode === 'recover' ? '用恢复码找回账号' : '欢迎回到华立转角';
+  const title = mode === 'register' ? '加入转角' : mode === 'recover' ? '用恢复码找回账号' : '欢迎回到转角';
   modal(`<span class="eyebrow">计算机工程学院 · 小范围试用</span><h2>${title}</h2><p class="muted">账号未验证，不发送短信，不作为实名、学籍或归属认证。交易和付款均为模拟。</p><div class="stack auth-mode-tabs" role="tablist" aria-label="登录或注册"><button type="button" class="btn ${mode==='login'?'primary':'secondary'}" data-action="trial-auth-mode" data-value="login" aria-pressed="${mode==='login'}">账号登录</button><button type="button" class="btn ${mode==='register'?'primary':'secondary'}" data-action="trial-auth-mode" data-value="register" aria-pressed="${mode==='register'}">注册账号</button></div><form id="${mode==='register'?'register-form':mode==='recover'?'recover-form':'login-form'}">${phone}${mode==='register'?field('昵称','nickname','text','','required maxlength="24" autocomplete="nickname"')+college+grade+major:''}${mode==='recover'?field('账号恢复码','recovery_code','password','','required maxlength="128" autocomplete="off"'):''}${mode==='recover'?passwordField('new_password','新密码（6至128个字符）','new-password'):passwordField('password','密码（6至128个字符）',mode==='register'?'new-password':'current-password')}${mode!=='login'?passwordField('password_confirm','再输入一次密码','new-password'):''}${mode==='register'?'<label class="field"><span><input type="checkbox" name="agree" required> 我已阅读并同意<button type="button" class="inline-policy-link" data-action="open-privacy">《隐私保护与校园交易规范》</button>，了解本版为模拟交易，不填写身份证、宿舍房号或支付信息。</span></label>':''}<button class="btn primary full">${mode==='register'?'注册并登录':mode==='recover'?'重置密码':'登录'}</button></form><p class="muted">本浏览器会记住登录30天，可在个人中心退出登录。</p><button type="button" class="text-button" data-action="trial-auth-mode" data-value="recover">使用恢复码找回</button><p class="muted">使用未在其他网站使用过的密码。恢复码只展示一次，请私下保存；无法仅凭账号名找回。管理员与客服账号由平台运营者单独建立，登录页不提供任何共享默认口令。</p>`);
 }
 
@@ -95,7 +95,7 @@ export function loginModal(){
   if (state.config.trial || state.config.auth_mode === 'password' || state.config.auth_mode === 'client_kdf'){
     trialLoginModal(); return;
   }
-  modal(`<span class="eyebrow">欢迎来到华立转角</span><h2>在转角，遇见好物</h2><p class="muted">手机号即可注册，毕业生也欢迎。当前是本地模拟验证码，不发送短信。</p><form id="login-form">${field('手机号','phone','tel','','required pattern="1[3-9][0-9]{9}" placeholder="请输入11位手机号"')}<div class="code-field">${field('验证码','code','text','','required maxlength="6"')}<button class="btn secondary" type="button" data-action="code">获取测试验证码</button></div><p id="code-hint" class="muted"></p><button class="btn primary full">登录 / 注册</button></form>`);
+  modal(`<span class="eyebrow">欢迎来到转角</span><h2>在转角，遇见好物</h2><p class="muted">手机号即可注册，毕业生也欢迎。当前是本地模拟验证码，不发送短信。</p><form id="login-form">${field('手机号','phone','tel','','required pattern="1[3-9][0-9]{9}" placeholder="请输入11位手机号"')}<div class="code-field">${field('验证码','code','text','','required maxlength="6"')}<button class="btn secondary" type="button" data-action="code">获取测试验证码</button></div><p id="code-hint" class="muted"></p><button class="btn primary full">登录 / 注册</button></form>`);
 }
 
 export function changePasswordModal(){

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   华立转角 · 视觉层
+   转角 · 视觉层
    在 styles.css（布局基础层）之上覆盖，负责配色、圆角、阴影、字体层级与质感。
    设计基准：亮黄品牌色 + 中性灰阶 + 珊瑚红价格色。
    ========================================================================== */
@@ -683,7 +683,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .site-footer b { color: var(--ink-3); font-weight: 700; }
 .footer-note { display: block; margin-top: 5px; font-size: 9.5px; color: #c3c6cd; line-height: 1.6; }
 /* 页脚品牌锁版：完整标识（标记＋文字）单独成块，下方再放一句说明。
-   标识本身已含站名，页脚不再重复「华立转角」粗体字。 */
+   标识本身已含站名，页脚不再重复「转角」粗体字。 */
 .footer-brand { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; min-width: 0; }
 .footer-lockup { display: block; height: 42px; width: auto; }
 

@@ -40,7 +40,7 @@ class Fixture:
 
 HARNESS = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/market.css"><link rel="stylesheet" href="/ai-pet.css">
-<title>隔离办公验收</title><body><main style="padding:24px"><h1>华立转角 · 隔离工单验收</h1><p>全部为合成数据。</p></main><div id="overlay"></div>
+<title>隔离办公验收</title><body><main style="padding:24px"><h1>转角 · 隔离工单验收</h1><p>全部为合成数据。</p></main><div id="overlay"></div>
 <script type="module">
 import {state} from '/src/core/state.js';
 import {aiPet} from '/src/components/ai-pet.js';

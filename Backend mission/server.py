@@ -133,7 +133,7 @@ class Handler(BaseHTTPRequestHandler):
                 directory=COLLEGES_JSON
                 colleges=json.loads(directory.read_text(encoding='utf-8'))['colleges'] if directory.exists() else []
                 if m.trial:colleges=[{'source_name':'计算机工程学院'}]
-                cfg={'simulation':True,'trial':m.trial,'platform_pro':True,'operations_desk':True,'auth_mode':'password' if m.trial else 'demo','phone_verified':False,'name':'华立转角','pilot':'计算机工程学院','campus':'广州校区','support_hours':'08:00–20:00','colleges':colleges,'grades':GRADES,'buildings':['本科综合楼','行政楼','7号楼仓库','A1','A2','A3','A4','B1','B2','B3','B4','B9','C1','C2','C3','C4','C5','C6','C7','C8','D1','D2','D5','D6','G1主楼','G1副楼','G2','G3','G4主楼','G4副楼','L1','L2','L3','L4','L5','L6','L7','L8','L9','L10','L11','L12','L13','L15','L16','L17','L18'],'ai':m.ai_enabled(),'ai_local':m.ai_local()}
+                cfg={'simulation':True,'trial':m.trial,'platform_pro':True,'operations_desk':True,'auth_mode':'password' if m.trial else 'demo','phone_verified':False,'name':'转角','pilot':'计算机工程学院','campus':'广州校区','support_hours':'08:00–20:00','colleges':colleges,'grades':GRADES,'buildings':['本科综合楼','行政楼','7号楼仓库','A1','A2','A3','A4','B1','B2','B3','B4','B9','C1','C2','C3','C4','C5','C6','C7','C8','D1','D2','D5','D6','G1主楼','G1副楼','G2','G3','G4主楼','G4副楼','L1','L2','L3','L4','L5','L6','L7','L8','L9','L10','L11','L12','L13','L15','L16','L17','L18'],'ai':m.ai_enabled(),'ai_local':m.ai_local()}
                 cfg.update(m.public_platform_settings())
                 return self.respond(cfg)
             if p=='/api/auth/code' and method=='POST':return self.respond(m.request_code(data.get('phone')))
@@ -672,7 +672,7 @@ def main():
     threading.Thread(target=backup_timer,daemon=True).start()
     threading.Thread(target=timer,daemon=True).start()
     mode='计算机学院试用版 · 手机号密码登录 · 模拟交易' if args.trial else '本地模拟版'
-    print(f'华立转角 · {mode} · port {server.server_port} · Ctrl+C停止',flush=True)
+    print(f'转角 · {mode} · port {server.server_port} · Ctrl+C停止',flush=True)
     # 额外端口：端口被占或地址不合法时只提示，不影响主端口启动。
     if args.extra_port and args.extra_port!=args.port:
         try:

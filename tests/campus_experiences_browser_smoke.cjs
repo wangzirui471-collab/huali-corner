@@ -10,7 +10,7 @@ const baseline = process.env.HUALI_CAMPUS_BASELINE;
 const review = process.env.HUALI_CAMPUS_REVIEW;
 const mime = {'.html':'text/html', '.js':'application/javascript', '.css':'text/css', '.jpg':'image/jpeg', '.webp':'image/webp', '.png':'image/png', '.svg':'image/svg+xml'};
 const exampleProducts = [{id:101,title:'合成数据结构教材',category:'books',nickname:'合成卖家',seller_id:9,price:1200,region:'广州校区',status:'available',photos:[]}];
-const testApi = {'/api/config':{name:'华立转角',trial:true,ai:false,categories:[['books','教材书籍']],regions:['广州校区']},'/api/products':exampleProducts,'/api/me':{id:42,nickname:'合成同学',role:'user'}};
+const testApi = {'/api/config':{name:'转角',trial:true,ai:false,categories:[['books','教材书籍']],regions:['广州校区']},'/api/products':exampleProducts,'/api/me':{id:42,nickname:'合成同学',role:'user'}};
 
 /** 提供构建资源与最小合成接口，拒绝离开静态文件根目录。 */
 async function serve(dir) {

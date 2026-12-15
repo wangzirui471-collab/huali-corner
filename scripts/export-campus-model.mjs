@@ -119,7 +119,7 @@ for(const [x,z,y] of campusTrees) {
 }
 
 const doc={
-  asset:{version:'2.0',generator:'华立转角 · 校园导览'},
+  asset:{version:'2.0',generator:'转角 · 校园导览'},
   scene:0, scenes:[{name:'广州华立学院 · 广州增城校区',nodes:[]}],
   nodes:[], meshes:[], materials:[], buffers:[], bufferViews:[], accessors:[],
   extras:{source:'用户提供的手绘参考图；学校官网广州校区实景和航拍',scale:'相对尺寸，楼高为估算；不是官方测绘模型'},
