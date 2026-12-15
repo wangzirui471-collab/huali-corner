@@ -20,6 +20,13 @@ STAFF_ROLES = ('support', 'admin', 'developer', 'owner')
 
 class StaffService(ValidationMixin):
 
+    def _require_manageable_staff_target(self, u, target_role, actor_role=None):
+        """管理层级保护：所有者账号只能由运维在数据库调整；不得操作同级或更高等级运营账号。"""
+        self.require(target_role != 'owner', '所有者账号只能由运维在数据库调整，后台不可停用或重置', 403)
+        actor_role = actor_role if actor_role is not None else self.role_of(u)
+        self.require(self.ROLE_RANK.get(target_role, 99) < self.ROLE_RANK.get(actor_role, -1),
+                     '不能操作同级或更高等级运营账号', 403)
+
     def staff_accounts(self, u):
         """运营账号清单。仅管理员及以上可看，手机号默认在服务端脱敏，绝不直发 11 位明文。"""
         self.admin(u)
@@ -85,7 +92,7 @@ class StaffService(ValidationMixin):
         """
         self.admin(u)
         role = d.get('role') or 'support'
-        self.require(role in STAFF_ROLES, '角色只能是客服（support）、管理员（admin）或开发者（developer）')
+        self.require(role in ('support', 'admin', 'developer'), '角色只能是客服（support）、管理员（admin）或开发者（developer）；所有者只能由运维在数据库设置')
         if self.role_of(u) != 'developer':
             self.require(role == 'support', '只有开发者可以创建管理员或开发者账号', 403)
         phone = self._phone(d.get('phone'))
@@ -115,10 +122,12 @@ class StaffService(ValidationMixin):
         target = int(target)
         self.require(status in ('active', 'disabled'), '状态只能是 active（启用）或 disabled（停用）')
         self.require(target != u, '不能停用自己的账号；需要交出权限请让另一位管理员操作')
+        actor_role = self.role_of(u)
         with self.tx() as c:
             user = c.execute('SELECT id,role,nickname,status FROM users WHERE id=?', (target,)).fetchone()
             self.require(user, '账号不存在', 404)
             self.require(user['role'] in STAFF_ROLES, '这里只管理客服与管理员账号；普通用户请到用户分区处理', 400)
+            self._require_manageable_staff_target(u, user['role'], actor_role)
             # 不需要额外的「最后一个管理员」保护：操作者自己必须是在岗管理员，
             # 且不能停用自己，所以「停用之后一个管理员都不剩」只可能发生在
             # 停用自己时——那条上面已经拦掉了。写一个永远为真的检查只会误导后人。
@@ -140,20 +149,25 @@ class StaffService(ValidationMixin):
         self.admin(u)
         target = int(target)
         self.require(target != u, '重置自己的密码请走「我的 → 修改密码」，那里需要验证原密码')
+        actor_role = self.role_of(u)
         user = self.profile(target)
         self.require(user['role'] in STAFF_ROLES, '这里只重置客服与管理员账号；普通用户请用恢复码自助找回', 400)
-        account = self.row('SELECT phone FROM users WHERE id=?', (target,))
+        self._require_manageable_staff_target(u, user['role'], actor_role)
         temp = secrets.token_urlsafe(9)          # 12 个字符，满足 6 位下限
         self._password(temp)
         salt, digest, rounds, recovery_digest, recovery = self._new_credential(temp)
         with self.tx() as c:
+            row = c.execute('SELECT role,phone,nickname FROM users WHERE id=?', (target,)).fetchone()
+            self.require(row, '账号不存在', 404)
+            self.require(row['role'] in STAFF_ROLES, '这里只重置客服与管理员账号；普通用户请用恢复码自助找回', 400)
+            self._require_manageable_staff_target(u, row['role'], actor_role)
             c.execute('UPDATE password_credentials SET salt=?,digest=?,rounds=?,recovery_digest=? WHERE user_id=?',
                       (salt, digest, rounds, recovery_digest, target))
             c.execute('DELETE FROM sessions WHERE user_id=?', (target,))
-            c.execute('DELETE FROM auth_attempts WHERE phone=?', (account['phone'],))
+            c.execute('DELETE FROM auth_attempts WHERE phone=?', (row['phone'],))
             c.execute('INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',
                       (u, target, 'staff_password_reset',
-                       f'重置{ROLE_NAMES[user["role"]]}账号「{user["nickname"]}」的密码', time.time()))
+                       f'重置{ROLE_NAMES[row["role"]]}账号「{row["nickname"]}」的密码', time.time()))
         return {'password': temp, 'recovery_code': recovery}
 
     def revoke_sessions(self, u, target):
@@ -165,15 +179,22 @@ class StaffService(ValidationMixin):
         self.staff(u)
         target = int(target)
         self.require(target != u, '要退出自己的登录请使用「退出」按钮')
+        actor_role = self.role_of(u)
         user = self.profile(target)
         if user['role'] in STAFF_ROLES:
-            # 踢同事下线等于中断他正在做的处置，必须管理员及以上决定。
+            # 踢同事下线等于中断他正在做的处置，必须管理员及以上决定，且同样遵守层级保护。
             self.require(self.is_admin(u), '只有平台管理员或开发者可以强制下线客服/管理员账号', 403)
+            self._require_manageable_staff_target(u, user['role'], actor_role)
         with self.tx() as c:
+            row = c.execute('SELECT role,nickname FROM users WHERE id=?', (target,)).fetchone()
+            self.require(row, '账号不存在', 404)
+            if row['role'] in STAFF_ROLES:
+                self.require(self.is_admin(u), '只有平台管理员或开发者可以强制下线客服/管理员账号', 403)
+                self._require_manageable_staff_target(u, row['role'], actor_role)
             count = c.execute('SELECT COUNT(*) n FROM sessions WHERE user_id=?', (target,)).fetchone()['n']
             c.execute('DELETE FROM sessions WHERE user_id=?', (target,))
             c.execute('INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',
-                      (u, target, 'session_revoke', f'强制下线「{user["nickname"]}」，注销 {count} 个会话', time.time()))
+                      (u, target, 'session_revoke', f'强制下线「{row["nickname"]}」，注销 {count} 个会话', time.time()))
         return {'revoked': count}
 
     def change_role(self, u, d):

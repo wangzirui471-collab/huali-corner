@@ -247,5 +247,93 @@ class SecurityHardeningTests(unittest.TestCase):
                 Store._ensure_mysql_column(c_fail, 'users', 'grade', 'ALTER TABLE users ADD COLUMN grade VARCHAR(16)')
 
 
+    def test_staff_role_hierarchy_blocks_peer_and_owner_management(self):
+        """管理员/开发者不得停用、重置或强制下线同级与上级，owner 一律受保护；保留审计与正向用例。"""
+        admin2 = self.reg('13800001006', '管理员二号', 'admin')
+        self.tokens['admin2'] = self.m.login_password('13800001006', 'Passw0rd!123')['token']
+        dev2 = self.reg('13800001007', '开发者二号', 'developer')
+        self.tokens['dev2'] = self.m.login_password('13800001007', 'Passw0rd!123')['token']
+
+        # 反向：admin 不能操作 developer / owner / 同级 admin2；developer 不能操作 owner / 同级 dev2
+        forbidden = (
+            ('admin', (self.dev, self.owner, admin2)),
+            ('developer', (self.owner, dev2)),
+        )
+        for actor, targets in forbidden:
+            for target in targets:
+                with self.subTest(actor=actor, target=target, action='reset'):
+                    st, _, _ = self.http_req('POST', '/api/admin/staff/password', role=actor, body={'id': target})
+                    self.assertEqual(st, 403)
+                with self.subTest(actor=actor, target=target, action='status'):
+                    st, _, _ = self.http_req('POST', '/api/admin/staff/status', role=actor, body={'id': target, 'status': 'disabled'})
+                    self.assertEqual(st, 403)
+                with self.subTest(actor=actor, target=target, action='revoke'):
+                    st, _, _ = self.http_req('POST', '/api/admin/session/revoke', role=actor, body={'id': target})
+                    self.assertEqual(st, 403)
+
+        # 目标账号与会话未被改动：owner/developer/admin2 原密码仍可登录、原令牌仍有效
+        for phone, token_key in (('13800001001', 'owner'), ('13800001002', 'developer'), ('13800001006', 'admin2')):
+            self.m.login_password(phone, 'Passw0rd!123')
+            self.assertTrue(self.m.user(self.tokens[token_key]))
+        self.assertEqual(self.m.row('SELECT status FROM users WHERE id=?', (self.dev,))['status'], 'active')
+        self.assertEqual(self.m.row('SELECT status FROM users WHERE id=?', (self.owner,))['status'], 'active')
+
+        # 正向：support 可强制下线普通用户；developer 可停用/启用/重置/下线 admin2；owner 可重置 developer（严格低于自己）
+        st, _, _ = self.http_req('POST', '/api/admin/session/revoke', role='support', body={'id': self.user})
+        self.assertEqual(st, 200)
+        st, _, _ = self.http_req('POST', '/api/admin/staff/status', role='developer', body={'id': admin2, 'status': 'disabled'})
+        self.assertEqual(st, 200)
+        st, _, _ = self.http_req('POST', '/api/admin/staff/status', role='developer', body={'id': admin2, 'status': 'active'})
+        self.assertEqual(st, 200)
+        st, _, raw = self.http_req('POST', '/api/admin/staff/password', role='developer', body={'id': admin2})
+        self.assertEqual(st, 200)
+        self.assertIn('password', json.loads(raw))
+        st, _, _ = self.http_req('POST', '/api/admin/session/revoke', role='developer', body={'id': admin2})
+        self.assertEqual(st, 200)
+        st, _, raw = self.http_req('POST', '/api/admin/staff/password', role='owner', body={'id': self.dev})
+        self.assertEqual(st, 200)
+        self.assertIn('password', json.loads(raw))
+
+        logs = [a['type'] for a in self.m.audit_log(self.admin, limit=200)]
+        for required in ('staff_password_reset', 'staff_disable', 'staff_enable', 'session_revoke'):
+            self.assertIn(required, logs)
+
+    def test_developer_cannot_create_owner_account(self):
+        """创建账号角色白名单不含 owner；管理员只能建客服；开发者可建管理员/开发者。"""
+        for role in ('developer', 'admin', 'owner'):
+            phone = {'developer': '13800001009', 'admin': '13800001010', 'owner': '13800001011'}[role]
+            st, _, _ = self.http_req('POST', '/api/admin/staff', role=role, body={
+                'phone': phone, 'password': 'Passw0rd!123', 'nickname': '越级所有者', 'role': 'owner'})
+            self.assertIn(st, (400, 403), f'{role} 不应能创建 owner')
+            self.assertIsNone(self.m.row('SELECT id FROM users WHERE phone=?', (phone,)), '被拒的 owner 账号不得落库')
+
+        st, _, raw = self.http_req('POST', '/api/admin/staff', role='developer', body={
+            'phone': '13800001012', 'password': 'Passw0rd!123', 'nickname': '新管理员', 'role': 'admin'})
+        self.assertEqual(st, 200, raw)
+        self.assertEqual(json.loads(raw)['role'], 'admin')
+        st, _, raw = self.http_req('POST', '/api/admin/staff', role='developer', body={
+            'phone': '13800001013', 'password': 'Passw0rd!123', 'nickname': '新开发者', 'role': 'developer'})
+        self.assertEqual(st, 200, raw)
+        self.assertEqual(json.loads(raw)['role'], 'developer')
+        st, _, _ = self.http_req('POST', '/api/admin/staff', role='admin', body={
+            'phone': '13800001014', 'password': 'Passw0rd!123', 'nickname': '越级管理员', 'role': 'admin'})
+        self.assertEqual(st, 403)
+        st, _, raw = self.http_req('POST', '/api/admin/staff', role='admin', body={
+            'phone': '13800001015', 'password': 'Passw0rd!123', 'nickname': '新客服', 'role': 'support'})
+        self.assertEqual(st, 200, raw)
+
+    def test_admin_analytics_requires_admin_role(self):
+        """运营分析接口仅限 admin/developer/owner；未登录 401，客服与普通用户 403。"""
+        st, _, _ = self.http_req('GET', '/api/admin/analytics', role=None)
+        self.assertEqual(st, 401)
+        for role in ('user', 'support'):
+            st, _, _ = self.http_req('GET', '/api/admin/analytics', role=role)
+            self.assertEqual(st, 403, f'{role} 不应读取运营分析')
+        for role in ('admin', 'developer', 'owner'):
+            st, _, raw = self.http_req('GET', '/api/admin/analytics', role=role)
+            self.assertEqual(st, 200, raw)
+            self.assertIn('overview', json.loads(raw))
+
+
 if __name__ == '__main__':
     unittest.main()

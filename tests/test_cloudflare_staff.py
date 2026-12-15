@@ -241,6 +241,21 @@ class StaffTests(CloudCase):
             friendship = restored.execute('SELECT requester,target,message,status FROM friendships').fetchone()
             self.assertEqual(friendship, (2, 3, '测试好友', 'accepted'))
 
+    async def test_backup_role_matrix_includes_owner(self):
+        """备份矩阵：owner/admin/developer 可备份并留痕；support/user 不可。"""
+        from app.cloudflare.crypto import session_digest
+        self.db.execute("INSERT INTO users(id,phone,nickname,role) VALUES(6,'u6@test.invalid','所有者','owner')")
+        self.db.execute('INSERT INTO sessions VALUES(?,?,?)', (session_digest('test-6'), 6, 9999999999))
+        self.db.commit()
+        for uid in (6, 1, 5):
+            with self.subTest(uid=uid):
+                r = await self.post('/api/backup', {}, uid=uid)
+                self.assertEqual(r.status, 200, r.body)
+                self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit WHERE type='backup' AND actor=?", (uid,)).fetchone()[0], 1)
+        for uid in (2, 4):
+            with self.subTest(uid=uid):
+                self.assertEqual((await self.post('/api/backup', {}, uid=uid)).status, 403)
+
     async def test_unknown_application_table_prevents_incomplete_backup(self):
         self.db.execute('CREATE TABLE future_records(id INTEGER PRIMARY KEY, body TEXT)')
         result = await self.post('/api/backup', {})

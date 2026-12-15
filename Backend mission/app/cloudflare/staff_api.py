@@ -610,7 +610,7 @@ class StaffApi:
     async def cf_staff_backup(self, request):
         uid, _ = await self.cf_staff_actor(request, admin=True)
         payload, manifest, media = await self.cf_staff_backup_archive(uid)
-        await self.cf_staff_commit(uid, 'SELECT 1', (), [self.cf_staff_audit(uid, 'backup', f'下载私密D1/R2备份（{media}个媒体）')], ('admin', 'developer'))
+        await self.cf_staff_commit(uid, 'SELECT 1', (), [self.cf_staff_audit(uid, 'backup', f'下载私密D1/R2备份（{media}个媒体）')], ('admin', 'developer', 'owner'))
         return Response(payload, headers={'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="huali-d1-r2-backup.zip"', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 
 

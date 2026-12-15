@@ -773,7 +773,7 @@ class GrowthService(ValidationMixin):
             pass
 
     def admin_analytics(self, staff_u):
-        self.staff(staff_u)
+        self.admin(staff_u)
         now = time.time()
         since7 = now - 7 * 86400
         total_users = self.row("SELECT COUNT(*) n FROM users WHERE status='active'")['n']
