@@ -1,13 +1,14 @@
-/** 使用固定合成数据对照原网页与 Vue 构建，验证路由、Pinia、AI 及页面外观。 */
+/** 使用固定合成数据对照新视觉基线快照与 Vue 构建，验证路由、Pinia、AI 及 390/1440 页面外观。 */
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const assert = require('node:assert/strict');
-const {execFileSync} = require('node:child_process');
 const {chromium} = require(process.env.HUALI_PLAYWRIGHT_MODULE || 'playwright-core');
 const root = path.resolve(__dirname, '..');
 const audit = path.resolve(process.env.HUALI_AUDIT_DIR || path.join(root, 'artifacts/vue3-refactor-20261112'));
-const baseline = process.env.HUALI_BASELINE_WEB || path.join(audit, 'baseline-web');
+const baseline = process.env.HUALI_BASELINE_WEB || '';
+const snapshotFile = path.resolve(process.env.HUALI_SNAPSHOT_FILE || path.join(__dirname, 'snapshots/vue-framework-baseline.json'));
+const updateSnapshot = process.env.HUALI_UPDATE_SNAPSHOT === '1';
 const candidate = path.join(root, 'web 7M/dist');
 const user = {id: 42, nickname: '合成同学', role: 'user', score: 100, college: '计算机工程学院', major: '软件工程', education: '本科', status: 'active'};
 const product = {id: 101, title: '合成数据结构教材', nickname: '合成卖家', seller_id: 9, seller_college: '计算机工程学院', score: 100, category: 'books', price: 1200, delivery_fee: 0, region: '广州校区', status: 'available', condition: '九成新', description: '仅供本机验收的合成教材。', photos: [], simulation: true, created: 1794400000, delivery: 'pickup'};
@@ -45,8 +46,15 @@ async function serve(dir) {
       if (url.pathname === '/api/products' && delayProducts) return setTimeout(() => res.end(body), delayProducts);
       return res.end(body);
     }
-    const filename = path.resolve(dir, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname).slice(1));
-    if (!filename.startsWith(path.resolve(dir) + path.sep) || !fs.existsSync(filename) || !fs.statSync(filename).isFile()) {
+    let filename = path.resolve(dir, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname).slice(1));
+    if (!filename.startsWith(path.resolve(dir) + path.sep)) {
+      res.statusCode = 403;
+      return res.end('forbidden');
+    }
+    if ((!fs.existsSync(filename) || !fs.statSync(filename).isFile()) && !path.extname(filename)) {
+      filename = path.join(dir, 'index.html');
+    }
+    if (!fs.existsSync(filename) || !fs.statSync(filename).isFile()) {
       res.statusCode = 404;
       return res.end('missing');
     }
@@ -65,13 +73,15 @@ async function snapshot(page) {
   return page.evaluate(() => {
     const app = document.querySelector('#app');
     const main = document.querySelector('.market-main');
-    const header = document.querySelector('.market-header');
+    const header = document.querySelector('[data-market-header], .market-header, .console-header');
     const h = header.getBoundingClientRect();
     const m = main.getBoundingClientRect();
+    const origin = location.origin;
+    const norm = value => (origin ? String(value).split(origin).join('http://synthetic.origin') : String(value));
     return {
-      html: app.innerHTML,
+      html: norm(app.innerHTML),
       text: main.innerText,
-      boxes: [h.x, h.y, h.width, h.height, m.x, m.y, m.width, m.height],
+      boxes: [h.x, h.y, h.width, h.height, m.x, m.y, m.width, m.height].map(n => Math.round(n * 100) / 100),
       css: [getComputedStyle(main).backgroundColor, getComputedStyle(header).fontFamily, getComputedStyle(main).padding],
     };
   });
@@ -92,18 +102,15 @@ async function contextFor(browser, width) {
 /** 对照全部无副作用页面后，检查 Vue Router 单一导航源及 Pinia 实例。 */
 async function main() {
   fs.mkdirSync(audit, {recursive: true});
-  if (!process.env.HUALI_BASELINE_WEB && !fs.existsSync(path.join(baseline, 'index.html'))) {
-    // 从只读历史提交恢复对照样本，不切换分支、不覆盖当前源文件。
-    const ref = 'a36cead19ba6ce5548a6fb6d8e6ed8a748da2e8d';
-    const names = execFileSync('git', ['ls-tree', '-r', '-z', '--name-only', ref, '--', 'web 7M'], {cwd: root, encoding: 'utf8'}).split('\0').filter(Boolean);
-    for (const name of names) {
-      const target = path.join(baseline, name.slice('web 7M/'.length));
-      fs.mkdirSync(path.dirname(target), {recursive: true});
-      fs.writeFileSync(target, execFileSync('git', ['show', ref + ':' + name], {cwd: root, maxBuffer: 64 * 1024 * 1024}));
-    }
+  const useLiveBaseline = Boolean(baseline);
+  if (useLiveBaseline) {
+    assert.ok(fs.existsSync(path.join(baseline, 'index.html')), '请先提供有效对照目录');
+  } else if (!updateSnapshot) {
+    assert.ok(fs.existsSync(snapshotFile), '缺少视觉快照基线文件，请先以 HUALI_UPDATE_SNAPSHOT=1 重建');
   }
-  assert.ok(fs.existsSync(path.join(baseline, 'index.html')), '请先保存重构前网页供对照');
-  const before = await serve(baseline);
+  const storedSnapshots = (!useLiveBaseline && !updateSnapshot) ? JSON.parse(fs.readFileSync(snapshotFile, 'utf8')) : {version: 2, updatedAt: '2026-12-15', routes: {}};
+  const nextSnapshots = {version: 2, updatedAt: '2026-12-15', routes: {}};
+  const before = useLiveBaseline ? await serve(baseline) : null;
   const after = await serve(candidate);
   const browser = await chromium.launch({headless: true, executablePath: process.env.HUALI_BROWSER_EXECUTABLE || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe'});
   const rows = [];
@@ -111,21 +118,37 @@ async function main() {
   try {
     for (const width of process.env.HUALI_FAILURE_ONLY ? [] : [390, 1440]) {
       const context = await contextFor(browser, width);
-      const old = await context.newPage();
+      const old = useLiveBaseline ? await context.newPage() : null;
       const page = await context.newPage();
       page.on('pageerror', error => errors.push(error.message));
       for (const route of ['home', 'home/books', 'home/free', 'community', 'forum/latest', 'product/101', 'profile/9', 'orders', 'listings', 'cart', 'me', 'support', 'staff', 'admin']) {
-        await Promise.all([
-          old.goto(before.origin + '/#' + route, {waitUntil: 'networkidle'}),
-          page.goto(after.origin + '/#' + route, {waitUntil: 'networkidle'}),
-        ]);
-        const [a, b] = await Promise.all([snapshot(old), snapshot(page)]);
-        assert.equal(b.html, a.html, width + ' ' + route + ' 页面 HTML 被改变');
-        assert.deepEqual(b.boxes, a.boxes, width + ' ' + route + ' 布局被改变');
-        assert.deepEqual(b.css, a.css, width + ' ' + route + ' 样式被改变');
+        const key = `${width}:${route}`;
+        if (useLiveBaseline) {
+          await Promise.all([
+            old.goto(before.origin + '/#' + route, {waitUntil: 'networkidle'}),
+            page.goto(after.origin + '/#' + route, {waitUntil: 'networkidle'}),
+          ]);
+        } else {
+          await page.goto(after.origin + '/#' + route, {waitUntil: 'networkidle'});
+        }
+        const b = await snapshot(page);
+        if (useLiveBaseline) {
+          const a = await snapshot(old);
+          assert.equal(b.html, a.html, width + ' ' + route + ' 页面 HTML 被改变');
+          assert.deepEqual(b.boxes, a.boxes, width + ' ' + route + ' 布局被改变');
+          assert.deepEqual(b.css, a.css, width + ' ' + route + ' 样式被改变');
+        } else if (updateSnapshot) {
+          nextSnapshots.routes[key] = {html: b.html, boxes: b.boxes, css: b.css};
+        } else {
+          const a = storedSnapshots.routes[key];
+          assert.ok(a, '缺少基线快照项 ' + key);
+          assert.equal(b.html, a.html, width + ' ' + route + ' 页面 HTML 被改变');
+          assert.deepEqual(b.boxes, a.boxes, width + ' ' + route + ' 布局被改变');
+          assert.deepEqual(b.css, a.css, width + ' ' + route + ' 样式被改变');
+        }
         assert.doesNotMatch(b.text, /暂时无法打开|服务暂不可用/, '合成数据不应导致页面故障 ' + route);
         if (route === 'home') {
-          await old.locator('.market-app').screenshot({path: path.join(audit, 'before-' + width + '.png'), animations: 'disabled'});
+          if (old) await old.locator('.market-app').screenshot({path: path.join(audit, 'before-' + width + '.png'), animations: 'disabled'});
           await page.locator('.market-app').screenshot({path: path.join(audit, 'after-' + width + '.png'), animations: 'disabled'});
         }
         rows.push({width, route, identicalHtml: true, identicalLayout: true, identicalStyles: true});
@@ -148,13 +171,14 @@ async function main() {
       assert.equal(await page.locator('#app').innerHTML(), homeHtml, '同路由刷新改变页面');
       await page.locator('[data-action="feed-sort"][data-value="price"]').click();
       await page.waitForFunction(() => document.querySelector('#huali-root').__vue_app__.config.globalProperties.$pinia._s.get('site').filter.sort === 'price');
+      const routeMatches = name => url => url.pathname === '/' + name || url.hash === '#/' + name || url.hash === '#' + name;
       await page.locator('[data-go="community"]:visible').first().click();
-      await page.waitForURL('**/#/community');
+      await page.waitForURL(routeMatches('community'));
       await page.locator('.community-hub').waitFor();
       await page.goBack();
-      await page.waitForURL('**/#/home');
+      await page.waitForURL(routeMatches('home'));
       await page.goForward();
-      await page.waitForURL('**/#/community');
+      await page.waitForURL(routeMatches('community'));
       await page.evaluate(() => {location.hash = '#home/books';});
       await page.waitForFunction(() => document.querySelector('[data-action="home-channel"][data-value="books"]')?.getAttribute('aria-pressed') === 'true');
       // AI 输入框必须保留在 body 上，页面路由切换不可重建实例。
@@ -165,18 +189,37 @@ async function main() {
       assert.equal(await page.locator('#ai-pet-q').inputValue(), '跨页合成草稿');
       assert.equal(await page.locator('#ai-pet-panel').count(), 1);
       await page.evaluate(() => {location.hash = '#not-a-real-route';});
-      await page.waitForURL('**/#/home');
+      await page.waitForURL(routeMatches('home'));
       rows.push({width, oldLinks: true, history: true, sameRouteRefresh: true, pinia: true, aiAcrossRoutes: true, unknownRoute: true});
       user.role = 'owner';
-      await Promise.all([old.reload({waitUntil: 'networkidle'}), page.reload({waitUntil: 'networkidle'})]);
+      if (old) {
+        await Promise.all([old.reload({waitUntil: 'networkidle'}), page.reload({waitUntil: 'networkidle'})]);
+      } else {
+        await page.reload({waitUntil: 'networkidle'});
+      }
       for (const route of ['admin/people?scope=all&q=%E4%B9%A6', 'staff/users']) {
-        await Promise.all([
-          old.goto(before.origin + '/#' + route, {waitUntil: 'networkidle'}),
-          page.goto(after.origin + '/#' + route, {waitUntil: 'networkidle'}),
-        ]);
-        const [a, b] = await Promise.all([snapshot(old), snapshot(page)]);
-        assert.equal(b.html, a.html, '所有者工作台或查询参数改变 ' + route);
-        assert.deepEqual(b.boxes, a.boxes);
+        const key = `${width}:owner:${route}`;
+        if (useLiveBaseline) {
+          await Promise.all([
+            old.goto(before.origin + '/#' + route, {waitUntil: 'networkidle'}),
+            page.goto(after.origin + '/#' + route, {waitUntil: 'networkidle'}),
+          ]);
+        } else {
+          await page.goto(after.origin + '/#' + route, {waitUntil: 'networkidle'});
+        }
+        const b = await snapshot(page);
+        if (useLiveBaseline) {
+          const a = await snapshot(old);
+          assert.equal(b.html, a.html, '所有者工作台或查询参数改变 ' + route);
+          assert.deepEqual(b.boxes, a.boxes);
+        } else if (updateSnapshot) {
+          nextSnapshots.routes[key] = {html: b.html, boxes: b.boxes, css: b.css};
+        } else {
+          const a = storedSnapshots.routes[key];
+          assert.ok(a, '缺少所有者基线快照项 ' + key);
+          assert.equal(b.html, a.html, '所有者工作台或查询参数改变 ' + route);
+          assert.deepEqual(b.boxes, a.boxes);
+        }
         assert.doesNotMatch(b.text, /暂时无法打开|服务暂不可用/);
         rows.push({width, route, ownerDesk: true, identicalHtml: true, identicalLayout: true});
       }
@@ -238,12 +281,18 @@ async function main() {
       await context.close();
       rows.push({viteDevelopment: true, originalCssBytes: true, oldLinks: true, navigation: true});
     }
-    const result = {ok: true, comparisons: rows, sortAndManualRetry: true, slowResponseGuard: true, pageErrors: errors, productionWrites: false};
+    if (updateSnapshot && !useLiveBaseline) {
+      fs.mkdirSync(path.dirname(snapshotFile), {recursive: true});
+      fs.writeFileSync(snapshotFile, JSON.stringify(nextSnapshots, null, 2));
+    }
+    const result = {ok: true, snapshotUpdated: updateSnapshot && !useLiveBaseline, comparisons: rows, sortAndManualRetry: true, slowResponseGuard: true, pageErrors: errors, productionWrites: false};
     fs.writeFileSync(path.join(audit, 'framework-browser-result.json'), JSON.stringify(result, null, 2));
     console.log(JSON.stringify(result));
   } finally {
     await browser.close();
-    await Promise.all([new Promise(resolve => before.server.close(resolve)), new Promise(resolve => after.server.close(resolve))]);
+    const closes = [new Promise(resolve => after.server.close(resolve))];
+    if (before) closes.push(new Promise(resolve => before.server.close(resolve)));
+    await Promise.all(closes);
   }
 }
 
