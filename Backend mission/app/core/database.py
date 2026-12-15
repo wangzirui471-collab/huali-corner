@@ -425,15 +425,33 @@ class Store:
         else:
             with self.connect() as c:
                 c.executescript(MYSQL_SCHEMA)
-                # CREATE TABLE IF NOT EXISTS 不会给已存在的表补列，老 MySQL 库要单独 ALTER。
-                # MySQL 没有 ADD COLUMN IF NOT EXISTS，重复执行靠异常兜住（列已存在即视为完成）。
-                for ddl in ('ALTER TABLE comments ADD COLUMN removed INT DEFAULT 0',
-                            "ALTER TABLE users ADD COLUMN grade VARCHAR(16) NOT NULL DEFAULT ''",):
-                    try:
-                        c.execute(ddl)
-                    except Exception:
-                        pass
+                # CREATE TABLE IF NOT EXISTS 不会给已存在的表补列；老 MySQL 库先查元数据再幂等补列，
+                # 仅在并发启动时放行 MySQL 错误码 1060（字段已存在），其余权限/锁/断连错误一律向上抛错。
+                for table, column, ddl in (
+                    ('comments', 'removed', 'ALTER TABLE comments ADD COLUMN removed INT DEFAULT 0'),
+                    ('users', 'grade', "ALTER TABLE users ADD COLUMN grade VARCHAR(16) NOT NULL DEFAULT ''"),
+                ):
+                    self._ensure_mysql_column(c, table, column, ddl)
                 c.execute("INSERT IGNORE INTO rooms(id,kind,name) VALUES(1,'general','广州校区总聊')")
+
+    @staticmethod
+    def _ensure_mysql_column(c, table, column, ddl):
+        import sys
+        exists = c.execute(
+            'SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=? AND COLUMN_NAME=?',
+            (table, column),
+        ).fetchone()
+        if exists:
+            return False
+        try:
+            c.execute(ddl)
+            return True
+        except Exception as err:
+            code = getattr(err, 'args', (None,))[0]
+            if code == 1060:
+                return False
+            print(f'[database.init] MySQL 补列失败 table={table} column={column} code={code}: {err}', file=sys.stderr)
+            raise
 
     @contextmanager
     def tx(self):

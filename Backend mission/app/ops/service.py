@@ -17,7 +17,14 @@ class OpsService(ValidationMixin):
         return result
 
     def backup(self,u):
-        self.staff(u);return self._backup()
+        self.admin(u)
+        path = self._backup()
+        with self.tx() as c:
+            c.execute(
+                'INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',
+                (u, u, 'ops_backup', f'触发手动数据归档：{Path(path).name}', time.time()),
+            )
+        return path
 
     _dump_lock = threading.Lock()
 

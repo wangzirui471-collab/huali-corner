@@ -523,7 +523,7 @@ class CampusEcoService(ValidationMixin):
 
     # --- 8. 反欺诈风控雷达 + 经营可视化大屏 + 节日自动排期（#14、#20） -----
     def risk_radar(self, staff_u):
-        self.staff(staff_u)
+        self.admin(staff_u)
         now = time.time()
         day1 = now - 86400
         day30 = now - 30 * 86400
@@ -588,6 +588,11 @@ class CampusEcoService(ValidationMixin):
             })
         with self.tx() as c:
             self._set_setting_json(c, 'campaign_schedules', clean)
+            enabled_cnt = sum(1 for item in clean if item.get('enabled'))
+            c.execute(
+                'INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',
+                (staff_u, staff_u, 'campaign_schedule_update', f'更新节日专题排期：共 {len(clean)} 条，启用 {enabled_cnt} 条', time.time()),
+            )
         return clean
 
     def active_scheduled_campaign(self):
@@ -606,7 +611,7 @@ class CampusEcoService(ValidationMixin):
         return None
 
     def admin_dashboard_metrics(self, staff_u):
-        self.staff(staff_u)
+        self.admin(staff_u)
         now = time.time()
         # 近 7 天每日上架与互动趋势
         days = []

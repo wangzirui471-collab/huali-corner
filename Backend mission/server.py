@@ -31,7 +31,7 @@ class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup();self.connection.settimeout(20)
     def log_message(self,*args):pass
-    def respond(self,data,status=200,kind='application/json; charset=utf-8',cache='no-store',etag=None,head_only=False):
+    def respond(self,data,status=200,kind='application/json; charset=utf-8',cache='no-store',etag=None,head_only=False,extra_headers=None):
         body=json.dumps(data,ensure_ascii=False,default=_json_number).encode() if kind.startswith('application/json') else data
         if etag and status==200 and self.headers.get('If-None-Match','').strip()==etag:
             self.send_response(304);self.send_header('Cache-Control',cache);self.send_header('ETag',etag)
@@ -40,6 +40,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(body)))
         self.send_header('Cache-Control',cache);self.send_header('X-Content-Type-Options','nosniff');self.send_header('X-Frame-Options','DENY')
         if etag:self.send_header('ETag',etag)
+        if extra_headers:
+            for k,v in extra_headers.items():self.send_header(k,v)
         self.send_header('Referrer-Policy','same-origin');self.send_header('Permissions-Policy','camera=(), microphone=(), geolocation=()')
         self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'")
         self.end_headers()
@@ -334,7 +336,9 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/admin/export-report' and method=='GET':
                 kind=query.get('type','summary')
                 body=m.export_admin_report_csv(u,kind)
-                return self.respond(body,kind='text/csv; charset=utf-8')
+                safe_kind=kind if kind in ('orders','staff','colleges','summary') else 'summary'
+                return self.respond(body,kind='text/csv; charset=utf-8',cache='no-store',
+                                    extra_headers={'Content-Disposition':f'attachment; filename="zhuanjiao-report-{safe_kind}.csv"'})
             if p=='/api/staff/products/batch-moderate' and method=='POST':return self.respond(m.batch_moderate_products(u,data.get('ids',[]),data.get('action',''),data.get('reason','')))
             if p=='/api/admin/bulletins' and method in ('GET','POST'):
                 return self.respond(m.bulletin_board(u,data if method=='POST' else None))
@@ -442,7 +446,9 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/moderate' and method=='POST':return self.respond(m.moderate(u,data))
             if p=='/api/nominate' and method=='POST':return self.respond(m.nominate(u,data))
             if p=='/api/admin':
-                m.staff(u);return self.respond({'users':m.rows('SELECT id,nickname,college,score,role,status FROM users'),'audit':m.audit_log(u,limit=100),'nominations':m.rows('SELECT n.*,u.nickname,r.name FROM nominations n JOIN users u ON u.id=n.user_id JOIN rooms r ON r.id=n.room_id')})
+                m.staff(u)
+                audit_rows=m.audit_log(u,limit=100) if m.is_admin(u) else []
+                return self.respond({'users':m.rows('SELECT id,nickname,college,score,role,status FROM users'),'audit':audit_rows,'nominations':m.rows('SELECT n.*,u.nickname,r.name FROM nominations n JOIN users u ON u.id=n.user_id JOIN rooms r ON r.id=n.room_id')})
             if p=='/api/audit' and method=='GET':
                 return self.respond(m.audit_log(u,kind=query.get('type',''),actor=query.get('actor'),
                                                 since=query.get('since'),until=query.get('until'),
@@ -450,10 +456,12 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/audit/export' and method=='GET':
                 body=m.audit_csv(u,kind=query.get('type',''),actor=query.get('actor'),
                                  since=query.get('since'),until=query.get('until'))
-                return self.respond(body,kind='text/csv; charset=utf-8')
+                return self.respond(body,kind='text/csv; charset=utf-8',cache='no-store',
+                                    extra_headers={'Content-Disposition':'attachment; filename="zhuanjiao-audit.csv"'})
             if p=='/api/admin/staff' and method=='GET':return self.respond(m.staff_accounts(u))
-            # 全量注册账号（管理员/开发者）：用于把普通同学提成客服、查某人有没有注册。
+            # 全量注册账号（管理员/开发者）：默认脱敏手机号，显式查看完整手机号须走审计接口。
             if p=='/api/admin/accounts' and method=='GET':return self.respond(m.all_accounts(u,query.get('q','')))
+            if p=='/api/admin/account/phone' and method=='POST':return self.respond(m.reveal_account_phone(u,int(data['id']),data.get('reason','')))
             if p=='/api/admin/staff' and method=='POST':return self.respond(m.create_staff(u,data))
             if p=='/api/admin/staff/status' and method=='POST':return self.respond(m.set_staff_status(u,int(data['id']),data.get('status')))
             if p=='/api/admin/staff/password' and method=='POST':return self.respond(m.reset_staff_password(u,int(data['id'])))

@@ -86,8 +86,8 @@ class ContentRemovalTests(unittest.TestCase):
         self.m.content_action(self.sup, 'comment', self.comment, 'remove', '泄露他人隐私')
         notes = self.m.notifications(self.user)['items']
         self.assertTrue(any(n['kind'] == 'content_removed' for n in notes), notes[:2])
-        logs = [a for a in self.m.audit_log(self.sup, limit=50) if a['type'] == 'content_remove']
-        self.assertTrue(logs)
+        logs = [a for a in self.m.audit_log(self.admin, limit=50) if a['type'] == 'content_remove']
+        self.assertTrue(any(a['actor'] == self.sup for a in logs))
 
     def test_restore_puts_it_back(self):
         self.m.content_action(self.sup, 'comment', self.comment, 'remove', '误判')

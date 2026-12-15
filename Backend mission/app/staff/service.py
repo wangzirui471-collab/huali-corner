@@ -21,7 +21,7 @@ STAFF_ROLES = ('support', 'admin', 'developer', 'owner')
 class StaffService(ValidationMixin):
 
     def staff_accounts(self, u):
-        """运营账号清单。只有管理员能看——客服不需要知道还有谁在后台。"""
+        """运营账号清单。仅管理员及以上可看，手机号默认在服务端脱敏，绝不直发 11 位明文。"""
         self.admin(u)
         now = time.time()
         rows = self.rows(
@@ -30,21 +30,14 @@ class StaffService(ValidationMixin):
                FROM users u WHERE u.role IN ('support','admin','developer','owner') ORDER BY u.role DESC, u.id""",
             (now,))
         for r in rows:
+            r['phone'] = self.mask_phone(r['phone'])
+            r['phone_masked'] = True
             r['role_name'] = ROLE_NAMES.get(r['role'], r['role'])
             r['online'] = bool(r['sessions'])
         return rows
 
     def all_accounts(self, u, q=''):
-        """全量账号清单：所有注册用户，不只运营账号。
-
-        与 staff_accounts 的分工：
-          - staff_accounts 管「平台自己人」（客服/管理员/开发者），带停用、
-            重置密码这些运营动作；
-          - all_accounts 给的是**所有注册账号**，包括从没进过后台的普通用户，
-            用途是「把某位同学提成客服」「查这个人注册没有」。
-        默认按 id 倒序取最近 300 个；q 支持昵称/手机号模糊匹配。
-        校园场景下几百个账号，搜索比翻页快，所以不做分页。
-        """
+        """全量账号清单：所有注册用户，支持按昵称或手机号检索，但返回结果服务端默认脱敏手机号。"""
         self.admin(u)
         now = time.time()
         needle = str(q or '').strip()
@@ -57,9 +50,32 @@ class StaffService(ValidationMixin):
                ORDER BY u.id DESC LIMIT 300""",
             (now, needle, kw, kw))
         for r in rows:
+            r['phone'] = self.mask_phone(r['phone'])
+            r['phone_masked'] = True
             r['role_name'] = ROLE_NAMES.get(r['role'], r['role'])
             r['online'] = bool(r['sessions'])
         return rows
+
+    def reveal_account_phone(self, u, target, reason=''):
+        """显式查看完整手机号（高敏操作）：仅管理员及以上可调用，强制落库敏感查看审计日志。"""
+        self.admin(u)
+        target = int(target)
+        row = self.row('SELECT id,phone,nickname,role FROM users WHERE id=?', (target,))
+        self.require(row, '账号不存在', 404)
+        note = str(reason or '').strip()[:120] or '后台核验查看完整联系方式'
+        masked = self.mask_phone(row['phone'])
+        with self.tx() as c:
+            c.execute(
+                'INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',
+                (u, target, 'sensitive_phone_view', f'查看完整手机号（{masked}）：{note}', time.time()),
+            )
+        return {
+            'id': row['id'],
+            'nickname': row['nickname'],
+            'phone': row['phone'],
+            'masked_phone': masked,
+            'audited': True,
+        }
 
     def create_staff(self, u, d):
         """新建客服或管理员账号。

@@ -260,10 +260,14 @@ class PlatformProService(OperationsDesk):
         self.admin(u)
         self.require(kind in ('orders','staff','colleges','summary'),'报表类型无效')
         def safe_cell(v):
-            return "'"+v if v.lstrip().startswith(('=','+','-','@')) else v
+            if type(v) in (int, float):
+                return v
+            text = self.redact_pii('' if v is None else str(v))
+            return "'" + text if (text.startswith(('=', '+', '-', '@', '\t', '\r')) or text.lstrip().startswith(('=', '+', '-', '@'))) else text
         buf = io.StringIO()
         buf.write('\ufeff')  # UTF-8 BOM，确保中文 Excel 打开零乱码
         w = csv.writer(buf)
+        exported_rows = 0
         if kind == 'orders':
             w.writerow(['订单号', '状态', '买家编号', '卖家编号', '交付方式', '商品数量', '成交金额(元)', '创建时间'])
             rows = self.rows('SELECT id,status,buyer_id,seller_id,delivery,items,total,created FROM orders ORDER BY id DESC LIMIT 2000')
@@ -273,10 +277,11 @@ class PlatformProService(OperationsDesk):
                 except Exception:
                     cnt = 1
                 w.writerow([
-                    r['id'], r['status'], r['buyer_id'], r['seller_id'], r['delivery'], cnt,
+                    r['id'], safe_cell(r['status']), r['buyer_id'], r['seller_id'], safe_cell(r['delivery']), cnt,
                     f"{int(r['total'] or 0)/100:.2f}",
                     time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(float(r['created'] or 0))),
                 ])
+                exported_rows += 1
         elif kind == 'colleges':
             w.writerow(['学院', '注册同学数', '在售好物数', '已成交件数', '估算减碳(千克)'])
             users = self.rows("SELECT id, college FROM users WHERE status='active'")
@@ -294,6 +299,7 @@ class PlatformProService(OperationsDesk):
                     st['sold'] += 1
             for col, st in sorted(by_col.items(), key=lambda kv: (-kv[1]['sold'], -kv[1]['avail'])):
                 w.writerow([safe_cell(col), st['users'], st['avail'], st['sold'], f"{st['sold']*2.4:.1f}"])
+                exported_rows += 1
         elif kind == 'staff':
             w.writerow(['客服/管理员编号', '昵称', '角色', '近30天审计处置数', '已解决工单数'])
             since = time.time() - 30 * 86400
@@ -301,7 +307,8 @@ class PlatformProService(OperationsDesk):
             for op in ops:
                 act_n = self.row('SELECT COUNT(*) n FROM audit WHERE actor=? AND created>=?', (op['id'], since))['n']
                 tkt_n = self.row("SELECT COUNT(*) n FROM tickets WHERE status='resolved' AND assignee=?", (op['id'],))['n']
-                w.writerow([op['id'], safe_cell(op['nickname']), op['role'], act_n, tkt_n])
+                w.writerow([op['id'], safe_cell(op['nickname']), safe_cell(op['role']), act_n, tkt_n])
+                exported_rows += 1
         else:
             w.writerow(['指标项', '数值', '统计时间'])
             now_s = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime())
@@ -311,12 +318,22 @@ class PlatformProService(OperationsDesk):
             o_cnt = self.row('SELECT COUNT(*) n FROM orders')['n']
             o_sum = self.row("SELECT COALESCE(SUM(total),0) s FROM orders WHERE status IN ('paid','awaiting_handover','awaiting_receipt','completed')")['s']
             t_open = self.row("SELECT COUNT(*) n FROM tickets WHERE status<>'resolved'")['n']
-            w.writerow(['活跃注册同学数', u_cnt, now_s])
-            w.writerow(['当前在售好物数', p_avail, now_s])
-            w.writerow(['累计已出好物数', p_sold, now_s])
-            w.writerow(['累计订单总数', o_cnt, now_s])
-            w.writerow(['累计有效成交额(元)', f'{int(o_sum or 0)/100:.2f}', now_s])
-            w.writerow(['待处理售后/举报工单', t_open, now_s])
+            summary_rows = [
+                ['活跃注册同学数', u_cnt, now_s],
+                ['当前在售好物数', p_avail, now_s],
+                ['累计已出好物数', p_sold, now_s],
+                ['累计订单总数', o_cnt, now_s],
+                ['累计有效成交额(元)', f'{int(o_sum or 0)/100:.2f}', now_s],
+                ['待处理售后/举报工单', t_open, now_s],
+            ]
+            for srow in summary_rows:
+                w.writerow([safe_cell(srow[0]), srow[1], srow[2]])
+                exported_rows += 1
+        with self.tx() as c:
+            c.execute(
+                'INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',
+                (u, u, 'ops_report_export', f'导出运营报表（{kind}），共 {exported_rows} 行', time.time()),
+            )
         return buf.getvalue().encode('utf-8')
 
     def batch_moderate_products(self, u, ids, action, reason=''):
@@ -373,29 +390,35 @@ class PlatformProService(OperationsDesk):
     def ops_cleanup_storage(self,u):
         self.admin(u)
         _, orphan = self._storage_inventory()
-        removed = freed = 0
+        removed = freed = skipped = 0
         for path,size in orphan:
             try:
                 path.unlink()
                 removed += 1
                 freed += size
             except OSError:
+                skipped += 1
                 continue
         now = time.time()
+        freed_mb = round(freed/1024**2, 2)
+        expired_settings = 0
         with self.tx() as c:
             expired = c.execute('DELETE FROM sessions WHERE expires<?',(now,)).rowcount
             for prefix in ('trash:', 'campus_email_code:'):
                 for row in c.execute('SELECT key,value FROM settings WHERE key LIKE ?',(prefix+'%',)).fetchall():
                     if json.loads(row['value'])['expires_at'] <= now:
                         c.execute('DELETE FROM settings WHERE key=? AND value=?',(row['key'],row['value']))
+                        expired_settings += 1
             c.execute('INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',
-                      (u,u,'ops_cleanup',f'清理残留图片 {removed} 个、过期会话 {expired} 条',now))
-        return {'ok':True,'removed_files':removed,'freed_mb':round(freed/1024**2,2),'expired_sessions':expired}
+                      (u,u,'ops_cleanup',f'清理残留图片 {removed} 个（释放 {freed_mb} MB，跳过 {skipped} 个）、过期会话 {expired} 条、过期临时项 {expired_settings} 条',now))
+        return {'ok':True,'removed_files':removed,'freed_mb':freed_mb,'skipped_files':skipped,'expired_sessions':expired,'expired_settings':expired_settings}
 
     def ops_send_alert_test(self, u, to_email=''):
+        import smtplib, sys
         self.admin(u)
         health = self.ops_health_overview(u)
         target = str(to_email or os.environ.get('HUALI_ALERT_EMAIL') or '').strip()
+        masked_target = self.mask_phone(target) if target else '未配置告警邮箱'
         summary = (
             f"华立转角运维健康巡检报告\n"
             f"磁盘使用率：{health['disk_percent']}%（剩余 {health['disk_free_gb']}GB）\n"
@@ -406,12 +429,18 @@ class PlatformProService(OperationsDesk):
         if target and hasattr(self, 'send_smtp_email'):
             try:
                 sent = bool(self.send_smtp_email(target, '【华立转角】运维巡检健康报告', summary))
-            except Exception:
+            except (OSError, ValueError, RuntimeError, smtplib.SMTPException) as err:
+                print(f'[ops_alert_test] 邮件发送失败（目标 {masked_target}）：{err.__class__.__name__}', file=sys.stderr)
                 sent = False
+        with self.tx() as c:
+            c.execute(
+                'INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',
+                (u, u, 'ops_alert_test', f'触发运维巡检提醒测试，目标 {masked_target}，发信{"成功" if sent else "未发出"}', time.time()),
+            )
         return {
             'ok': True,
             'sent': sent,
-            'target': target or '未配置告警邮箱',
+            'target': masked_target,
             'summary': summary,
             'message': '巡检邮件已发送，请查收邮箱' if sent else '已生成健康巡检报告（配置发信环境变量与告警邮箱后可自动发送站外邮件）',
         }

@@ -184,16 +184,18 @@ class SellerBulkTests(DeskTestCase):
 
 class AuditScopeTests(DeskTestCase):
 
-    def test_support_sees_only_own_actions(self):
-        # 客服做一件会留痕的事：下架一件在售商品（客服有此权限）。
+    def test_support_and_user_cannot_access_audit(self):
+        """操作审计已收紧为仅管理员/开发者/所有者访问，严禁客服与普通用户越权调用。"""
         self.m.moderate_product(self.support, self.product(self.user, '导流卡'), 'delist', '整店导流')
-        # 管理员再做一件。
         self.m.set_staff_status(self.admin, self.support, 'disabled')
         self.m.set_staff_status(self.admin, self.support, 'active')
-        support_view = self.m.audit_log(self.support, limit=200)
-        self.assertTrue(support_view, '客服应当能看到自己经手的记录')
-        self.assertEqual({a['actor'] for a in support_view}, {self.support},
-                         '客服不该看到同事或管理员的动作')
+        for uid in (self.support, self.user):
+            with self.assertRaises(DomainError) as ctx:
+                self.m.audit_log(uid, limit=200)
+            self.assertEqual(ctx.exception.status, 403)
+            with self.assertRaises(DomainError) as ctx2:
+                self.m.audit_csv(uid)
+            self.assertEqual(ctx2.exception.status, 403)
 
     def test_admin_sees_everyone_and_can_filter(self):
         # 两个角色各留一条痕：客服下架商品，管理员查档案（档案现已仅 admin/developer 可查）。

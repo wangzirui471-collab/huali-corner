@@ -1067,6 +1067,11 @@ class GrowthService(ValidationMixin):
             gaps = {}
         with self.tx() as c:
             self._set_setting_json(c, 'search_gaps', gaps)
+            note = f'清除缺口热词「{kw[:30]}」' if kw else '全量清空供需缺口热词榜'
+            c.execute(
+                'INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',
+                (staff_u, staff_u, 'search_gap_clear', note, time.time()),
+            )
         return {'ok': True}
 
     def get_notify_prefs(self, u):

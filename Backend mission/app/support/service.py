@@ -662,20 +662,11 @@ class SupportService(ValidationMixin):
         return self.credit_badge(target)
 
     def audit_log(self,u,kind='',actor=None,since=None,until=None,limit=200):
-        """审计查询。
-
-        可见范围是分权的最后一块：**客服只能看自己经手的记录**。
-        理由是最小必要——客服需要复核「我昨天那单是怎么处理的」，
-        但不需要看到同事和管理员的全部动作，尤其不该看到指向自己的处置记录。
-        管理员可以按操作人筛，用于回答「这个客服上个月做了什么」。
-        """
-        self.staff(u)
-        role=self.profile(u)['role']
+        """操作审计查询：严格限定管理员、开发者与平台所有者访问，严禁客服与普通用户越权调用。"""
+        self.admin(u)
         limit=max(1,min(int(limit or 200),1000))
         where,args=[],[]
-        if role not in ('admin','developer'):
-            where.append('a.actor=?');args.append(u)
-        elif actor:
+        if actor:
             where.append('a.actor=?');args.append(int(actor))
         if kind:
             where.append('a.type=?');args.append(str(kind))
@@ -689,32 +680,50 @@ class SupportService(ValidationMixin):
         sql+=' ORDER BY a.id DESC LIMIT ?';args.append(limit)
         return self.rows(sql,tuple(args))
 
+    @classmethod
+    def redact_pii(cls,value):
+        """对导出文本中的 11 位大陆手机号与邮箱做二次正则脱敏兜底。"""
+        import re
+        text='' if value is None else str(value)
+        text=re.sub(r'(?<!\d)(1[3-9]\d{9})(?!\d)',lambda m:cls.mask_phone(m.group(1)),text)
+        text=re.sub(r'([A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]+\.[A-Za-z]{2,})',lambda m:cls.mask_phone(m.group(1)),text)
+        return text
+
     @staticmethod
     def _csv_cell(value):
         """CSV 单元格转义。
 
-        加 BOM 只解决中文乱码；理由/昵称里以 = + - @ 开头的文本会被 Excel/WPS
-        当成公式执行（CSV 注入）。需求 11.2 要求「公式注入防护」，这里统一前置
-        单引号，和线上 Cloudflare 侧 cf_staff_export 的 safe() 保持同一口径。
+        加 BOM 只解决中文乱码；理由/昵称里以 = + - @ 或前导制表符/回车开头的文本会被 Excel/WPS
+        当成公式执行（CSV 注入）。这里统一前置单引号，同时防御前导空白绕过。
         """
         if type(value) in (int,float):return value
         text='' if value is None else str(value)
-        return "'"+text if text.startswith(('=','+','-','@','\t','\r')) else text
+        return "'"+text if (text.startswith(('=','+','-','@','\t','\r')) or text.lstrip().startswith(('=','+','-','@'))) else text
 
     def audit_csv(self,u,**kw):
-        """导出 CSV。加 BOM（否则 Excel 打开中文是乱码）+ 公式注入防护。"""
-        import csv, io
+        """导出审计 CSV：仅管理员及以上可导，自动记录导出审计并对理由字段二次脱敏。"""
+        import csv, io, datetime
+        self.admin(u)
         rows=self.audit_log(u,limit=1000,**kw)
+        summary_parts=[]
+        if kw.get('kind'):summary_parts.append(f"类型={kw['kind']}")
+        if kw.get('actor'):summary_parts.append(f"操作人={kw['actor']}")
+        if kw.get('since'):summary_parts.append(f"起始={kw['since']}")
+        if kw.get('until'):summary_parts.append(f"截止={kw['until']}")
+        filter_note='、'.join(summary_parts) if summary_parts else '全量筛选'
+        with self.tx() as c:
+            c.execute('INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',
+                      (u,u,'audit_export',f'导出审计流水（{filter_note}），共 {len(rows)} 条',time.time()))
         buffer=io.StringIO(newline='')
         writer=csv.writer(buffer)
         writer.writerow(['编号','时间','操作人','操作人昵称','类型','对象用户','分值','理由','工单'])
-        import datetime
         for r in rows:
             stamp=datetime.datetime.fromtimestamp(r['created']).strftime('%Y-%m-%d %H:%M:%S') if r['created'] else ''
+            safe_reason=self.redact_pii(r['reason'] or '')
             writer.writerow([self._csv_cell(r['id']),self._csv_cell(stamp),self._csv_cell(r['actor']),
                              self._csv_cell(r.get('actor_name') or ''),self._csv_cell(r['type']),
                              self._csv_cell(r['target'] or ''),self._csv_cell(r['delta'] if r['delta'] is not None else ''),
-                             self._csv_cell(r['reason'] or ''),self._csv_cell(r['ticket_id'] or '')])
+                             self._csv_cell(safe_reason),self._csv_cell(r['ticket_id'] or '')])
         return ('\ufeff'+buffer.getvalue()).encode('utf-8')
 
     @staticmethod
