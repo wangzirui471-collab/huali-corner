@@ -1,5 +1,5 @@
 'use strict';
-// 主站旗舰视觉互动引擎：深空极光牵星画布、引力蓄力爆发、盲袋物理粒子秀、3D 镜面倾角与磁吸按键
+// 视觉动效组件：深邃星空零依赖原生 Canvas 背景引擎、首页盲袋托盘、轻量微交互
 
 import { e } from '../core/dom.js';
 import { api } from '../core/http.js';
@@ -14,13 +14,13 @@ const CATEGORY_NAMES = {
 };
 
 const FALLBACK_LOOT = [
-  { href: '/home/books', tag: '好物频道', title: '二手教材与学霸笔记', priceText: '去逛逛 ↗', accent: '#ffc278', go: 'home/books' },
-  { href: '/home/electronics', tag: '好物频道', title: '校园数码与蓝牙耳机', priceText: '去逛逛 ↗', accent: '#ff9658', go: 'home/electronics' },
-  { href: '/home/living', tag: '好物频道', title: '宿舍台灯与收纳好物', priceText: '去逛逛 ↗', accent: '#ffd98e', go: 'home/living' },
-  { href: '/home/sports', tag: '好物频道', title: '球拍跑鞋与运动装备', priceText: '去逛逛 ↗', accent: '#9af5ce', go: 'home/sports' },
+  { href: '/home/books', tag: '好物频道', title: '二手教材与学霸笔记', priceText: '去逛逛 ↗', accent: '#94A3B8', go: 'home/books' },
+  { href: '/home/electronics', tag: '好物频道', title: '校园数码与蓝牙耳机', priceText: '去逛逛 ↗', accent: '#64748B', go: 'home/electronics' },
+  { href: '/home/living', tag: '好物频道', title: '宿舍台灯与收纳好物', priceText: '去逛逛 ↗', accent: '#CBD5E1', go: 'home/living' },
+  { href: '/home/sports', tag: '好物频道', title: '球拍跑鞋与运动装备', priceText: '去逛逛 ↗', accent: '#94A3B8', go: 'home/sports' },
 ];
 
-const LOOT_ACCENTS = ['#ffc278', '#ff9658', '#ffd98e', '#9af5ce'];
+const LOOT_ACCENTS = ['#94A3B8', '#64748B', '#CBD5E1', '#94A3B8'];
 
 function prefersReducedMotion() {
   if (typeof document !== 'undefined' && document.documentElement?.getAttribute('data-motion') === 'calm') {
@@ -44,50 +44,23 @@ function drawFourPointStar(ctx, x, y, r) {
   ctx.fill();
 }
 
-function drawBanana(ctx, scale) {
-  ctx.save();
-  ctx.scale(scale, scale);
-  ctx.fillStyle = '#ffe24c';
-  ctx.strokeStyle = '#2d1c12';
-  ctx.lineWidth = 2.2;
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.moveTo(-13, -4);
-  ctx.quadraticCurveTo(0, 12, 14, -4);
-  ctx.quadraticCurveTo(15, -1, 12, 4);
-  ctx.quadraticCurveTo(0, 18, -12, 4);
-  ctx.quadraticCurveTo(-15, -1, -13, -4);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#6c4323';
-  ctx.fillRect(-14.5, -5.5, 3.2, 3);
-  ctx.fillRect(12, -5.5, 3.2, 3);
-  ctx.restore();
-}
-
 function formatItemPrice(cents) {
   const n = Number(cents) || 0;
   if (n <= 0) return '免费送';
   return '¥' + money(n);
 }
 
-const COSMOS_IGNORE_TARGET = [
-  'a', 'button', 'input', 'textarea', 'select', 'label', 'summary',
-  '[role="button"]', '.product-card', '.panel', '.modal', '.theater-loot-tray',
-  '.mint-carousel', '.mint-side', '.wx-app', '.forum-content-card', '.forum-board-card',
-  '.me-card', '.uc-page', '.home-channels', '.home-quick-bar', '.market-header',
-  '.site-footer', '.mobile-nav'
-].join(', ');
-
 let cosmosSingleton = null;
 
 /**
- * 0. 全站沉浸式星空暮橘极光引擎（单例常驻）：
- *    - 覆盖全站前台所有留白区域与卡片缝隙，后台控制台自动休眠；
- *    - 三层景深暖橘金星辰缓缓流动、呼吸闪烁；
- *    - 鼠标滑过全站任意区域时弹性牵引周围星点织成琥珀星座网，移开平滑放开；
- *    - 点击空白星空荡开暖橘星环涟漪，长按聚集星云并松手迸发暖橘星芒。
+ * 0. 深邃星空零依赖原生 Canvas 动态背景引擎（全局单实例常驻）：
+ *    - 仅在 data-theme="starry" 且未关闭星空背景时激活，纯净白天模式零分配零渲染；
+ *    - 桌面端：约 120 颗分层银白/冷月灰/极简深蓝灰星点，指针柔和阻尼聚拢与星轨连线，
+ *      高速滑动（>900 px/s）触发自然断连回轨（快速甩脱），手感清脆利落；
+ *    - 手机端：星点减半（48 颗），彻底关闭指针连线与复杂计算，仅保留柔和呼吸漂移；
+ *    - 运营后台（data-surface="console"）：自动关闭指针连线保持数据界面沉静；
+ *    - 标签页隐藏（visibilitychange）立即暂停渲染帧，系统减弱动效时静绘一帧定格；
+ *    - 全程 pointer-events: none，绝不拦截任何页面业务点击。
  */
 export function mountGlobalCosmos() {
   if (typeof window === 'undefined' || typeof document === 'undefined' || !document.body) {
@@ -105,7 +78,7 @@ export function mountGlobalCosmos() {
     container.id = 'huali-cosmos';
     container.className = 'huali-cosmos';
     container.setAttribute('aria-hidden', 'true');
-    container.innerHTML = `<div class="cosmos-nebula"><span class="nebula-a"></span><span class="nebula-b"></span><span class="nebula-c"></span><span class="nebula-d"></span></div><div class="cosmos-grain"></div><canvas class="cosmos-sky"></canvas>`;
+    container.innerHTML = '<canvas class="cosmos-sky"></canvas>';
     document.body.prepend(container);
   }
 
@@ -115,32 +88,38 @@ export function mountGlobalCosmos() {
     return () => {};
   }
 
-  const tints = ['#fff7eb', '#ffd08a', '#ff9d4d', '#ffb873', '#ffe5b8', '#ff7e47'];
+  const tints = ['#E8EEF7', '#CBD5E1', '#94A3B8', '#64748B', '#E2E8F0'];
   let w = 0, h = 0, raf = 0, disposed = false;
-  let pointer = null, holdOrigin = null, holdAt = 0;
+  let mobileMode = false;
+  let pointer = null;
+  let lastPointer = null;
+  let detachUntil = 0;
   let prev = performance.now();
   let stars = [];
-  let ripples = [];
-  let sparks = [];
 
   const isActive = () =>
-    document.body?.dataset?.surface !== 'console' &&
-    document.documentElement?.getAttribute('data-theme') === 'starry';
+    document.documentElement?.getAttribute('data-theme') === 'starry' &&
+    document.documentElement?.getAttribute('data-starry-canvas') !== 'off';
+
+  const isConsole = () => document.body?.dataset?.surface === 'console';
+  const interactiveEnabled = () => !mobileMode && isFinePointer() && !isConsole() && !isCalm();
 
   function buildStars() {
-    const count = w < 760 ? 78 : 165;
+    mobileMode = w < 760 || !isFinePointer();
+    const count = mobileMode ? 48 : 120;
     stars = Array.from({ length: count }, (_, i) => {
       const layer = i % 3;
       const ox = Math.random() * w;
       const oy = Math.random() * h;
-      const angle = i * 2.13 + Math.random();
-      const speed = (0.26 + layer * 0.24) * (7 + Math.random() * 10);
+      const angle = i * 2.17 + Math.random();
+      const speed = (0.2 + layer * 0.18) * (5 + Math.random() * 8);
       return {
         ox, oy, x: ox, y: oy,
         vx: Math.cos(angle) * speed,
         vy: Math.sin(angle) * speed,
-        r: layer === 2 ? (i % 9 === 0 ? 3.1 : 1.7) : (0.75 + layer * 0.45 + Math.random() * 0.5),
-        phase: i * 1.71,
+        ix: 0, iy: 0, // 快速甩脱瞬时脉冲位移
+        r: layer === 2 ? (i % 10 === 0 ? 2.2 : 1.4) : (0.65 + layer * 0.35 + Math.random() * 0.35),
+        phase: i * 1.63,
         power: 0,
         layer,
         tint: tints[i % tints.length],
@@ -149,73 +128,83 @@ export function mountGlobalCosmos() {
   }
 
   function measure() {
-    if (disposed) return;
+    if (disposed || !isActive()) return;
     const nw = Math.max(320, Math.round(window.innerWidth || document.documentElement.clientWidth || 1280));
     const nh = Math.max(320, Math.round(window.innerHeight || document.documentElement.clientHeight || 800));
-    if (nw === w && nh === h) return;
+    if (nw === w && nh === h && stars.length) return;
     w = nw; h = nh;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = w * ratio;
     canvas.height = h * ratio;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     buildStars();
-    if (isCalm() && isActive()) drawFrame(performance.now(), false);
+    if (isCalm()) drawFrame(performance.now(), false);
   }
 
   function drawFrame(now, scheduleNext) {
     if (disposed || !canvas.isConnected) return;
     if (!isActive()) { raf = 0; return; }
+    if (!stars.length) measure();
     const calm = isCalm();
+    const canInteract = interactiveEnabled();
     const dt = Math.min(40, Math.max(0, now - prev)) / 1000;
     prev = now;
     ctx.clearRect(0, 0, w, h);
 
-    const radius = Math.min(205, Math.max(150, w * 0.14));
-    const holding = Boolean(holdOrigin && now - holdAt > 180 && !calm);
-    const holdPower = holding ? Math.min(1, (now - holdAt - 180) / 850) : 0;
-    const ease = Math.min(1, dt * 8.5);
+    const radius = Math.min(185, Math.max(135, w * 0.13));
+    const ease = Math.min(1, dt * 7.5);
+    const impulseDecay = Math.pow(0.06, dt);
+    const detached = now < detachUntil;
+    const focus = canInteract && !detached ? pointer : null;
     const active = [];
 
     for (const s of stars) {
       if (!calm) {
         s.ox += s.vx * dt;
         s.oy += s.vy * dt;
-        if (s.ox < -20) s.ox = w + 20;
-        else if (s.ox > w + 20) s.ox = -20;
-        if (s.oy < -20) s.oy = h + 20;
-        else if (s.oy > h + 20) s.oy = -20;
+        if (s.ox < -16) s.ox = w + 16;
+        else if (s.ox > w + 16) s.ox = -16;
+        if (s.oy < -16) s.oy = h + 16;
+        else if (s.oy > h + 16) s.oy = -16;
       }
 
-      const focus = holding ? holdOrigin : pointer;
-      const dist = focus ? Math.hypot(focus.x - s.ox, focus.y - s.oy) : Infinity;
-      const rZone = holding ? radius * (1.22 + holdPower * 0.45) : radius;
-      const want = focus && !calm ? Math.max(0, 1 - dist / rZone) : 0;
-      s.power = calm ? 0 : s.power + (want - s.power) * Math.min(1, dt * 12);
-
-      if (focus && want > 0 && !calm) {
-        if (holding) {
-          const dx = focus.x - s.ox, dy = focus.y - s.oy;
-          const swirl = (0.3 + holdPower * 0.42) * want;
-          const tx = -dy * 0.14 * swirl, ty = dx * 0.14 * swirl;
-          s.x += (s.ox + dx * swirl + tx - s.x) * Math.min(1, dt * 9);
-          s.y += (s.oy + dy * swirl + ty - s.y) * Math.min(1, dt * 9);
-        } else {
-          const pull = want * (0.16 + s.layer * 0.045);
-          s.x += (s.ox + (focus.x - s.ox) * pull - s.x) * ease;
-          s.y += (s.oy + (focus.y - s.oy) * pull - s.y) * ease;
-        }
+      if (Math.abs(s.ix) > 0.05 || Math.abs(s.iy) > 0.05) {
+        s.ix *= impulseDecay;
+        s.iy *= impulseDecay;
       } else {
-        s.x += (s.ox - s.x) * (calm ? 1 : ease);
-        s.y += (s.oy - s.y) * (calm ? 1 : ease);
+        s.ix = 0;
+        s.iy = 0;
       }
 
-      if (s.power > 0.025) active.push(s);
-      const glow = calm ? 0.68 : 0.45 + 0.35 * Math.sin(now * 0.0018 + s.phase);
-      ctx.fillStyle = s.power > 0.22 ? '#fff3c4' : s.tint;
-      ctx.globalAlpha = s.power > 0.22 ? Math.min(1, 0.75 + s.power * 0.25) : glow;
-      const sr = s.r + s.power * 2.45;
-      if (sr > 2.2) drawFourPointStar(ctx, s.x, s.y, sr);
-      else {
+      let want = 0;
+      if (focus) {
+        const dist = Math.hypot(focus.x - s.ox, focus.y - s.oy);
+        if (dist < radius) want = 1 - dist / radius;
+      }
+      s.power = calm || !canInteract ? 0 : s.power + (want - s.power) * Math.min(1, dt * (detached ? 16 : 10));
+
+      if (focus && want > 0) {
+        const pull = want * (0.14 + s.layer * 0.04);
+        const tx = s.ox + (focus.x - s.ox) * pull + s.ix;
+        const ty = s.oy + (focus.y - s.oy) * pull + s.iy;
+        s.x += (tx - s.x) * ease;
+        s.y += (ty - s.y) * ease;
+      } else {
+        const tx = s.ox + s.ix;
+        const ty = s.oy + s.iy;
+        s.x += (tx - s.x) * (calm ? 1 : ease);
+        s.y += (ty - s.y) * (calm ? 1 : ease);
+      }
+
+      if (canInteract && s.power > 0.04) active.push(s);
+
+      const breathe = calm ? 0.62 : 0.34 + 0.38 * (0.5 + 0.5 * Math.sin(now * 0.0015 + s.phase));
+      ctx.fillStyle = s.power > 0.25 ? '#F8FAFC' : s.tint;
+      ctx.globalAlpha = s.power > 0.25 ? Math.min(0.95, 0.72 + s.power * 0.24) : breathe;
+      const sr = s.r + s.power * 1.4;
+      if (sr > 2.0) {
+        drawFourPointStar(ctx, s.x, s.y, sr);
+      } else {
         ctx.beginPath();
         ctx.arc(s.x, s.y, sr, 0, Math.PI * 2);
         ctx.fill();
@@ -223,66 +212,33 @@ export function mountGlobalCosmos() {
     }
     ctx.globalAlpha = 1;
 
-    const focus = holding ? holdOrigin : pointer;
-    for (let i = 0; i < active.length; i++) {
-      const a = active[i];
-      if (focus && a.power > 0.16) {
-        ctx.strokeStyle = holding
-          ? `rgba(255,216,120,${a.power * 0.85})`
-          : `rgba(255,178,92,${a.power * 0.72})`;
-        ctx.lineWidth = holding ? 1.25 : 1.05;
-        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(focus.x, focus.y); ctx.stroke();
-      }
-      for (let j = 0; j < i; j++) {
-        const b = active[j];
-        const d = Math.hypot(a.x - b.x, a.y - b.y);
-        if (d < radius * 0.72) {
-          const alpha = Math.min(a.power, b.power) * (1 - d / (radius * 0.72)) * 0.88;
-          ctx.strokeStyle = `rgba(255,194,118,${alpha})`;
-          ctx.lineWidth = 0.88;
-          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    if (canInteract && active.length) {
+      const linkDist = radius * 0.68;
+      for (let i = 0; i < active.length; i++) {
+        const a = active[i];
+        if (focus && a.power > 0.16) {
+          ctx.strokeStyle = `rgba(203, 213, 225, ${(a.power * 0.36).toFixed(3)})`;
+          ctx.lineWidth = 0.85;
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(focus.x, focus.y);
+          ctx.stroke();
+        }
+        for (let j = 0; j < i; j++) {
+          const b = active[j];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d < linkDist) {
+            const alpha = Math.min(a.power, b.power) * (1 - d / linkDist) * 0.42;
+            ctx.strokeStyle = `rgba(148, 163, 184, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = 0.75;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
         }
       }
     }
-
-    if (holding && holdOrigin) {
-      ctx.save();
-      ctx.strokeStyle = `rgba(255,208,118,${0.42 + holdPower * 0.5})`;
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(holdOrigin.x, holdOrigin.y, 16 + holdPower * 24, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    for (const rp of ripples) {
-      rp.life -= dt * 1.35;
-      rp.r += rp.speed * dt;
-      if (rp.life <= 0) continue;
-      ctx.save();
-      ctx.strokeStyle = `rgba(255,174,94,${Math.max(0, rp.life * 0.65)})`;
-      ctx.lineWidth = 1.7 * rp.life + 0.5;
-      ctx.beginPath();
-      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-    ripples = ripples.filter(rp => rp.life > 0);
-
-    for (const sp of sparks) {
-      sp.life -= dt;
-      sp.vx *= Math.pow(0.45, dt);
-      sp.vy *= Math.pow(0.45, dt);
-      sp.x += sp.vx * dt;
-      sp.y += sp.vy * dt;
-      if (sp.life <= 0) continue;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, sp.life * 1.6);
-      ctx.fillStyle = sp.color;
-      drawFourPointStar(ctx, sp.x, sp.y, sp.r);
-      ctx.restore();
-    }
-    sparks = sparks.filter(sp => sp.life > 0);
 
     if (scheduleNext && !calm && !document.hidden && isActive()) {
       raf = requestAnimationFrame(t => drawFrame(t, true));
@@ -293,6 +249,7 @@ export function mountGlobalCosmos() {
 
   function kick() {
     if (disposed || !isActive()) return;
+    measure();
     if (isCalm()) {
       if (raf) { cancelAnimationFrame(raf); raf = 0; }
       drawFrame(performance.now(), false);
@@ -304,84 +261,76 @@ export function mountGlobalCosmos() {
     }
   }
 
-  measure();
-  kick();
-
   const stopRender = () => {
     pointer = null;
-    holdOrigin = null;
+    lastPointer = null;
     if (raf) { cancelAnimationFrame(raf); raf = 0; }
     if (w && h) ctx.clearRect(0, 0, w, h);
   };
 
+  if (isActive()) kick();
+
   const stateObserver = typeof MutationObserver === 'function'
     ? new MutationObserver(() => {
         if (!isActive()) stopRender();
-        else { measure(); kick(); }
+        else kick();
       })
     : null;
   stateObserver?.observe(document.body, { attributes: true, attributeFilter: ['data-surface'] });
-  stateObserver?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-motion'] });
+  stateObserver?.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-theme', 'data-motion', 'data-starry-canvas'],
+  });
 
   window.addEventListener('pointermove', ev => {
-    if (!isActive() || isCalm()) return;
-    const pt = { x: ev.clientX, y: ev.clientY };
+    if (!isActive() || !interactiveEnabled()) return;
+    const now = performance.now();
+    const pt = { x: ev.clientX, y: ev.clientY, t: now };
+    if (lastPointer) {
+      const dtSec = Math.max(0.008, (now - lastPointer.t) / 1000);
+      const dx = pt.x - lastPointer.x;
+      const dy = pt.y - lastPointer.y;
+      const speed = Math.hypot(dx, dy) / dtSec;
+      // 高速滑动超过 900 px/s：触发快速甩脱（切向微脉冲 + 瞬时断连平滑回轨）
+      if (speed > 900) {
+        detachUntil = now + 260;
+        const inv = 1 / Math.max(1, Math.hypot(dx, dy));
+        const ux = dx * inv, uy = dy * inv;
+        const tx = -uy, ty = ux;
+        const radius = Math.min(185, Math.max(135, w * 0.13));
+        for (const s of stars) {
+          const dist = Math.hypot(pt.x - s.x, pt.y - s.y);
+          if (dist < radius) {
+            const factor = (1 - dist / radius) * Math.min(26, speed / 95);
+            const side = ((s.x - pt.x) * tx + (s.y - pt.y) * ty) >= 0 ? 1 : -1;
+            s.ix += (ux * 0.45 + tx * side * 0.85) * factor;
+            s.iy += (uy * 0.45 + ty * side * 0.85) * factor;
+          }
+        }
+      }
+    }
     pointer = pt;
-    if (holdOrigin) holdOrigin = pt;
+    lastPointer = pt;
   }, { passive: true, signal });
 
-  window.addEventListener('pointerdown', ev => {
-    if (!isActive() || isCalm()) return;
-    if (ev.target instanceof Element && ev.target.closest(COSMOS_IGNORE_TARGET)) return;
-    const pt = { x: ev.clientX, y: ev.clientY };
-    pointer = pt;
-    holdOrigin = pt;
-    holdAt = performance.now();
-    ripples.push({ x: pt.x, y: pt.y, r: 8, speed: 175, life: 1 });
-    for (const s of stars) {
-      const dx = s.x - pt.x, dy = s.y - pt.y;
-      const d = Math.hypot(dx, dy);
-      if (d > 4 && d < 140) {
-        const push = (1 - d / 140) * 15;
-        s.x += (dx / d) * push;
-        s.y += (dy / d) * push;
-      }
-    }
-  }, { signal });
-
-  const releaseHold = () => {
-    if (holdOrigin && performance.now() - holdAt > 180 && isActive() && !isCalm()) {
-      const origin = holdOrigin;
-      ripples.push({ x: origin.x, y: origin.y, r: 10, speed: 245, life: 1.15 });
-      for (let i = 0; i < 24; i++) {
-        const a = (Math.PI * 2 * i) / 24 + Math.random() * 0.25;
-        const v = 135 + Math.random() * 225;
-        sparks.push({
-          x: origin.x, y: origin.y,
-          vx: Math.cos(a) * v, vy: Math.sin(a) * v,
-          r: 4 + Math.random() * 5,
-          life: 0.75 + Math.random() * 0.4,
-          color: tints[i % tints.length],
-        });
-      }
-    }
-    holdOrigin = null;
-    holdAt = 0;
-  };
-
-  window.addEventListener('pointerup', releaseHold, { signal });
-  window.addEventListener('blur', () => { pointer = null; releaseHold(); }, { signal });
-  document.addEventListener('mouseleave', () => { pointer = null; releaseHold(); }, { signal });
-  window.addEventListener('pointercancel', () => { pointer = null; releaseHold(); }, { signal });
-  window.addEventListener('resize', measure, { signal });
+  const clearPointer = () => { pointer = null; lastPointer = null; };
+  window.addEventListener('blur', clearPointer, { signal });
+  document.addEventListener('mouseleave', clearPointer, { signal });
+  window.addEventListener('pointercancel', clearPointer, { signal });
+  window.addEventListener('resize', () => { if (isActive()) { w = 0; h = 0; measure(); } }, { signal });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) kick();
+    if (document.hidden) {
+      if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    } else if (isActive()) {
+      prev = performance.now();
+      kick();
+    }
   }, { signal });
 
   const release = () => {
     disposed = true;
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
+    stopRender();
+    stars = [];
     stateObserver?.disconnect();
     ac.abort();
     cosmosSingleton = null;
@@ -391,7 +340,7 @@ export function mountGlobalCosmos() {
 }
 
 /**
- * 1. 首屏极光剧场挂接：确保全站星空暮橘幕布已激活，保持轻盈流畅。
+ * 1. 首屏剧场挂接：确保全站深邃星空单例已就绪。
  */
 export function mountHeroTheater(root) {
   if (!root || typeof window === 'undefined') return;
@@ -405,10 +354,7 @@ export function mountHeroTheater(root) {
 }
 
 /**
- * 2. 剧场内爆开盲袋系统：
- *    - 预先静默预热在售好物池，保证一点即开零等待；
- *    - 喷涌多层香蕉、星芒、彩带物理粒子；
- *    - 原地展开 4 张带实拍缩略图的全息好物卡，支持无限次连击重抽。
+ * 2. 剧场内盲袋系统：通过统一 api() 缓存预热在售好物池，支持随机拆袋与连击重抽。
  */
 export function mountHeroBurst(root) {
   if (!root || typeof window === 'undefined') return;
@@ -426,7 +372,7 @@ export function mountHeroBurst(root) {
   const isCalm = () => prefersReducedMotion();
   const ac = new AbortController();
   const { signal } = ac;
-  const palette = ['#ffe24c', '#ff9d47', '#ffd166', '#ff7340', '#9af5ce', '#fff4cc'];
+  const palette = ['#CBD5E1', '#94A3B8', '#64748B', '#F59E0B', '#38BDF8', '#E2E8F0'];
 
   let w = 0, h = 0, raf = 0, prev = performance.now();
   let pieces = [];
@@ -477,18 +423,17 @@ export function mountHeroBurst(root) {
       ctx.rotate(p.a);
       ctx.globalAlpha = Math.min(1, Math.max(0, p.life * 2.1));
       ctx.fillStyle = p.color;
-      if (p.kind === 0) drawFourPointStar(ctx, 0, 0, 9.5);
-      else if (p.kind === 1) drawBanana(ctx, p.scale);
-      else if (p.kind === 2) ctx.fillRect(-3.5, -8, 7, 16);
+      if (p.kind === 0) drawFourPointStar(ctx, 0, 0, 7.5);
+      else if (p.kind === 1) ctx.fillRect(-3, -7, 6, 14);
       else {
         ctx.beginPath();
-        ctx.arc(0, 0, 5, 0, Math.PI * 2);
+        ctx.arc(0, 0, 4, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
     }
     pieces = pieces.filter(p => p.life > 0);
-    if (pieces.length && !reduce && !document.hidden) {
+    if (pieces.length && !isCalm() && !document.hidden) {
       raf = requestAnimationFrame(tick);
     } else {
       ctx.clearRect(0, 0, w, h);
@@ -497,33 +442,32 @@ export function mountHeroBurst(root) {
   }
 
   function spawnParticles(anchorEl, jackpot) {
-    if (reduce || !canvas || !ctx) return;
+    if (isCalm() || !canvas || !ctx) return;
     measureCanvas();
     const heroRect = hero.getBoundingClientRect();
     const btnRect = (anchorEl || burstBtn).getBoundingClientRect();
     const ox = Math.max(40, Math.min(w - 40, btnRect.left - heroRect.left + btnRect.width * 0.5));
     const oy = Math.max(40, Math.min(h - 40, btnRect.top - heroRect.top + btnRect.height * 0.5));
-    const count = jackpot ? 132 : (w < 600 ? 52 : 88);
-    const speed = Math.min(w * 0.72, 560);
+    const count = jackpot ? 72 : (w < 600 ? 32 : 52);
+    const speed = Math.min(w * 0.65, 480);
     const added = Array.from({ length: count }, (_, i) => {
-      const a = -Math.PI * 0.95 + Math.random() * Math.PI * 1.9;
-      const v = speed * (0.4 + Math.random() * 0.82);
+      const a = -Math.PI * 0.92 + Math.random() * Math.PI * 1.84;
+      const v = speed * (0.4 + Math.random() * 0.78);
       return {
-        x: ox + (Math.random() - 0.5) * 24,
-        y: oy + (Math.random() - 0.5) * 18,
+        x: ox + (Math.random() - 0.5) * 18,
+        y: oy + (Math.random() - 0.5) * 14,
         vx: Math.cos(a) * v,
-        vy: Math.sin(a) * v - speed * 0.42,
+        vy: Math.sin(a) * v - speed * 0.38,
         a: Math.random() * Math.PI * 2,
-        kind: jackpot && i % 2 === 0 ? 1 : i % 4,
-        scale: 0.78 + Math.random() * 0.46,
+        kind: i % 3,
         drag: 0.45,
-        g: speed * 1.65,
+        g: speed * 1.55,
         color: palette[i % palette.length],
-        spin: Math.random() * 14 - 7,
-        life: 0.95 + Math.random() * 0.85,
+        spin: Math.random() * 12 - 6,
+        life: 0.85 + Math.random() * 0.65,
       };
     });
-    pieces = pieces.slice(-36).concat(added);
+    pieces = pieces.slice(-24).concat(added);
     if (!raf) {
       prev = performance.now();
       raf = requestAnimationFrame(tick);
@@ -555,9 +499,7 @@ export function mountHeroBurst(root) {
         accent: LOOT_ACCENTS[idx % LOOT_ACCENTS.length],
       };
     });
-    while (cards.length < 4) {
-      cards.push(FALLBACK_LOOT[cards.length]);
-    }
+    while (cards.length < 4) cards.push(FALLBACK_LOOT[cards.length]);
     return cards;
   }
 
@@ -573,7 +515,7 @@ export function mountHeroBurst(root) {
         mediaHtml = `<img src="${e(card.photo)}" alt="${e(card.title)}" loading="lazy" decoding="async">`;
       }
       return `
-      <a class="loot-card" href="${e(card.href)}" data-go="${e(card.go)}" style="--loot-accent:${card.accent};--loot-delay:${i * 55}ms">
+      <a class="loot-card" href="${e(card.href)}" data-go="${e(card.go)}" style="--loot-accent:${card.accent};--loot-delay:${i * 50}ms">
         <div class="loot-media">
           ${mediaHtml}
           <span class="loot-chip">${e(card.tag)}</span>
@@ -604,7 +546,7 @@ export function mountHeroBurst(root) {
 
     if (statusEl) {
       if (jackpot) {
-        statusEl.textContent = `触发第 ${combo} 次黄金香蕉星雨大爆发！${pool.length ? `已从 ${pool.length} 件在售好物里精选 4 件` : '四大好物频道已就位'}`;
+        statusEl.textContent = `触发第 ${combo} 次星雨大爆发！${pool.length ? `已从 ${pool.length} 件在售好物里精选 4 件` : '四大好物频道已就位'}`;
       } else {
         statusEl.textContent = pool.length
           ? `已从全校 ${pool.length} 件真实在售好物中随机拆出 4 件${combo > 1 ? ` · 连击 ×${combo}` : ''}`
@@ -635,87 +577,42 @@ export function mountHeroBurst(root) {
   }, { signal });
   window.addEventListener('resize', measureCanvas, { signal });
 
-  // 静默预热好物池，确保首击零等待
   ensurePool();
 }
 
 /**
- * 3. 3D 镜面光感倾角 + 收藏按键星芒微粒：
- *    - 仅在精细指针设备启用轻柔 3D 视差倾角与跟随柔光坐标；
- *    - 点击收藏按钮时瞬间绽放星点微粒。
+ * 3. 轻量收藏按键星芒微粒（克制微动效，不扭曲卡片阅读体验）。
  */
 export function mountCardTiltAndSparkle(root) {
-  if (!root || typeof window === 'undefined') return;
-  const reduce = prefersReducedMotion();
-  const fine = isFinePointer();
+  if (!root || typeof window === 'undefined' || prefersReducedMotion()) return;
   const ac = new AbortController();
   const { signal } = ac;
-
-  if (!reduce && fine) {
-    let activeCard = null;
-    const selector = '.product-card, .loot-card, .mint-side > button, .theater-stage';
-
-    const resetCard = el => {
-      if (!el) return;
-      el.style.removeProperty('--rx');
-      el.style.removeProperty('--ry');
-      el.style.removeProperty('--mx');
-      el.style.removeProperty('--my');
-    };
-
-    root.addEventListener('pointermove', ev => {
-      if (!(ev.target instanceof Element)) return;
-      const target = ev.target.closest(selector);
-      if (activeCard && activeCard !== target) resetCard(activeCard);
-      activeCard = target;
-      if (!target) return;
-      const rect = target.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const px = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
-      const py = Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height));
-      const maxDeg = target.classList.contains('theater-stage') ? 2.4 : 5.5;
-      const ry = ((px - 0.5) * 2 * maxDeg).toFixed(2);
-      const rx = (((0.5 - py) * 2) * maxDeg).toFixed(2);
-      target.style.setProperty('--rx', `${rx}deg`);
-      target.style.setProperty('--ry', `${ry}deg`);
-      target.style.setProperty('--mx', `${(px * 100).toFixed(1)}%`);
-      target.style.setProperty('--my', `${(py * 100).toFixed(1)}%`);
-    }, { signal });
-
-    root.addEventListener('pointerleave', () => {
-      resetCard(activeCard);
-      activeCard = null;
-    }, { signal });
-  }
-
-  if (!reduce) {
-    root.addEventListener('click', ev => {
-      if (!(ev.target instanceof Element)) return;
-      const btn = ev.target.closest('.favorite-button');
-      if (!btn || !document.body) return;
-      const rect = btn.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const colors = ['#ff6b7a', '#ffd94a', '#5be8b0', '#ff9d7a', '#8fd8ff'];
-      for (let i = 0; i < 10; i++) {
-        const dot = document.createElement('span');
-        dot.className = 'spark-burst-dot';
-        const angle = (Math.PI * 2 * i) / 10 + Math.random() * 0.35;
-        const dist = 24 + Math.random() * 26;
-        dot.style.left = `${cx}px`;
-        dot.style.top = `${cy}px`;
-        dot.style.setProperty('--tx', `${Math.cos(angle) * dist}px`);
-        dot.style.setProperty('--ty', `${Math.sin(angle) * dist - 8}px`);
-        dot.style.background = colors[i % colors.length];
-        document.body.appendChild(dot);
-        setTimeout(() => dot.remove(), 620);
-      }
-    }, { signal });
-  }
+  root.addEventListener('click', ev => {
+    if (!(ev.target instanceof Element)) return;
+    const btn = ev.target.closest('.favorite-button');
+    if (!btn || !document.body) return;
+    const rect = btn.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const colors = ['#64748B', '#94A3B8', '#F59E0B', '#CBD5E1', '#38BDF8'];
+    for (let i = 0; i < 8; i++) {
+      const dot = document.createElement('span');
+      dot.className = 'spark-burst-dot';
+      const angle = (Math.PI * 2 * i) / 8 + Math.random() * 0.35;
+      const dist = 20 + Math.random() * 20;
+      dot.style.left = `${cx}px`;
+      dot.style.top = `${cy}px`;
+      dot.style.setProperty('--tx', `${Math.cos(angle) * dist}px`);
+      dot.style.setProperty('--ty', `${Math.sin(angle) * dist - 6}px`);
+      dot.style.background = colors[i % colors.length];
+      document.body.appendChild(dot);
+      setTimeout(() => dot.remove(), 580);
+    }
+  }, { signal });
 }
 
 /**
- * 4. 磁吸行动按钮：鼠标靠近时微妙吸附，移开弹性回位。
+ * 4. 轻量磁吸行动按钮：鼠标靠近时微妙吸附，移开弹性回位。
  */
 export function mountMagneticButtons(root) {
   if (!root || typeof window === 'undefined' || prefersReducedMotion() || !isFinePointer()) return;
@@ -726,8 +623,8 @@ export function mountMagneticButtons(root) {
     btn.addEventListener('pointermove', ev => {
       const r = btn.getBoundingClientRect();
       if (!r.width || !r.height) return;
-      const dx = ((ev.clientX - r.left) / r.width - 0.5) * 10;
-      const dy = ((ev.clientY - r.top) / r.height - 0.5) * 7;
+      const dx = ((ev.clientX - r.left) / r.width - 0.5) * 6;
+      const dy = ((ev.clientY - r.top) / r.height - 0.5) * 4;
       btn.style.setProperty('--mag-x', `${dx.toFixed(1)}px`);
       btn.style.setProperty('--mag-y', `${dy.toFixed(1)}px`);
     }, { signal });
