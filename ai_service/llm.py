@@ -70,7 +70,17 @@ class _PinnedHTTPConnection(http.client.HTTPConnection):
 
     def connect(self):
         ips = _resolve_checked(self.host, self.port, local=self._local)
-        self.sock = _connect_pinned(ips[0], self.port, self.timeout)
+        last_exc = None
+        for ip in ips:
+            try:
+                self.sock = _connect_pinned(ip, self.port, self.timeout)
+                return
+            except OSError as exc:
+                last_exc = exc
+                self.sock = None
+        if last_exc is not None:
+            raise last_exc
+        raise EndpointBlocked('出站主机无可用连接地址')
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
@@ -82,13 +92,25 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
 
     def connect(self):
         ips = _resolve_checked(self.host, self.port, local=self._local)
-        sock = _connect_pinned(ips[0], self.port, self.timeout)
         server_hostname = self._tunnel_host or self.host
-        try:
-            self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
-        except Exception:
-            sock.close()
-            raise
+        last_exc = None
+        for ip in ips:
+            sock = None
+            try:
+                sock = _connect_pinned(ip, self.port, self.timeout)
+                self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
+                return
+            except Exception as exc:
+                last_exc = exc
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except Exception:
+                        pass
+                self.sock = None
+        if last_exc is not None:
+            raise last_exc
+        raise EndpointBlocked('出站主机无可用连接地址')
 
 
 class _PinnedHTTPHandler(urllib.request.HTTPHandler):
@@ -222,7 +244,7 @@ def _resolve_checked(host, port, local=False):
         ips.append(str(ip))
     if not ips:
         raise EndpointBlocked('出站主机无可用地址')
-    return ips
+    return list(dict.fromkeys(ips))
 
 
 def _validate_outbound_url(url, local=False):

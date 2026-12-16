@@ -652,7 +652,7 @@ class SupportService(ValidationMixin):
                 ips.append(str(ip))
             if not ips:
                 raise urllib.error.URLError('本地 ai_service 无可用回环地址')
-            return ips[0]
+            return list(dict.fromkeys(ips))
 
         def _connect_pinned(ip, port, timeout):
             addr = ipaddress.ip_address(ip)
@@ -670,19 +670,41 @@ class SupportService(ValidationMixin):
 
         class _LocalPinnedHTTPConnection(http.client.HTTPConnection):
             def connect(self):
-                ip = _resolve_loopback(self.host, self.port)
-                self.sock = _connect_pinned(ip, self.port, self.timeout)
+                ips = _resolve_loopback(self.host, self.port)
+                last_exc = None
+                for ip in ips:
+                    try:
+                        self.sock = _connect_pinned(ip, self.port, self.timeout)
+                        return
+                    except OSError as exc:
+                        last_exc = exc
+                        self.sock = None
+                if last_exc is not None:
+                    raise last_exc
+                raise urllib.error.URLError('本地 ai_service 无可用回环连接地址')
 
         class _LocalPinnedHTTPSConnection(http.client.HTTPSConnection):
             def connect(self):
-                ip = _resolve_loopback(self.host, self.port)
-                sock = _connect_pinned(ip, self.port, self.timeout)
+                ips = _resolve_loopback(self.host, self.port)
                 server_hostname = self._tunnel_host or self.host
-                try:
-                    self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
-                except Exception:
-                    sock.close()
-                    raise
+                last_exc = None
+                for ip in ips:
+                    sock = None
+                    try:
+                        sock = _connect_pinned(ip, self.port, self.timeout)
+                        self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
+                        return
+                    except Exception as exc:
+                        last_exc = exc
+                        if sock is not None:
+                            try:
+                                sock.close()
+                            except Exception:
+                                pass
+                        self.sock = None
+                if last_exc is not None:
+                    raise last_exc
+                raise urllib.error.URLError('本地 ai_service 无可用回环连接地址')
 
         class _LocalHTTPHandler(urllib.request.HTTPHandler):
             def http_open(self, req):

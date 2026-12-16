@@ -27,8 +27,12 @@ def _infos(*addrs, port=443):
     return out
 
 
+class _V6HTTPServer(http.server.ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
 class _Server:
-    def __init__(self, status=200, location=''):
+    def __init__(self, status=200, location='', bind_host='127.0.0.1'):
         self.hits = 0
         self.host_header = ''
         outer = self
@@ -47,7 +51,8 @@ class _Server:
             def log_message(self, *args):
                 pass
 
-        self.httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        server_cls = _V6HTTPServer if ':' in bind_host else http.server.ThreadingHTTPServer
+        self.httpd = server_cls((bind_host, 0), Handler)
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
 
@@ -112,7 +117,7 @@ class AiOutboundSecurityTests(unittest.TestCase):
         cases = [_infos(addr) for addr in non_global]
         # 公网 + 任一非全局/特殊地址混合解析也必须拒绝
         for addr in ('100.64.0.1', '100.100.100.200', '192.88.99.1', '::ffff:100.64.0.1',
-                     '::ffff:127.0.0.1', '2001:db8::1', '2002:c000:0201::1', '::',
+                     '::ffff:127.0.0.1', '127.0.0.1', '2001:db8::1', '2002:c000:0201::1', '::',
                      '192.0.0.1', '198.18.0.0', '198.18.0.1', '203.0.113.1', '224.0.0.1'):
             cases.append(_infos(public, addr))
         for idx, infos in enumerate(cases):
@@ -171,6 +176,103 @@ class AiOutboundSecurityTests(unittest.TestCase):
                                {'Authorization': 'Bearer secret'})
             self.assertEqual(dns.call_count, 1)
             self.assertEqual(connect_mock.call_count, 0)
+
+    def test_multi_ip_fallback_to_second_validated_ip_ipv4_only_server(self):
+        real_connect = llm._connect_pinned
+        attempted = []
+
+        def fake_connect(ip, port, timeout):
+            attempted.append((ip, port))
+            if ip == '::1':
+                raise ConnectionRefusedError('模拟首IP ::1 不可达')
+            return real_connect(ip, port, timeout)
+
+        dns_calls = []
+
+        def fake_getaddrinfo(host, port, *args, **kwargs):
+            dns_calls.append((host, port))
+            if len(dns_calls) > 1:
+                raise AssertionError('连接阶段不应二次解析 DNS')
+            return _infos('::1', '127.0.0.1', port=port)
+
+        with _Server(status=200) as server:
+            with patch.object(llm.socket, 'getaddrinfo', side_effect=fake_getaddrinfo), \
+                 patch.object(llm, '_connect_pinned', side_effect=fake_connect):
+                data = llm._post_json('http://localhost:%d/v1/chat/completions' % server.port,
+                                      {'x': 1}, 2, {'Authorization': 'Bearer local'}, local=True)
+            self.assertEqual(data, {})
+            self.assertEqual(server.hits, 1)
+            self.assertTrue(server.host_header.startswith('localhost:'), server.host_header)
+            self.assertEqual(len(dns_calls), 1)
+            self.assertEqual([ip for ip, _ in attempted], ['::1', '127.0.0.1'])
+            self.assertTrue(all(port == server.port for _, port in attempted))
+
+    def test_multi_ip_fallback_to_second_validated_ip_ipv6_server(self):
+        real_connect = llm._connect_pinned
+        attempted = []
+
+        def fake_connect(ip, port, timeout):
+            attempted.append(ip)
+            if ip == '127.0.0.1':
+                raise ConnectionRefusedError('模拟首IP 127.0.0.1 不可达')
+            return real_connect(ip, port, timeout)
+
+        dns_calls = []
+
+        def fake_getaddrinfo(host, port, *args, **kwargs):
+            dns_calls.append((host, port))
+            if len(dns_calls) > 1:
+                raise AssertionError('连接阶段不应二次解析 DNS')
+            return _infos('127.0.0.1', '::1', port=port)
+
+        try:
+            server = _Server(status=200, bind_host='::1')
+        except OSError as exc:
+            self.skipTest('IPv6 loopback unavailable: %s' % type(exc).__name__)
+        with server:
+            with patch.object(llm.socket, 'getaddrinfo', side_effect=fake_getaddrinfo), \
+                 patch.object(llm, '_connect_pinned', side_effect=fake_connect):
+                data = llm._post_json('http://localhost:%d/v1/chat/completions' % server.port,
+                                      {'x': 1}, 2, {'Authorization': 'Bearer local'}, local=True)
+            self.assertEqual(data, {})
+            self.assertEqual(server.hits, 1)
+            self.assertTrue(server.host_header.startswith('localhost:'), server.host_header)
+            self.assertEqual(len(dns_calls), 1)
+            self.assertEqual(attempted, ['127.0.0.1', '::1'])
+
+    def test_multi_ip_all_fail_then_retry_re_resolves_and_revalidates(self):
+        # 同一连接对象连续 connect()：第一次全部已验证 IP 失败；重试必须重新解析+全量校验，混合结果整组拒绝
+        conn = llm._PinnedHTTPConnection('api.deepseek.com', 443, timeout=2, local=False)
+        attempted = []
+
+        def fail_connect(ip, port, timeout):
+            attempted.append((ip, port))
+            raise ConnectionRefusedError('unreachable ' + ip)
+
+        responses = [
+            _infos('93.184.216.34', '1.1.1.1'),
+            _infos('93.184.216.34', '127.0.0.1'),  # 重试 DNS 变化为公网+回环混合 -> 整组拒绝
+            _infos('93.184.216.34', '1.1.1.1'),   # 再次重试有效公网集合 -> 首个连接成功
+        ]
+        fake_sock = MagicMock()
+        with patch.object(llm.socket, 'getaddrinfo', side_effect=responses) as dns, \
+             patch.object(llm, '_connect_pinned', side_effect=fail_connect) as connect_mock:
+            with self.assertRaises(ConnectionRefusedError):
+                conn.connect()
+            self.assertEqual(dns.call_count, 1)
+            self.assertEqual([ip for ip, _ in attempted], ['93.184.216.34', '1.1.1.1'])
+            self.assertEqual(connect_mock.call_count, 2)
+            # 重试遇 DNS 变化为公网+回环混合：整组拒绝，不得连接任何 IP
+            with self.assertRaises(llm.EndpointBlocked):
+                conn.connect()
+            self.assertEqual(dns.call_count, 2)
+            self.assertEqual(connect_mock.call_count, 2)
+            # 再次重试重新解析并全量校验通过，尝试全部已验证 IP 中首个成功
+            connect_mock.side_effect = lambda ip, port, timeout: fake_sock
+            conn.connect()
+            self.assertIs(conn.sock, fake_sock)
+            self.assertEqual(dns.call_count, 3)
+            self.assertEqual(connect_mock.call_args[0][0], '93.184.216.34')
 
     def test_connect_retry_revalidates_each_attempt(self):
         fake_sock = MagicMock()
@@ -312,6 +414,68 @@ class AiOutboundSecurityTests(unittest.TestCase):
                 self.assertEqual(ctx.exception.code, 302)
                 self.assertEqual(main.hits, 1)
                 self.assertEqual(external.hits, 0)
+
+    def test_backend_local_ai_opener_multi_ip_fallback_and_mixed_reject(self):
+        backend_dir = ROOT / 'Backend mission'
+        if str(backend_dir) not in sys.path:
+            sys.path.insert(0, str(backend_dir))
+        from app.support.service import SupportService
+        import urllib.request
+        opener = SupportService._ai_local_http_opener()
+        # 本地服务仅 IPv4：解析 [::1, 127.0.0.1]，首个 ::1 不可达后第二个已验证回环 IP 成功
+        dns_calls = []
+
+        def fake_getaddrinfo(host, port, *args, **kwargs):
+            dns_calls.append((host, port))
+            if len(dns_calls) > 1:
+                raise AssertionError('连接阶段不应二次解析 DNS')
+            return _infos('::1', '127.0.0.1', port=port)
+
+        with _Server(status=200) as server:
+            req = urllib.request.Request('http://localhost:%d/reload' % server.port, method='POST',
+                                         data=b'{}', headers={'Content-Type': 'application/json'})
+            with patch('socket.getaddrinfo', side_effect=fake_getaddrinfo):
+                with opener.open(req, timeout=2) as resp:
+                    self.assertEqual(resp.status, 200)
+            self.assertEqual(server.hits, 1)
+            self.assertTrue(server.host_header.startswith('localhost:'), server.host_header)
+            self.assertEqual(len(dns_calls), 1)
+            # 混合回环+非回环解析必须整组拒绝且不发起连接
+            mixed_calls = []
+
+            def mixed_getaddrinfo(host, port, *args, **kwargs):
+                mixed_calls.append((host, port))
+                return _infos('127.0.0.1', '100.64.0.1', port=port)
+
+            req2 = urllib.request.Request('http://localhost:%d/health' % server.port, method='POST', data=b'{}')
+            with patch('socket.getaddrinfo', side_effect=mixed_getaddrinfo):
+                with self.assertRaises(Exception):
+                    opener.open(req2, timeout=2)
+            self.assertEqual(len(mixed_calls), 1)
+            self.assertEqual(server.hits, 1)
+        # 重试时 DNS 变化为公网+回环混合：重新解析后整组拒绝，不再连接
+        retry_calls = []
+        closed = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        closed.bind(('127.0.0.1', 0))
+        closed_port = closed.getsockname()[1]
+        closed.close()
+        retry_responses = [
+            _infos('127.0.0.1', port=closed_port),
+            _infos('127.0.0.1', '93.184.216.34', port=closed_port),
+        ]
+
+        def retry_getaddrinfo(host, port, *args, **kwargs):
+            retry_calls.append((host, port))
+            return retry_responses[min(len(retry_calls) - 1, len(retry_responses) - 1)]
+
+        req3 = urllib.request.Request('http://localhost:%d/health' % closed_port, method='POST', data=b'{}')
+        with patch('socket.getaddrinfo', side_effect=retry_getaddrinfo):
+            with self.assertRaises(Exception):
+                opener.open(req3, timeout=1)
+            self.assertEqual(len(retry_calls), 1)
+            with self.assertRaises(Exception):
+                opener.open(req3, timeout=1)
+            self.assertEqual(len(retry_calls), 2)
 
     def test_redirect_is_rejected_and_never_followed(self):
         with _Server(status=200) as external:
