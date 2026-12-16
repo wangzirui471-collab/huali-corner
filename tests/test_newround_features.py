@@ -521,7 +521,7 @@ class AiToolRegistryTests(NewRoundCase):
 
     def test_ai_config_controlled_write_key_write_only_and_restart_probe(self):
         import os
-        with patch.dict(os.environ, {'HC_AI_API_KEY': '', 'DEEPSEEK_API_KEY': '', 'HC_AI_MODEL': '', 'HC_AI_MODEL_SLUG': '', 'HC_AI_MOCK': '0'}):
+        with patch.dict(os.environ, {'HC_AI_API_KEY': '', 'DEEPSEEK_API_KEY': '', 'HC_AI_MODEL': '', 'HC_AI_MODEL_SLUG': '', 'HC_AI_MOCK': '0', 'HC_AI_ALLOWED_BASE_HOSTS': ''}):
             body = {'provider': 'api', 'base_url': 'https://api.deepseek.com/chat/completions', 'model': 'deepseek-v4.1-flash-1214', 'api_key': 'sk-live-secret-ABCDEF1234567890'}
             for role in ('user', 'support', 'admin'):
                 self.assertEqual(self.req('POST', '/api/admin/ai/config', role, body)[0], 403, role)
@@ -545,9 +545,28 @@ class AiToolRegistryTests(NewRoundCase):
                 'https://api.deepseek.com:8443/chat/completions',
                 'https://api.deepseek.com/chat/completions/',
                 'https://api.deepseek.com/v1/chat/completions?next=https://evil.example.com',
+                'https://attacker.invalid/v1/chat/completions',
+                'https://[fd00::1]/v1/chat/completions',
+                'https://127.0.0.1:8443/v1/chat/completions',
+                'https://[::1]:8443/v1/chat/completions',
+                'http://127.0.0.1:11434/v1/chat/completions',
+                'https://httpbin.org/redirect-to?url=http://evil.example.com',
+                'https://bit.ly/3AbCdEf',
+                'https://localhost:8443/v1/chat/completions',
+                'https://localhost/v1/chat/completions',
             ]
             for bad in bad_urls:
                 self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': bad})[0], 400, bad)
+            # 服务器级 HC_AI_ALLOWED_BASE_HOSTS 精确主机名白名单正/负测（通配符/IP/本地名不生效）
+            with patch.dict(os.environ, {'HC_AI_ALLOWED_BASE_HOSTS': 'api.example.com, *.evil.com, 10.0.0.1, localhost'}):
+                st, env_allowed = self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': 'https://api.example.com/v1/chat/completions'})
+                self.assertEqual(st, 200, env_allowed)
+                self.assertEqual(env_allowed['base_url'], 'https://api.example.com/v1/chat/completions')
+                self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': 'https://evil.com/v1/chat/completions'})[0], 400)
+                self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': 'https://x.evil.com/v1/chat/completions'})[0], 400)
+                self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': 'https://10.0.0.1/v1/chat/completions'})[0], 400)
+            with patch.dict(os.environ, {'HC_AI_ALLOWED_BASE_HOSTS': '*'}):
+                self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': 'https://api.example.com/v1/chat/completions'})[0], 400)
             # 校验：未知 provider、非法 model、空 body 均应 400
             self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'provider': 'unknown'})[0], 400)
             self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'model': 'bad model!'})[0], 400)
@@ -556,6 +575,17 @@ class AiToolRegistryTests(NewRoundCase):
             st, v1conf = self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': 'https://api.deepseek.com/v1/chat/completions'})
             self.assertEqual(st, 200, v1conf)
             self.assertEqual(v1conf['base_url'], 'https://api.deepseek.com/v1/chat/completions')
+            # 本地 mock 回环正测（仅显式 provider=mock 且 http 回环；https 回环/外部仍拒绝）
+            st, mock_lb = self.req('POST', '/api/admin/ai/config', 'developer', {'provider': 'mock', 'base_url': 'http://127.0.0.1:11434/v1/chat/completions'})
+            self.assertEqual(st, 200, mock_lb)
+            self.assertEqual(mock_lb['base_url'], 'http://127.0.0.1:11434/v1/chat/completions')
+            self.assertTrue(mock_lb['mock_mode'])
+            st, mock_lb2 = self.req('POST', '/api/admin/ai/config', 'developer', {'provider': 'mock', 'base_url': 'http://localhost:11434'})
+            self.assertEqual(st, 200, mock_lb2)
+            self.assertEqual(mock_lb2['base_url'], 'http://localhost:11434')
+            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'provider': 'mock', 'base_url': 'https://localhost:8443/v1/chat/completions'})[0], 400)
+            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'provider': 'mock', 'base_url': 'http://127.0.0.1.evil.com/v1/chat/completions'})[0], 400)
+            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'provider': 'mock', 'base_url': 'http://10.0.0.1:11434/v1/chat/completions'})[0], 400)
             # 默认 slug 必须显式标注为可配置占位 placeholder-default
             st, conf0 = self.req('GET', '/api/admin/ai', 'developer')
             self.assertEqual(st, 200, conf0)

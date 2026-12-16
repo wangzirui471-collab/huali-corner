@@ -16,6 +16,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 AI = ROOT / 'ai_service'
@@ -177,7 +178,9 @@ class LocalModelTest(unittest.TestCase):
         config.OWNER_API_KEY = 'sk-owner'
         config.OWNER_MODEL = 'deepseek-flash'
         _State.content = '答案：已收到你的反馈。'
-        text = rag.call_llm('系统', '三张工单', owner=True, max_tokens=256)
+        # 生产 owner 云端 API 走官方 HTTPS 白名单；本单元测试用本机 HTTP 测试服务器模拟上游，仅在此处绕过出站白名单校验以验证路由/载荷逻辑
+        with patch.object(llm, '_validate_outbound_url', lambda *a, **k: None):
+            text = rag.call_llm('系统', '三张工单', owner=True, max_tokens=256)
         self.assertIn('已收到', text)
         path, payload, headers = _State.requests[-1]
         self.assertEqual(path, '/v1/chat/completions')

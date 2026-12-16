@@ -420,13 +420,12 @@ class SupportService(ValidationMixin):
         raw_rt_url = rt.get('base_url') if 'base_url' in rt else None
         if raw_rt_url is None:
             base_url = str(os.environ.get('HC_AI_API_URL', self.AI_BASE_URL_DEFAULT)).strip()
-        elif raw_rt_url == '':
-            base_url = ''
-        elif str(raw_rt_url) in self.AI_BASE_URL_ALLOWLIST:
-            base_url = str(raw_rt_url)
         else:
-            # 配置文件中被篡改/历史遗留的非白名单端点一律忽略，回落受控默认值
-            base_url = str(os.environ.get('HC_AI_API_URL', self.AI_BASE_URL_DEFAULT)).strip()
+            try:
+                base_url = self._ai_validate_base_url(raw_rt_url, provider)
+            except DomainError:
+                # 配置文件被篡改/历史遗留的非白名单端点一律忽略，回落受控默认值
+                base_url = str(os.environ.get('HC_AI_API_URL', self.AI_BASE_URL_DEFAULT)).strip()
         env_ref = str(rt.get('api_key_env') or '').strip()
         if env_ref not in self.AI_KEY_ENV_ALLOWLIST:
             env_ref = ''
@@ -499,26 +498,70 @@ class SupportService(ValidationMixin):
         # 固定掩码：不暴露任何前后缀字符
         return '****' if str(value or '') else ''
 
+    @staticmethod
+    def _ai_allowed_base_hosts():
+        """官方 api.deepseek.com + 服务器级 HC_AI_ALLOWED_BASE_HOSTS 精确主机名白名单（拒绝通配/IP 字面量/本地名）。"""
+        import ipaddress, re as _re
+        hosts = {'api.deepseek.com'}
+        raw = os.environ.get('HC_AI_ALLOWED_BASE_HOSTS', '')
+        for part in str(raw or '').split(','):
+            h = part.strip().lower()
+            if not h or h == '*' or any(ch in h for ch in '/:@[]*'):
+                continue
+            try:
+                ipaddress.ip_address(h)
+                continue
+            except ValueError:
+                pass
+            if h == 'localhost' or h.endswith(('.localhost', '.local')):
+                continue
+            if not _re.fullmatch(r'(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+', h):
+                continue
+            hosts.add(h)
+        return hosts
+
     def _ai_validate_base_url(self, value, provider):
-        """base_url 强校验：仅允许官方 DeepSeek HTTPS 端点白名单，拒绝任意域名/私网或回环 IP/重定向参数/凭据/非 443 端口。"""
-        import urllib.parse
+        """base_url 强校验：默认仅官方 api.deepseek.com（/chat/completions 或 /v1/chat/completions）；
+        provider=mock 时额外允许本机回环 http 地址；服务器级 HC_AI_ALLOWED_BASE_HOSTS 精确主机名白名单仅 HTTPS/443。
+        拒绝任意其它域名、IP 字面量、私网/链路本地/回环（非 mock）、带账号密码/query/fragment/重定向路径、非 443 端口。"""
+        import ipaddress, re as _re, urllib.parse
         raw = str(value or '').strip()
         if not raw:
-            self.require(provider in ('mock', 'ollama', 'local', 'selfhost', 'self-hosted'), '该提供方需要填写官方兼容端点白名单中的 https 地址', 400)
+            self.require(provider in ('mock', 'ollama', 'local', 'selfhost', 'self-hosted'), '该提供方需要填写受控接口地址白名单中的 https 端点或本地 mock 回环地址', 400)
             return ''
         self.require(len(raw) <= 300 and not any(ch.isspace() for ch in raw), '接口地址格式无效', 400)
         parsed = urllib.parse.urlparse(raw)
+        if parsed.username is not None or parsed.password is not None:
+            raise DomainError('接口地址不能包含账号密码', 400)
+        if parsed.query or parsed.fragment:
+            raise DomainError('接口地址不能包含查询参数或片段（防止重定向/外发）', 400)
         try:
             port = parsed.port
         except ValueError:
             raise DomainError('接口地址端口无效', 400)
-        self.require(parsed.scheme == 'https', '接口地址必须使用 HTTPS（官方 DeepSeek 端点白名单）', 400)
-        self.require(parsed.hostname == 'api.deepseek.com' and port in (None, 443), '接口地址仅允许官方 DeepSeek 端点（api.deepseek.com:443），拒绝任意域名/IP/非 443 端口', 400)
-        self.require(parsed.username is None and parsed.password is None, '接口地址不能包含账号密码', 400)
-        self.require(not parsed.query and not parsed.fragment, '接口地址不能包含查询参数或片段（防止重定向/外发）', 400)
-        normalized = 'https://api.deepseek.com' + (parsed.path or '')
-        self.require(normalized in self.AI_BASE_URL_ALLOWLIST, '接口地址不在官方兼容端点白名单内（仅允许 /chat/completions 或 /v1/chat/completions）', 400)
-        return normalized
+        host = (parsed.hostname or '').lower()
+        path = parsed.path or ''
+        if '\\' in path or '//' in path or '..' in path or '%' in path or len(path) > 200:
+            raise DomainError('接口地址路径不安全（禁止跳转/编码绕过）', 400)
+        clean_path = bool(_re.fullmatch(r'/[A-Za-z0-9._~!$&\'()*+,;=:@/-]*', path)) if path else False
+        # 显式 mock 模式：允许本机回环 http 地址（仅 http，拒绝 https 回环与 127/::1 外部伪装）
+        if provider == 'mock' and parsed.scheme == 'http' and host in ('127.0.0.1', 'localhost', '::1'):
+            self.require(port is None or 1 <= port <= 65535, '接口地址端口无效', 400)
+            self.require(path == '' or clean_path, '接口地址路径格式无效', 400)
+            host_fmt = '[::1]' if host == '::1' else host
+            return 'http://' + host_fmt + ((':' + str(port)) if port else '') + path
+        self.require(parsed.scheme == 'https', '接口地址必须使用 HTTPS（外部端点仅允许官方/服务器白名单）', 400)
+        self.require(port in (None, 443), '接口地址仅允许默认 HTTPS 443 端口', 400)
+        try:
+            ipaddress.ip_address(host)
+            is_ip_literal = True
+        except ValueError:
+            is_ip_literal = False
+        self.require(not is_ip_literal and host in self._ai_allowed_base_hosts(), '接口地址主机不在官方/服务器白名单内（拒绝任意域名、IP 字面量、私网/回环/链路本地地址）', 400)
+        self.require(clean_path, '接口地址路径格式无效', 400)
+        if host == 'api.deepseek.com':
+            self.require(path in ('/chat/completions', '/v1/chat/completions'), '官方 api.deepseek.com 仅允许 /chat/completions 或 /v1/chat/completions', 400)
+        return 'https://' + host + path
 
     def ai_config_update(self, u, d):
         """受控写接口：仅 developer/owner。
@@ -581,12 +624,21 @@ class SupportService(ValidationMixin):
         self._ai_notify_reload()
         return self.ai_admin_get(u)
 
+    @staticmethod
+    def _ai_local_http_opener():
+        """主后端调用本地 ai_service 的 HTTP 客户端：显式禁用代理并禁止跟随 3xx 重定向。"""
+        import urllib.error, urllib.request
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                raise urllib.error.HTTPError(req.full_url, code, '重定向已禁止：AI 客户端不跟随 3xx 重定向', headers, fp)
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+
     def _ai_notify_reload(self):
         """通知本地 ai_service 重新加载运行时配置；不可达不阻塞（下次启动仍读取文件）。"""
         import urllib.request
         url = os.environ.get('HC_AI_URL', 'http://127.0.0.1:8093').rstrip('/') + '/reload'
         try:
-            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            opener = self._ai_local_http_opener()
             req = urllib.request.Request(url, method='POST', data=b'{}', headers={'Content-Type': 'application/json'})
             token = os.environ.get('HC_AI_TOKEN', '')
             if token:
@@ -614,7 +666,7 @@ class SupportService(ValidationMixin):
              'service':{'reachable':False,'provider':'','model':'','detail':'未启用或不提供本地 ai_service'}}
         url=os.environ.get('HC_AI_URL','http://127.0.0.1:8093').rstrip('/')+'/health'
         try:
-            opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            opener=self._ai_local_http_opener()
             req=urllib.request.Request(url,method='GET')
             token=os.environ.get('HC_AI_TOKEN','')
             if token:req.add_header('Authorization','Bearer '+token)

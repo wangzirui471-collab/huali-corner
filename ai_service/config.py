@@ -1,6 +1,8 @@
 """本地 AI 客服的配置。默认外接 DeepSeek API，全部可用环境变量覆盖。"""
+import ipaddress
 import json
 import os
+import re
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
@@ -94,6 +96,68 @@ KEY_ENV_ALLOWLIST = ('HC_AI_API_KEY', 'DEEPSEEK_API_KEY', 'HC_AI_API_KEY_OWNER')
 _RUNTIME_DEFAULTS = {}
 
 
+def allowed_base_hosts():
+    """官方 api.deepseek.com + 服务器级 HC_AI_ALLOWED_BASE_HOSTS 精确主机名白名单。"""
+    hosts = {'api.deepseek.com'}
+    raw = os.environ.get('HC_AI_ALLOWED_BASE_HOSTS', '')
+    for part in str(raw or '').split(','):
+        h = part.strip().lower()
+        if not h or h == '*' or any(ch in h for ch in '/:@[]*'):
+            continue
+        try:
+            ipaddress.ip_address(h)
+            continue
+        except ValueError:
+            pass
+        if h == 'localhost' or h.endswith(('.localhost', '.local')):
+            continue
+        if not re.fullmatch(r'(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+', h):
+            continue
+        hosts.add(h)
+    return hosts
+
+
+def valid_base_url(url, provider='api'):
+    """与后端一致的 base_url 白名单校验；非法返回 None，合法返回规范化 URL。"""
+    import urllib.parse
+    raw = str(url or '').strip()
+    if not raw:
+        return '' if provider in ('mock', 'ollama', 'local', 'selfhost', 'self-hosted') else None
+    if len(raw) > 300 or any(ch.isspace() for ch in raw):
+        return None
+    parsed = urllib.parse.urlparse(raw)
+    if parsed.username is not None or parsed.password is not None or parsed.query or parsed.fragment:
+        return None
+    try:
+        port = parsed.port
+    except ValueError:
+        return None
+    host = (parsed.hostname or '').lower()
+    path = parsed.path or ''
+    if '\\' in path or '//' in path or '..' in path or '%' in path or len(path) > 200:
+        return None
+    clean_path = bool(re.fullmatch(r'/[A-Za-z0-9._~!$&\'()*+,;=:@/-]*', path)) if path else False
+    if provider == 'mock' and parsed.scheme == 'http' and host in ('127.0.0.1', 'localhost', '::1'):
+        if not (port is None or 1 <= port <= 65535):
+            return None
+        if path and not clean_path:
+            return None
+        host_fmt = '[::1]' if host == '::1' else host
+        return 'http://' + host_fmt + ((':' + str(port)) if port else '') + path
+    if parsed.scheme != 'https' or port not in (None, 443):
+        return None
+    try:
+        ipaddress.ip_address(host)
+        return None
+    except ValueError:
+        pass
+    if host not in allowed_base_hosts() or not clean_path:
+        return None
+    if host == 'api.deepseek.com' and path not in ('/chat/completions', '/v1/chat/completions'):
+        return None
+    return 'https://' + host + path
+
+
 def _runtime_file():
     explicit = (os.environ.get('HC_AI_CONTROL_FILE') or '').strip()
     if explicit:
@@ -143,8 +207,9 @@ def reload_runtime():
     if data.get('provider'):
         PROVIDER = str(data['provider']).strip().lower()
     if data.get('base_url'):
-        candidate = str(data['base_url']).strip()
-        if candidate in BASE_URL_ALLOWLIST:
+        prov = str(data.get('provider') or env_provider).strip().lower()
+        candidate = valid_base_url(str(data['base_url']).strip(), prov)
+        if candidate:
             API_URL = candidate
     if data.get('model'):
         CHAT_MODEL = str(data['model']).strip()

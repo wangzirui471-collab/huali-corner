@@ -17,9 +17,11 @@
   · R1 先输出  thinking 再输出答案；被 max_tokens 截断时只剩半截推理，
     这种半成品必须当成「没答案」，绝不能当回答发给客户。
 """
+import ipaddress
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -30,8 +32,75 @@ import urllib.request
 
 import config
 
-# 本地模型/本机服务不能走系统代理，否则 127.0.0.1 也会被代理成 502。
-_NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+class EndpointBlocked(urllib.error.URLError):
+    """出站端点违反安全策略（非白名单主机/私网IP/重定向/凭据等），拒绝发起请求。"""
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """显式拒绝 301/302/303/307/308：AI 客户端绝不跟随重定向，避免白名单地址被重定向到外发地址。"""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, '重定向已禁止：AI 客户端不跟随 3xx 重定向', headers, fp)
+
+
+# 显式禁用代理 + 禁止重定向；AI 模型/接口调用统一使用该 opener
+_SAFE_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+
+
+def _resolve_checked(host, port, local=False):
+    """发请求前解析主机并校验所有解析到的 IP，防 DNS 重绑定/借内网元数据外发。"""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise EndpointBlocked('出站主机解析失败：%s' % type(exc).__name__)
+    ips = []
+    for info in infos:
+        raw = str(info[4][0]).split('%')[0]
+        try:
+            ip = ipaddress.ip_address(raw)
+        except ValueError:
+            raise EndpointBlocked('出站主机解析到非法 IP')
+        if ip.is_loopback:
+            if not local:
+                raise EndpointBlocked('出站端点禁止解析到回环/本机地址')
+        elif (ip.is_private or ip.is_link_local or ip.is_reserved or ip.is_multicast
+              or ip.is_unspecified or getattr(ip, 'is_site_local', False)):
+            raise EndpointBlocked('出站端点禁止解析到私网/链路本地/元数据/保留地址')
+        ips.append(str(ip))
+    if not ips:
+        raise EndpointBlocked('出站主机无可用地址')
+    return ips
+
+
+def _validate_outbound_url(url, local=False):
+    """AI HTTP 客户端出站前校验：严格 API 仅白名单 HTTPS 官方/服务器端点；本地 provider 仅回环 mock。"""
+    parsed = urllib.parse.urlsplit(url)
+    scheme = (parsed.scheme or '').lower()
+    host = (parsed.hostname or '').lower()
+    if not host:
+        raise EndpointBlocked('出站地址缺少主机名')
+    if parsed.username is not None or parsed.password is not None:
+        raise EndpointBlocked('出站地址禁止包含账号密码')
+    if parsed.query or parsed.fragment:
+        raise EndpointBlocked('出站地址禁止包含查询参数/片段')
+    try:
+        port = parsed.port
+    except ValueError:
+        raise EndpointBlocked('出站地址端口无效')
+    if local:
+        if scheme not in ('http', 'https'):
+            raise EndpointBlocked('本地模型端点仅允许 http/https 回环')
+        if port is not None and not (1 <= port <= 65535):
+            raise EndpointBlocked('本地模型端点端口无效')
+        # 本地 provider 仅允许回环主机（OLLAMA/LOCAL_URL 默认 127.0.0.1；拒绝私网/元数据/外网）
+        _resolve_checked(host, port or (443 if scheme == 'https' else 80), local=True)
+        return
+    # 严格 API 出站：仅白名单 HTTPS 443
+    norm = config.valid_base_url(url, 'api')
+    if not norm:
+        raise EndpointBlocked('出站端点不在官方/服务器白名单（仅 HTTPS 443 官方兼容端点）')
+    norm_parsed = urllib.parse.urlsplit(norm)
+    _resolve_checked(norm_parsed.hostname, norm_parsed.port or 443, local=False)
 
 MOCK = 'mock'
 OLLAMA = 'ollama'
@@ -224,20 +293,26 @@ def reset_stats():
 
 # --- HTTP 基座 -----------------------------------------------------------
 
-def _post_json(url, payload, timeout, headers=None):
+def _post_json(url, payload, timeout, headers=None, local=False):
+    _validate_outbound_url(url, local=local)
     req = urllib.request.Request(
         url,
         data=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
         headers=dict({'Content-Type': 'application/json'}, **(headers or {})),
         method='POST',
     )
-    with _NO_PROXY.open(req, timeout=timeout) as resp:
+    with _SAFE_OPENER.open(req, timeout=timeout) as resp:
+        if 300 <= getattr(resp, 'status', 200) < 400:
+            raise urllib.error.HTTPError(url, getattr(resp, 'status', 302), '重定向已禁止', resp.headers, None)
         return json.loads(resp.read().decode('utf-8'))
 
 
-def _get_json(url, timeout=3.0):
+def _get_json(url, timeout=3.0, local=False):
+    _validate_outbound_url(url, local=local)
     req = urllib.request.Request(url, headers={'Accept': 'application/json'})
-    with _NO_PROXY.open(req, timeout=timeout) as resp:
+    with _SAFE_OPENER.open(req, timeout=timeout) as resp:
+        if 300 <= getattr(resp, 'status', 200) < 400:
+            raise urllib.error.HTTPError(url, getattr(resp, 'status', 302), '重定向已禁止', resp.headers, None)
         return json.loads(resp.read().decode('utf-8'))
 
 
@@ -247,7 +322,7 @@ def _ollama_tags():
     if _tags_cache['value'] is not None and now - _tags_cache['at'] < 30:
         return _tags_cache['value']
     try:
-        data = _get_json(config.OLLAMA + '/api/tags')
+        data = _get_json(config.OLLAMA + '/api/tags', local=True)
         names = [str(m.get('name') or '') for m in (data.get('models') or []) if m.get('name')]
     except Exception as exc:  # noqa: BLE001 - 连不上就是没装/没起，属于可降级状态
         _tags_cache.update(value=None, at=now, error=type(exc).__name__)
@@ -259,7 +334,7 @@ def _ollama_tags():
 def _ollama_loaded():
     """当前是否已有模型在显存里（/api/ps），失败返回 []。"""
     try:
-        data = _get_json(config.OLLAMA + '/api/ps')
+        data = _get_json(config.OLLAMA + '/api/ps', local=True)
         return [str(m.get('name') or '') for m in (data.get('models') or []) if m.get('name')]
     except Exception:  # noqa: BLE001
         return []
@@ -313,14 +388,14 @@ def _generate(kind, system, user, max_tokens, temperature, timeout, owner, keep_
     if kind == OLLAMA:
         payload = _ollama_payload(system, user, max_tokens, temperature, model_name,
                                   keep_alive, history)
-        data = _post_json(url, payload, timeout)
+        data = _post_json(url, payload, timeout, local=True)
         return ((data.get('message') or {}).get('content') or ''), model_name
 
     if kind == API and not key:
         raise ModelUnavailable('未配置 HC_AI_API_KEY')
     payload = _openai_payload(system, user, max_tokens, temperature, model_name, history)
     headers = {'Authorization': 'Bearer ' + key} if key else {}
-    data = _post_json(url, payload, timeout, headers)
+    data = _post_json(url, payload, timeout, headers, local=(kind == OPENAI))
     choices = data.get('choices') or []
     if not choices:
         raise ModelUnavailable('接口返回空结果')
@@ -445,7 +520,7 @@ def warmup():
         'options': {'num_predict': 4, 'num_ctx': 512},
     }
     try:
-        _post_json(config.OLLAMA + '/api/generate', payload, max(30.0, config.TIMEOUT))
+        _post_json(config.OLLAMA + '/api/generate', payload, max(30.0, config.TIMEOUT), local=True)
     except Exception as exc:  # noqa: BLE001 - 预热失败不影响服务启动
         return {'ok': False, 'model': model(), 'reason': type(exc).__name__,
                 'ms': int((time.time() - started) * 1000)}
