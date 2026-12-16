@@ -810,7 +810,7 @@ function aiSection(data, tools = [], logs = []) {
         <form id="ai-config-form" class="ai-config-form">
           <div class="ai-config-grid">
             <label class="field"><span>提供方</span><select name="provider">${[['api','api · OpenAI 兼容（DeepSeek 等）'],['openai_compatible','openai_compatible · 兼容端点'],['ollama','ollama · 本机 Ollama'],['mock','mock · 规则/摘录降级']].map(([v,t])=>`<option value="${v}" ${(data.provider||'api')===v?'selected':''}>${t}</option>`).join('')}</select></label>
-            <label class="field"><span>接口地址 base_url（https；仅本机回环允许 http）</span><input type="url" name="base_url" value="${e(data.base_url || '')}" maxlength="300" placeholder="https://api.deepseek.com/chat/completions"></label>
+            <label class="field"><span>接口地址 base_url（仅官方 DeepSeek 白名单端点，拒绝任意域名/IP/参数/重定向）</span><input type="url" name="base_url" value="${e(data.base_url || '')}" maxlength="300" placeholder="https://api.deepseek.com/chat/completions"></label>
             <label class="field"><span>模型 slug（可配置占位，正式 slug 待主人确认）</span><input type="text" name="model" value="${e(data.model_slug || data.model || '')}" maxlength="120" required></label>
             <label class="field"><span>API Key（仅写不读；直接写入仅存当前进程内存，不落盘）</span><input type="password" name="api_key" value="" autocomplete="new-password" maxlength="512" placeholder="${data.key_configured ? '已配置（留空保持不变）' : '未配置（留空不变）'}"></label>
             <label class="field"><span>密钥环境变量引用 api_key_env（持久化，仅引用名、无明文）</span><select name="api_key_env"><option value="">保持当前引用（${e(data.api_key_env || '未设置')}）</option><option value="HC_AI_API_KEY">HC_AI_API_KEY</option><option value="DEEPSEEK_API_KEY">DEEPSEEK_API_KEY</option><option value="HC_AI_API_KEY_OWNER">HC_AI_API_KEY_OWNER</option></select></label>

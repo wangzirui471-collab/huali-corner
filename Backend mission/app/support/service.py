@@ -359,6 +359,8 @@ class SupportService(ValidationMixin):
                     'llamacpp', 'llama.cpp', 'vllm', 'lmstudio', 'openai_compatible')
     AI_MODEL_SLUG_DEFAULT = 'deepseek-v4.1-flash-1214'
     AI_KEY_ENV_ALLOWLIST = ('HC_AI_API_KEY', 'DEEPSEEK_API_KEY', 'HC_AI_API_KEY_OWNER')
+    AI_BASE_URL_ALLOWLIST = ('https://api.deepseek.com/chat/completions', 'https://api.deepseek.com/v1/chat/completions')
+    AI_BASE_URL_DEFAULT = 'https://api.deepseek.com/chat/completions'
 
     def _ai_runtime_path(self):
         explicit = (os.environ.get('HC_AI_CONTROL_FILE') or '').strip()
@@ -415,8 +417,19 @@ class SupportService(ValidationMixin):
         provider = str(rt.get('provider') or os.environ.get('HC_AI_PROVIDER') or 'api').strip().lower()
         env_model = os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG') or ''
         model = str(rt.get('model') or env_model or self.AI_MODEL_SLUG_DEFAULT).strip()
-        base_url = str(rt.get('base_url') if 'base_url' in rt else os.environ.get('HC_AI_API_URL', 'https://api.deepseek.com/chat/completions')).strip()
+        raw_rt_url = rt.get('base_url') if 'base_url' in rt else None
+        if raw_rt_url is None:
+            base_url = str(os.environ.get('HC_AI_API_URL', self.AI_BASE_URL_DEFAULT)).strip()
+        elif raw_rt_url == '':
+            base_url = ''
+        elif str(raw_rt_url) in self.AI_BASE_URL_ALLOWLIST:
+            base_url = str(raw_rt_url)
+        else:
+            # 配置文件中被篡改/历史遗留的非白名单端点一律忽略，回落受控默认值
+            base_url = str(os.environ.get('HC_AI_API_URL', self.AI_BASE_URL_DEFAULT)).strip()
         env_ref = str(rt.get('api_key_env') or '').strip()
+        if env_ref not in self.AI_KEY_ENV_ALLOWLIST:
+            env_ref = ''
         env_ref_key = str(os.environ.get(env_ref) or '').strip() if env_ref else ''
         env_key = os.environ.get('HC_AI_API_KEY') or os.environ.get('DEEPSEEK_API_KEY') or ''
         mem_key = str(getattr(self, '_ai_memory_key', '') or '')
@@ -487,18 +500,25 @@ class SupportService(ValidationMixin):
         return '****' if str(value or '') else ''
 
     def _ai_validate_base_url(self, value, provider):
+        """base_url 强校验：仅允许官方 DeepSeek HTTPS 端点白名单，拒绝任意域名/私网或回环 IP/重定向参数/凭据/非 443 端口。"""
         import urllib.parse
         raw = str(value or '').strip()
         if not raw:
-            self.require(provider in ('mock', 'ollama', 'local', 'selfhost', 'self-hosted'), '该提供方需要填写接口地址（https）')
+            self.require(provider in ('mock', 'ollama', 'local', 'selfhost', 'self-hosted'), '该提供方需要填写官方兼容端点白名单中的 https 地址', 400)
             return ''
         self.require(len(raw) <= 300 and not any(ch.isspace() for ch in raw), '接口地址格式无效', 400)
         parsed = urllib.parse.urlparse(raw)
-        self.require(parsed.scheme in ('https', 'http') and bool(parsed.hostname), '接口地址必须是 https URL（本机回环可用 http）', 400)
+        try:
+            port = parsed.port
+        except ValueError:
+            raise DomainError('接口地址端口无效', 400)
+        self.require(parsed.scheme == 'https', '接口地址必须使用 HTTPS（官方 DeepSeek 端点白名单）', 400)
+        self.require(parsed.hostname == 'api.deepseek.com' and port in (None, 443), '接口地址仅允许官方 DeepSeek 端点（api.deepseek.com:443），拒绝任意域名/IP/非 443 端口', 400)
         self.require(parsed.username is None and parsed.password is None, '接口地址不能包含账号密码', 400)
-        loopback = {'127.0.0.1', 'localhost', '::1'}
-        self.require(parsed.scheme == 'https' or parsed.hostname in loopback, '接口地址必须使用 https（仅 127.0.0.1/localhost 允许 http）', 400)
-        return raw
+        self.require(not parsed.query and not parsed.fragment, '接口地址不能包含查询参数或片段（防止重定向/外发）', 400)
+        normalized = 'https://api.deepseek.com' + (parsed.path or '')
+        self.require(normalized in self.AI_BASE_URL_ALLOWLIST, '接口地址不在官方兼容端点白名单内（仅允许 /chat/completions 或 /v1/chat/completions）', 400)
+        return normalized
 
     def ai_config_update(self, u, d):
         """受控写接口：仅 developer/owner。

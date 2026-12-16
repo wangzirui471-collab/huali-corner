@@ -522,16 +522,40 @@ class AiToolRegistryTests(NewRoundCase):
     def test_ai_config_controlled_write_key_write_only_and_restart_probe(self):
         import os
         with patch.dict(os.environ, {'HC_AI_API_KEY': '', 'DEEPSEEK_API_KEY': '', 'HC_AI_MODEL': '', 'HC_AI_MODEL_SLUG': '', 'HC_AI_MOCK': '0'}):
-            body = {'provider': 'api', 'base_url': 'https://api.example.com/v1/chat/completions', 'model': 'deepseek-v4.1-flash-1214', 'api_key': 'sk-live-secret-ABCDEF1234567890'}
+            body = {'provider': 'api', 'base_url': 'https://api.deepseek.com/chat/completions', 'model': 'deepseek-v4.1-flash-1214', 'api_key': 'sk-live-secret-ABCDEF1234567890'}
             for role in ('user', 'support', 'admin'):
                 self.assertEqual(self.req('POST', '/api/admin/ai/config', role, body)[0], 403, role)
             self.assertEqual(self.req('POST', '/api/admin/ai/config', None, body)[0], 401)
-            # 校验：非 https/非回环 http、未知 provider、非法 model 均应 400
-            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': 'http://evil.example.com/v1'})[0], 400)
-            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': 'https://user:pass@api.example.com/v1'})[0], 400)
+            # base_url 安全边界负测：非白名单域名/私网或回环 IP/非 HTTPS/带凭据/查询参数(重定向)/非白名单路径/非 443 端口 一律 400
+            bad_urls = [
+                'http://api.deepseek.com/chat/completions',
+                'http://evil.example.com/v1',
+                'https://api.example.com/v1/chat/completions',
+                'https://evil.example.com/chat/completions',
+                'https://api.deepseek.com.evil.com/chat/completions',
+                'https://127.0.0.1/v1/chat/completions',
+                'https://10.0.0.1/v1/chat/completions',
+                'https://172.16.0.1/v1/chat/completions',
+                'https://192.168.1.10/v1/chat/completions',
+                'https://169.254.169.254/latest/meta-data',
+                'https://[::1]/v1/chat/completions',
+                'https://user:pass@api.deepseek.com/chat/completions',
+                'https://api.deepseek.com/chat/completions?redirect=http://evil.example.com',
+                'https://api.deepseek.com/redirect?url=http://evil.example.com',
+                'https://api.deepseek.com:8443/chat/completions',
+                'https://api.deepseek.com/chat/completions/',
+                'https://api.deepseek.com/v1/chat/completions?next=https://evil.example.com',
+            ]
+            for bad in bad_urls:
+                self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': bad})[0], 400, bad)
+            # 校验：未知 provider、非法 model、空 body 均应 400
             self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'provider': 'unknown'})[0], 400)
             self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'model': 'bad model!'})[0], 400)
             self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {})[0], 400)
+            # 官方兼容端点白名单正测：/v1/chat/completions 允许
+            st, v1conf = self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': 'https://api.deepseek.com/v1/chat/completions'})
+            self.assertEqual(st, 200, v1conf)
+            self.assertEqual(v1conf['base_url'], 'https://api.deepseek.com/v1/chat/completions')
             # 默认 slug 必须显式标注为可配置占位 placeholder-default
             st, conf0 = self.req('GET', '/api/admin/ai', 'developer')
             self.assertEqual(st, 200, conf0)
@@ -703,6 +727,15 @@ class AiToolRegistryTests(NewRoundCase):
             self.assertEqual(legacy['api_key_masked'], '')
             self.assertNotIn(legacy_secret, cfg_path.read_text(encoding='utf-8'))
             self.assertNotIn('"api_key"', cfg_path.read_text(encoding='utf-8'))
+            # 配置文件被篡改安全边界：非白名单 api_key_env（如 PATH）与非白名单 base_url 一律忽略，不当作已配置密钥/不用于外发
+            cfg_path.write_text(json.dumps({'provider': 'api', 'base_url': 'https://evil.example.com/v1/chat/completions', 'model': 'deepseek-chat', 'api_key_env': 'PATH'}), encoding='utf-8')
+            st, tampered = self.req('GET', '/api/admin/ai', 'developer')
+            self.assertEqual(st, 200, tampered)
+            self.assertFalse(tampered['key_configured'])
+            self.assertEqual(tampered['api_key_masked'], '')
+            self.assertEqual(tampered['api_key_env'], '')
+            self.assertEqual(tampered['base_url'], 'https://api.deepseek.com/chat/completions')
+            self.assertEqual(self.m._ai_effective()['key'], '')
             # 旧开关/额度接口仍可用，并兼容在同一 POST 中同时提交受控模型配置
             st, upd = self.req('POST', '/api/admin/ai', 'developer', {'enabled': True, 'daily_limit': 40, 'staff_daily_limit': 120, 'provider': 'mock', 'base_url': '', 'model': 'deepseek-chat'})
             self.assertEqual(st, 200, upd)

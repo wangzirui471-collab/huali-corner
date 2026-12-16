@@ -89,6 +89,8 @@ INDEX = Path(os.environ.get('HC_AI_INDEX', str(BASE / 'index.json')))
 # 凭据引用方案：配置文件不保存明文密钥；api_key 仅来自该环境变量引用或直接进程环境。
 # 进程启动时自动加载；POST /reload 会重新读取并应用（不重启也可生效）。
 MODEL_SLUG_DEFAULT_SLUG = MODEL_SLUG_DEFAULT
+BASE_URL_ALLOWLIST = ('https://api.deepseek.com/chat/completions', 'https://api.deepseek.com/v1/chat/completions')
+KEY_ENV_ALLOWLIST = ('HC_AI_API_KEY', 'DEEPSEEK_API_KEY', 'HC_AI_API_KEY_OWNER')
 _RUNTIME_DEFAULTS = {}
 
 
@@ -141,13 +143,15 @@ def reload_runtime():
     if data.get('provider'):
         PROVIDER = str(data['provider']).strip().lower()
     if data.get('base_url'):
-        API_URL = str(data['base_url']).strip()
+        candidate = str(data['base_url']).strip()
+        if candidate in BASE_URL_ALLOWLIST:
+            API_URL = candidate
     if data.get('model'):
         CHAT_MODEL = str(data['model']).strip()
         MODEL_SLUG_SOURCE = 'placeholder-default' if CHAT_MODEL == MODEL_SLUG_DEFAULT_SLUG else 'configurable'
-    # 凭据引用方案：只从环境变量读取密钥引用（api_key_env），忽略任何历史/意外的明文 api_key 字段
+    # 凭据引用方案：只接受白名单环境变量名作为 api_key_env；忽略任何历史/意外的明文 api_key 字段
     ref = str(data.get('api_key_env') or '').strip()
-    if ref:
+    if ref and ref in KEY_ENV_ALLOWLIST:
         API_KEY = str(os.environ.get(ref) or '').strip()
     # owner 通道默认跟随受控配置（除非显式配置了独立 owner 环境变量）
     if not os.environ.get('HC_AI_MODEL_OWNER'):
