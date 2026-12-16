@@ -198,6 +198,7 @@ html[data-theme="starry"] {
   --green: var(--nr-success);
   --radius: var(--nr-radius-md);
   --faint: var(--nr-faint);
+  --ink-3: var(--nr-faint);
   --nr-pill-ok-ink: #6EE7B7;
   --nr-pill-warn-ink: #FCD34D;
   --nr-pill-danger-ink: #FCA5A5;
@@ -430,6 +431,10 @@ html[data-motion="calm"] *, html[data-motion="calm"] *::before, html[data-motion
 .home-tagline, .home-brand-sub, .ticker-label { color: var(--nr-muted) !important; }
 .btn.danger, button.danger, .btn.secondary.danger { background: var(--nr-danger) !important; color: #fff !important; border-color: transparent !important; }
 html[data-theme="starry"] .btn.danger, html[data-theme="starry"] button.danger { background: #B91C1C !important; color: #fff !important; }
+/* F-01 星空主题对比度（QA D-1/D-2）：导航角标改深色可读底白字；旧 --ink-3 辅助文本统一星空友好色 */
+html[data-theme="starry"] .nav-badge { background: #0F6E8C; color: #fff; }
+html[data-theme="starry"] .ledger span,
+html[data-theme="starry"] .audit-reason { color: var(--nr-faint); }
 .home-cta-copy small { color: var(--nr-muted) !important; }
 .facts > div > span { color: var(--nr-muted) !important; }
 .cart-item p, .order-card .cart-item p, .cart-item small, .cart-box p { color: var(--nr-muted) !important; }
