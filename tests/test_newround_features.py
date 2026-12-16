@@ -519,6 +519,90 @@ class AiToolRegistryTests(NewRoundCase):
             st, probe = self.req('POST', '/api/admin/ai/probe', 'developer', {})
             self.assertEqual(probe['mode'], 'rule_fallback_unconfigured')
 
+    def test_ai_config_controlled_write_key_write_only_and_restart_probe(self):
+        import os
+        with patch.dict(os.environ, {'HC_AI_API_KEY': '', 'DEEPSEEK_API_KEY': '', 'HC_AI_MODEL': '', 'HC_AI_MODEL_SLUG': '', 'HC_AI_MOCK': '0'}):
+            body = {'provider': 'api', 'base_url': 'https://api.example.com/v1/chat/completions', 'model': 'deepseek-v4.1-flash-1214', 'api_key': 'sk-live-secret-ABCDEF1234567890'}
+            for role in ('user', 'support', 'admin'):
+                self.assertEqual(self.req('POST', '/api/admin/ai/config', role, body)[0], 403, role)
+            self.assertEqual(self.req('POST', '/api/admin/ai/config', None, body)[0], 401)
+            # 校验：非 https/非回环 http、未知 provider、非法 model 均应 400
+            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': 'http://evil.example.com/v1'})[0], 400)
+            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'base_url': 'https://user:pass@api.example.com/v1'})[0], 400)
+            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'provider': 'unknown'})[0], 400)
+            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'model': 'bad model!'})[0], 400)
+            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {})[0], 400)
+            # 默认 slug 必须显式标注为可配置占位 placeholder-default
+            st, conf0 = self.req('GET', '/api/admin/ai', 'developer')
+            self.assertEqual(st, 200, conf0)
+            self.assertIn('placeholder-default', conf0['model_slug_source'])
+            self.assertTrue(conf0['model_slug_placeholder'])
+            self.assertTrue(conf0['api_key_write_only'])
+            # developer 受控写入 provider/base_url/model/api_key
+            st, out = self.req('POST', '/api/admin/ai/config', 'developer', body)
+            self.assertEqual(st, 200, out)
+            self.assertNotIn(body['api_key'], json.dumps(out, ensure_ascii=False))
+            self.assertTrue(out['key_configured'])
+            self.assertIn('****', out['api_key_masked'])
+            self.assertTrue(out['runtime_config_active'])
+            self.assertIn('placeholder-default', out['model_slug_source'])
+            self.assertEqual(out['base_url'], body['base_url'])
+            # GET 不回显明文
+            st, got = self.req('GET', '/api/admin/ai', 'owner')
+            self.assertEqual(st, 200)
+            self.assertNotIn(body['api_key'], json.dumps(got, ensure_ascii=False))
+            self.assertEqual(got['provider'], 'api')
+            self.assertEqual(got['base_url'], body['base_url'])
+            # 审计 / 业务库 settings / ai_settings 均无明文
+            with self.m.tx() as c:
+                audit_text = ' '.join((r['reason'] or '') for r in c.execute("SELECT reason FROM audit WHERE type='ai_config'").fetchall())
+                settings_text = json.dumps([dict(r) for r in c.execute('SELECT * FROM settings').fetchall()], ensure_ascii=False, default=str)
+                ai_settings_text = json.dumps([dict(r) for r in c.execute('SELECT * FROM ai_settings').fetchall()], ensure_ascii=False, default=str)
+            self.assertNotIn(body['api_key'], audit_text)
+            self.assertIn('api_key', audit_text)
+            self.assertNotIn(body['api_key'], settings_text)
+            self.assertNotIn(body['api_key'], ai_settings_text)
+            # 持久化在数据目录 private/ai-provider.json（非仓库内），文件/目录受限权限
+            cfg_path = self.m._ai_runtime_path()
+            self.assertTrue(cfg_path.exists())
+            self.assertNotIn(str(ROOT.resolve()).lower(), str(cfg_path.resolve()).lower())
+            if os.name == 'posix':
+                self.assertEqual(cfg_path.stat().st_mode & 0o777, 0o600)
+            # 健康探测不回显密钥，配置生效
+            st, probe = self.req('POST', '/api/admin/ai/probe', 'developer', {})
+            self.assertEqual(st, 200, probe)
+            self.assertNotIn(body['api_key'], json.dumps(probe, ensure_ascii=False))
+            self.assertEqual(probe['base_url'], body['base_url'])
+            self.assertEqual(probe['provider'], 'api')
+            self.assertTrue(probe['key_configured'])
+            self.assertEqual(probe['mode'], 'configured_provider_key_present')
+            # 仅更新 model，key 保持；非占位 slug 标注 runtime-config
+            st, out2 = self.req('POST', '/api/admin/ai/config', 'owner', {'model': 'deepseek-chat'})
+            self.assertEqual(st, 200, out2)
+            self.assertEqual(out2['model'], 'deepseek-chat')
+            self.assertEqual(out2['model_slug_source'], 'runtime-config')
+            self.assertFalse(out2['model_slug_placeholder'])
+            self.assertTrue(out2['key_configured'])
+            # 模拟重启：同数据目录新 Market 实例仍读取到持久化配置且密钥不回显
+            m2 = Market(self.tmp.name, trial=True)
+            conf_after = m2.ai_admin_get(self.owner)
+            self.assertEqual(conf_after['model'], 'deepseek-chat')
+            self.assertEqual(conf_after['base_url'], body['base_url'])
+            self.assertTrue(conf_after['key_configured'])
+            self.assertNotIn(body['api_key'], json.dumps(conf_after, ensure_ascii=False))
+            # 仅写不读：清除密钥后回显为空，再次 GET 不复活
+            st, out3 = self.req('POST', '/api/admin/ai/config', 'developer', {'clear_api_key': True})
+            self.assertEqual(st, 200, out3)
+            self.assertFalse(out3['key_configured'])
+            self.assertEqual(out3['api_key_masked'], '')
+            # 旧开关/额度接口仍可用，并兼容在同一 POST 中同时提交受控模型配置
+            st, upd = self.req('POST', '/api/admin/ai', 'developer', {'enabled': True, 'daily_limit': 40, 'staff_daily_limit': 120, 'provider': 'mock', 'base_url': '', 'model': 'deepseek-chat'})
+            self.assertEqual(st, 200, upd)
+            self.assertEqual(upd['settings']['daily_limit'], 40)
+            self.assertEqual(upd['provider'], 'mock')
+            self.assertTrue(upd['mock_mode'])
+            self.assertEqual(upd['model'], 'deepseek-chat')
+
 
 if __name__ == '__main__':
     unittest.main()

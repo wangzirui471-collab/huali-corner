@@ -29,19 +29,19 @@
 - `web/assets/logo.svg`、`web/assets/logo-mark.svg`、`web/assets/logo-mark-96/192/512.png` — 「华立转角」品牌标识。
 - `miniprogram/assets/logo-mark-*.png` — 同一标识的位图版本，供小程序使用。
 
-## AI 助手桌宠形象（龙娘 / GPT 娘）
+## AI 助手桌宠形象（codex龙娘）
 
-桌宠「小转」的默认形象来自开源桌面宠物项目的 **GPT 娘**角色包：
+- **当前默认形象**：`web 7M/assets/ai-pet/codex-longniang.svg`（内部皮肤 id 保留 `gpt` 以兼容旧本地设置，用户可见名称为「codex龙娘」）。
+  - 来源/作者：转角项目自绘原创 2D 过渡 SVG（项目原创作品，作者：转角项目）。
+  - 许可口径：项目原创素材，可商用、可修改、可随项目再分发（与项目代码 MIT 许可一致，不附加非商用/相同方式共享限制）。
+  - 说明：矢量 SVG 无嵌入位图、无外部字体/链接；仅用于默认桌宠形象展示与切换。
+- **旧素材移除记录**：原 `web 7M/assets/ai-pet/gpt/poses/*.webp`（62 张，来源 CrossPet GPT 角色目录，原角色设计 ZipZipPipe，姿势二创与素材维护 CrossPet/lokicorvus，许可 CC BY-NC-SA 4.0 仅限非商业使用；说明原文见原 `ATTRIBUTION.md`、清单 `poses.json`）**已从当前代码树与发布产物中整体移除**（`git rm -r`），不再分发、加载或引用；由于该许可不允许商业再授权，当前树不再包含该角色包。旧提交历史中的记录如未来公开仓需清理，另行处理。
+- 其余桌宠形象（大乔、团子小兽/橙团子、小毛）为本项目既有的自有或已获授权素材，见各自图集文件注释；用户自定义形象仅保存在用户浏览器本地，不上传服务器。
 
-| 文件 | 来源 | 作者 | 授权 |
-| --- | --- | --- | --- |
-| `web 7M/assets/ai-pet/gpt/poses/*.webp`（62 张） | [CrossPet GPT 角色目录](https://github.com/lokicorvus/crosspet/tree/6e98970f6ff9b44e8ac85215241cabcd78f67d92/characters/gpt) | 原角色设计 ZipZipPipe；姿势二创与素材维护 CrossPet（lokicorvus） | **CC BY-NC-SA 4.0（仅限非商业）** |
+### Sculta 许可边界
 
-- 素材说明原文见 `web 7M/assets/ai-pet/gpt/ATTRIBUTION.md`；姿势清单 `poses.json` 记录来源 commit。
-- 该许可**不允许商业再授权**：转角当前为模拟交易试用版、不收费，暂不构成商业使用；若将来接入真实收费，必须先替换这套素材，或取得另行授权。
-- 改编（本项目仅做了「按姿势切换展示」的用法，未修改图片本身）须以相同许可分享并注明来源。
-
-其余桌宠形象（大乔、小毛、橙团子）为本项目自有或已获授权素材，见各自图集文件注释。
+- Sculta 仅作为本地辅助工具（GPL-3.0）在 D 盘本机环境使用，不进入网页、小程序、发布包或服务器运行时；其生成物/代码均未纳入本仓库或发布产物。
+- 使用 Sculta 不改变其 GPL-3.0 许可要求，也不改变本项目任何既有素材的许可；未来如引入其代码或生成物，须另行记录来源、版本与许可文本。
 
 ## 首页校园专题
 

@@ -150,9 +150,10 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001 - 不把原文、服务凭证或堆栈发给客户端
                 return self._send({'error': '办公草稿服务暂不可用'}, 503)
         if path == '/reload':
+            runtime = config.reload_runtime()
             rag.reload_index()
             llm.configure()
-            return self._send({'ok': True})
+            return self._send({'ok': True, 'config': runtime})
         if path == '/warmup':
             return self._send(llm.warmup())
         if path == '/describe':

@@ -1,4 +1,5 @@
 """本地 AI 客服的配置。默认外接 DeepSeek API，全部可用环境变量覆盖。"""
+import json
 import os
 from pathlib import Path
 
@@ -81,3 +82,76 @@ MOCK = os.environ.get('HC_AI_MOCK', '0') == '1'
 TOKEN = os.environ.get('HC_AI_TOKEN', '')
 PORT = _int('HC_AI_PORT', 8093)
 INDEX = Path(os.environ.get('HC_AI_INDEX', str(BASE / 'index.json')))
+
+# —— 受控运行时配置（R-04）：只从非仓库受限权限文件读取，不落业务库、不写日志 ——
+# 文件由控制台后端写入（/api/admin/ai/config，仅 developer/owner），格式：
+# {"provider":"api","base_url":"https://...","model":"...","api_key":"...","updated_at":...}
+# 进程启动时自动加载；POST /reload 会重新读取并应用（不重启也可生效）。
+MODEL_SLUG_DEFAULT_SLUG = MODEL_SLUG_DEFAULT
+_RUNTIME_DEFAULTS = {}
+
+
+def _runtime_file():
+    explicit = (os.environ.get('HC_AI_CONTROL_FILE') or '').strip()
+    if explicit:
+        return Path(explicit)
+    data_dir = (os.environ.get('HUALI_DATA_DIR') or '').strip()
+    if data_dir:
+        return Path(data_dir) / 'private' / 'ai-provider.json'
+    return None
+
+
+def _base_snapshot():
+    if not _RUNTIME_DEFAULTS:
+        _RUNTIME_DEFAULTS.update({
+            'PROVIDER': PROVIDER, 'API_URL': API_URL, 'API_KEY': API_KEY,
+            'CHAT_MODEL': CHAT_MODEL, 'OWNER_MODEL': OWNER_MODEL,
+            'OWNER_API_URL': OWNER_API_URL, 'OWNER_API_KEY': OWNER_API_KEY,
+        })
+    return dict(_RUNTIME_DEFAULTS)
+
+
+def reload_runtime():
+    """重新加载受控运行时配置并应用到模块全局变量；损坏/缺失文件静默回落环境变量。"""
+    global PROVIDER, API_URL, API_KEY, CHAT_MODEL, OWNER_MODEL, OWNER_API_URL, OWNER_API_KEY, MODEL_SLUG_SOURCE
+    base = _base_snapshot()
+    PROVIDER = base['PROVIDER']
+    API_URL = base['API_URL']
+    API_KEY = base['API_KEY']
+    CHAT_MODEL = base['CHAT_MODEL']
+    OWNER_MODEL = base['OWNER_MODEL']
+    OWNER_API_URL = base['OWNER_API_URL']
+    OWNER_API_KEY = base['OWNER_API_KEY']
+    MODEL_SLUG_SOURCE = 'env' if (os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG')) else 'placeholder-default'
+    path = _runtime_file()
+    if not path:
+        return {'applied': False, 'source': 'env'}
+    try:
+        if not path.exists():
+            return {'applied': False, 'source': 'env', 'file': str(path)}
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {'applied': False, 'source': 'env', 'error': 'unreadable'}
+    if not isinstance(data, dict):
+        return {'applied': False, 'source': 'env', 'error': 'invalid'}
+    if data.get('provider'):
+        PROVIDER = str(data['provider']).strip().lower()
+    if data.get('base_url'):
+        API_URL = str(data['base_url']).strip()
+    if data.get('model'):
+        CHAT_MODEL = str(data['model']).strip()
+        MODEL_SLUG_SOURCE = 'placeholder-default' if CHAT_MODEL == MODEL_SLUG_DEFAULT_SLUG else 'runtime-config'
+    if data.get('api_key'):
+        API_KEY = str(data['api_key']).strip()
+    # owner 通道默认跟随受控配置（除非显式配置了独立 owner 环境变量）
+    if not os.environ.get('HC_AI_MODEL_OWNER'):
+        OWNER_MODEL = CHAT_MODEL
+    if not os.environ.get('HC_AI_API_URL_OWNER'):
+        OWNER_API_URL = API_URL
+    if not os.environ.get('HC_AI_API_KEY_OWNER'):
+        OWNER_API_KEY = API_KEY
+    return {'applied': True, 'source': 'runtime-config'}
+
+
+MODEL_SLUG_SOURCE = 'env' if (os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG')) else 'placeholder-default'
+reload_runtime()

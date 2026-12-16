@@ -11,8 +11,8 @@
 import { api } from '../core/http.js';
 import { state } from '../core/state.js';
 
-// 默认助手首款形象「codex龙娘」：项目自绘原创 2D 过渡 SVG（见 ASSET-CREDITS.md）。
-// 原 CrossPet（CC BY-NC-SA 4.0 非商用）62 张姿势图已从默认皮肤与仓库移除，不再分发或加载。
+// 默认助手首款形象「codex龙娘」：项目自绘原创 2D 过渡 SVG（项目原创，可商用可修改，见 ASSET-CREDITS.md）。
+// 旧的非商用（CC BY-NC-SA 4.0）角色姿势素材已从默认皮肤与当前代码树整体移除，不再分发或加载。
 // 保留内部皮肤 id `gpt` 仅用于兼容既有本地存储/接口字段，用户可见名称与素材均已替换。
 export const SKINS = {
   gpt: {

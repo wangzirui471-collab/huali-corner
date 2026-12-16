@@ -220,4 +220,13 @@ export const submits = {
     toast(`优惠券模板「${r.title}」已保存`);
     await render();
   },
+  'ai-config-form': async ({ form, d, fd }) => {
+    const payload = { provider: d.provider, base_url: String(d.base_url || '').trim(), model: String(d.model || '').trim() };
+    const key = String(d.api_key || '').trim();
+    if (key) payload.api_key = key;
+    if (fd.has('clear_api_key')) payload.clear_api_key = true;
+    await api('/admin/ai/config', payload);
+    toast(key ? 'AI 配置已保存（API Key 仅写入，不回显）' : 'AI 配置已保存');
+    await render();
+  },
 };

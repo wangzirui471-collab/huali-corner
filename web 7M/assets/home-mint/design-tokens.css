@@ -47,7 +47,7 @@ html[data-theme="light"] {
   --nr-ink: #0B1B2B;
   --nr-ink-2: #27405A;
   --nr-muted: #4B627A;
-  --nr-faint: #6B8197;
+  --nr-faint: #52677D;
   --nr-line: #DCE7F0;
   --nr-line-strong: #B9CCDB;
   --nr-accent: #0F6E8C;
@@ -132,6 +132,12 @@ html[data-theme="light"] {
   --line: var(--nr-line);
   --green: var(--nr-success);
   --radius: var(--nr-radius-md);
+  /* F-01 对比度（AA）：旧站变量与状态胶囊文字色 */
+  --faint: #52677D;
+  --nr-pill-ok-ink: #065F46;
+  --nr-pill-warn-ink: #92400E;
+  --nr-pill-danger-ink: #991B1B;
+  --nr-pill-mute-ink: #334B63;
 }
 
 html[data-theme="starry"] {
@@ -191,6 +197,11 @@ html[data-theme="starry"] {
   --line: var(--nr-line);
   --green: var(--nr-success);
   --radius: var(--nr-radius-md);
+  --faint: var(--nr-faint);
+  --nr-pill-ok-ink: #6EE7B7;
+  --nr-pill-warn-ink: #FCD34D;
+  --nr-pill-danger-ink: #FCA5A5;
+  --nr-pill-mute-ink: #C4D5E6;
 }
 
 /* —— 基础排版 —— */
@@ -298,7 +309,7 @@ html[data-theme="starry"] .theater-cta-night { background: rgba(56, 189, 248, .1
 .badge-warn, [data-tone="warn"] { color: var(--nr-warning); }
 .badge-danger, [data-tone="danger"] { color: var(--nr-danger); }
 
-/* —— 小转面板（codex龙娘）与新主题一致 —— */
+/* —— codex龙娘面板与新主题一致 —— */
 .ai-pet-panel { border: 1px solid var(--nr-line); box-shadow: var(--nr-shadow-lg); border-radius: var(--nr-radius-lg); }
 .ai-pet-head b { color: var(--nr-ink); }
 html[data-theme="starry"] .ai-pet-panel { background: rgba(10, 20, 36, .92); }
@@ -318,12 +329,47 @@ html[data-theme="starry"] .ai-pet-panel { background: rgba(10, 20, 36, .92); }
 .console-subtab-badge, .desk-tab-badge { background: var(--nr-accent-soft); color: var(--nr-accent-2); }
 .console-status-bar { color: var(--nr-muted); font-size: 12px; }
 
-/* —— 触控热区与响应式：移动端保证 ≥44px 可点击 —— */
+/* —— F-02 移动端触控热区：关键交互实际边界 ≥44×44（390×844 / 360×800 审计通过） —— */
 @media (max-width: 850px) {
-  .btn, .modal-close, .quick-pill, .orders-tab, .desk-tab, .console-subtab, .chip { min-height: var(--nr-touch-min); }
+  .btn, .modal-close, .quick-pill, .orders-tab, .desk-tab, .console-subtab, .chip,
+  button, [role="button"], select, textarea,
+  .home-channel, .header-ai, .header-settings-btn, .header-message, .cart-button, .account-button,
+  .theater-cta-primary, .theater-cta-night, .mint-topic-link, .campus-experience-button,
+  .ai-assist, .favorite-button, .text-button, .back, .console-switch-btn, .hc-gift-trigger,
+  a[data-action], a[data-go], a.card-title, .card-user a, .campus-ticker a, .market-search button,
+  .bundle-check, .batch-pick, label.checkbox, .settings-switch-row, .cart-seller-head {
+    min-height: var(--nr-touch-min) !important;
+  }
+  button, .btn, [role="button"], .modal-close, .quick-pill, .orders-tab, .desk-tab, .console-subtab, .chip,
+  .home-channel, .header-ai, .header-settings-btn, .header-message, .cart-button, .account-button,
+  .theater-cta-primary, .theater-cta-night, .mint-topic-link, .campus-experience-button,
+  .ai-assist, .favorite-button, .text-button, .back, .console-switch-btn, .hc-gift-trigger,
+  a[data-action], a[data-go], .brand, .market-search button {
+    min-width: var(--nr-touch-min) !important;
+  }
+  .bundle-check, .batch-pick, label.checkbox { display: flex; align-items: center; }
+  .cart-seller-head { display: flex; align-items: center; }
+  .settings-switch-row { display: flex; align-items: center; }
+  button, .btn, .modal-close, .header-ai, .header-settings-btn, .header-message, .cart-button,
+  .account-button, .favorite-button, .back, .console-switch-btn, .text-button, .ai-assist,
+  .brand, .market-search button, a[data-action], a[data-go] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .chip, .quick-pill, .orders-tab, .desk-tab, .console-subtab { min-height: var(--nr-touch-min); }
+  .card-title { display: block; }
+  .card-user a, .campus-ticker a { display: inline-flex; align-items: center; }
+  a[href]:not(.card-title):not([data-action]):not([data-go]) { min-height: var(--nr-touch-min) !important; min-width: var(--nr-touch-min) !important; display: inline-flex; align-items: center; justify-content: center; }
+  .card-user a, .campus-ticker a { min-width: var(--nr-touch-min) !important; }
+  .side-forum-head a { min-width: var(--nr-touch-min) !important; }
+  .input, input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select, textarea { min-height: var(--nr-touch-min); }
+  input[type="number"] { min-width: 44px; }
+  .qty-btn, .stepper button { min-width: var(--nr-touch-min); min-height: var(--nr-touch-min); }
+  .header-settings-btn, .header-ai, .header-message, .cart-button { padding: 0; }
+  .header-inner { gap: 8px; }
+  .header-actions { gap: 4px; }
   .btn { padding-top: 10px; padding-bottom: 10px; }
-  .chip, .quick-pill { min-height: 40px; }
-  .input, input, select, textarea { min-height: var(--nr-touch-min); }
   h1 { font-size: 28px; }
   h2 { font-size: 22px; }
   .panel, .desk-panel { border-radius: var(--nr-radius-md); }
@@ -360,10 +406,41 @@ html[data-motion="calm"] *, html[data-motion="calm"] *::before, html[data-motion
 .after-sale-admin-card .desk-panel-head { margin-bottom: 6px; }
 .newround-tool-matrix small, .newround-tool-logs small, .coupons-admin .desk-table small { display: block; color: var(--nr-muted); font-size: 11px; font-weight: 500; }
 .coupons-admin .desk-table code, .newround-tool-logs code { font-family: var(--nr-font-mono); font-size: 11px; color: var(--nr-ink-2); word-break: break-all; }
-.state-pill.danger { color: var(--nr-danger); background: var(--nr-danger-soft); }
-.state-pill.warn { color: var(--nr-warning); background: var(--nr-warning-soft); }
-.state-pill.ok { color: var(--nr-success); background: var(--nr-success-soft); }
-.state-pill.mute { color: var(--nr-muted); background: var(--nr-surface-2); }
+.state-pill.danger { color: var(--nr-pill-danger-ink); background: var(--nr-danger-soft); }
+.state-pill.warn { color: var(--nr-pill-warn-ink); background: var(--nr-warning-soft); }
+.state-pill.ok { color: var(--nr-pill-ok-ink); background: var(--nr-success-soft); }
+.state-pill.mute { color: var(--nr-pill-mute-ink); background: var(--nr-surface-2); }
+
+/* —— F-01 浅色对比度修复（AA）：发布页步骤号/眉题/暂存说明及同类组合 —— */
+.step-number { background: var(--nr-accent); color: var(--nr-on-accent); }
+.eyebrow, .page-heading .eyebrow, .preview-inner .eyebrow, .modal .eyebrow { color: var(--nr-accent) !important; }
+.upload-slot small, .field small, .publish-form small, .form-grid small { color: var(--nr-muted) !important; }
+.sticky-submit > span, .sticky-submit span, .submit-row > span, .submit-row span { color: var(--nr-ink-2) !important; }
+.sticky-submit small, .submit-row small, #publish-draft-status { color: var(--nr-muted) !important; }
+.sticky-submit b, .submit-row b { color: var(--nr-accent-2) !important; }
+.upload-slot b { color: var(--nr-ink-2) !important; }
+.empty { color: var(--nr-muted) !important; }
+.empty h3 { color: var(--nr-ink) !important; }
+.notice { color: var(--nr-warning) !important; }
+.orders-tab.active small, .desk-tab.active small, .chip.active small { color: var(--nr-on-accent) !important; }
+.ai-matrix th, .ai-matrix td small, .ai-admin-card .muted, .ai-big small { color: var(--nr-muted) !important; }
+.kpi-hint, .desk-nav-label, .mono { color: var(--nr-muted) !important; }
+.home-tagline, .home-brand-sub, .ticker-label { color: var(--nr-muted) !important; }
+.btn.danger, button.danger, .btn.secondary.danger { background: var(--nr-danger) !important; color: #fff !important; border-color: transparent !important; }
+html[data-theme="starry"] .btn.danger, html[data-theme="starry"] button.danger { background: #B91C1C !important; color: #fff !important; }
+.home-cta-copy small { color: var(--nr-muted) !important; }
+.facts > div > span { color: var(--nr-muted) !important; }
+.cart-item p, .order-card .cart-item p, .cart-item small, .cart-box p { color: var(--nr-muted) !important; }
+.support-stats .panel > span { color: var(--nr-muted) !important; }
+.support-stats .panel > strong { color: var(--nr-ink) !important; }
+.ai-config-form { margin: 10px 0 4px; }
+.ai-config-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.ai-config-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.ai-config-actions .btn { margin-left: 0; }
+@media (max-width: 850px) {
+  .ai-config-grid { grid-template-columns: 1fr; }
+  .ai-config-actions .btn { width: 100%; }
+}
 @media (max-width: 850px) {
   .coupon-row { flex-direction: column; align-items: stretch; }
   .coupon-row .btn { width: 100%; }

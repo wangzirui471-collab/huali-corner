@@ -354,6 +354,74 @@ class SupportService(ValidationMixin):
                 'top':[{'user_id':r['user_id'],'nickname':r['nickname'],'count':int(r['count'] or 0)} for r in top],
                 'total':sum(int(r['count'] or 0) for r in rows)}
 
+    # —— R-04 受控 AI 运行配置：非仓库受限权限文件，api_key 仅写不读 ——
+    AI_PROVIDERS = ('api', 'mock', 'ollama', 'local', 'selfhost', 'self-hosted', 'openai_local',
+                    'llamacpp', 'llama.cpp', 'vllm', 'lmstudio', 'openai_compatible')
+    AI_MODEL_SLUG_DEFAULT = 'deepseek-v4.1-flash-1214'
+
+    def _ai_runtime_path(self):
+        explicit = (os.environ.get('HC_AI_CONTROL_FILE') or '').strip()
+        if explicit:
+            return Path(explicit)
+        return Path(self.root) / 'private' / 'ai-provider.json'
+
+    def _ai_runtime_read(self):
+        p = self._ai_runtime_path()
+        try:
+            if not p.exists():
+                return {}
+            data = json.loads(p.read_text(encoding='utf-8'))
+            return data if isinstance(data, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _ai_runtime_write(self, data):
+        p = self._ai_runtime_path()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(p.parent, 0o700)
+        except OSError:
+            pass
+        tmp = p.with_name(p.name + '.tmp') if p.name.endswith('.json') else p.with_suffix('.tmp')
+        raw = json.dumps(data, ensure_ascii=False)
+        fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            f.write(raw)
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, p)
+        try:
+            os.chmod(p, 0o600)
+        except OSError:
+            pass
+        return p
+
+    def _ai_effective(self):
+        """合并环境默认值与受控运行时配置；返回可公开展示字段（不含明文密钥）。"""
+        rt = self._ai_runtime_read()
+        provider = str(rt.get('provider') or os.environ.get('HC_AI_PROVIDER') or 'api').strip().lower()
+        env_model = os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG') or ''
+        model = str(rt.get('model') or env_model or self.AI_MODEL_SLUG_DEFAULT).strip()
+        base_url = str(rt.get('base_url') if 'base_url' in rt else os.environ.get('HC_AI_API_URL', 'https://api.deepseek.com/chat/completions')).strip()
+        env_key = os.environ.get('HC_AI_API_KEY') or os.environ.get('DEEPSEEK_API_KEY') or ''
+        key = str(rt.get('api_key') or env_key or '').strip()
+        key_source = 'runtime-config' if rt.get('api_key') else ('env' if env_key else '')
+        if model == self.AI_MODEL_SLUG_DEFAULT:
+            slug_source = 'placeholder-default(deepseek-v4.1-flash-1214，待主人确认正式 slug)'
+        elif rt.get('model'):
+            slug_source = 'runtime-config'
+        elif env_model:
+            slug_source = 'env:HC_AI_MODEL/HC_AI_MODEL_SLUG'
+        else:
+            slug_source = 'placeholder-default(deepseek-v4.1-flash-1214，待主人确认正式 slug)'
+        mock = os.environ.get('HC_AI_MOCK', '0') == '1' or provider == 'mock'
+        return {'provider': provider, 'model': model, 'base_url': base_url, 'key': key,
+                'key_configured': bool(key), 'key_source': key_source, 'mock_mode': mock,
+                'model_slug_source': slug_source, 'runtime_config': bool(rt),
+                'placeholder': model == self.AI_MODEL_SLUG_DEFAULT}
+
     def ai_admin_get(self,u):
         self.require_cap(u,'ai_config')
         s=self.ai_settings()
@@ -365,23 +433,25 @@ class SupportService(ValidationMixin):
                 chunks=len(data.get('chunks') or []);created=data.get('created');vector=bool(data.get('embed_ok'))
             except (OSError,ValueError):
                 pass
-        raw_key=os.environ.get('HC_AI_API_KEY') or os.environ.get('DEEPSEEK_API_KEY') or ''
-        key=bool(raw_key)
-        model=os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG') or 'deepseek-v4.1-flash-1214'
-        base_url=os.environ.get('HC_AI_API_URL','https://api.deepseek.com/chat/completions')
+        eff=self._ai_effective()
         return {'settings':{'enabled':bool(s['enabled']),'daily_limit':int(s['daily_limit']),
                             'staff_daily_limit':int(s['staff_daily_limit']),'updated_at':s['updated_at']},
                 'usage':self.ai_usage_summary(7),
                 'knowledge':{'chunks':chunks,'created':created,'vector':vector,'source':'ai_service/index.json'},
-                'provider':os.environ.get('HC_AI_PROVIDER','api'),
-                'model':model,
+                'provider':eff['provider'],
+                'model':eff['model'],
                 'model_display':'DeepSeek V4.1 Flash 1214',
-                'model_slug':model,
-                'model_slug_source':'env:HC_AI_MODEL/HC_AI_MODEL_SLUG' if (os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG')) else 'placeholder-default(deepseek-v4.1-flash-1214，待主人确认正式 slug)',
-                'base_url':base_url,
-                'key_configured':key,
-                'api_key_masked':self._mask_secret(raw_key),
-                'mock_mode':os.environ.get('HC_AI_MOCK','0')=='1' or os.environ.get('HC_AI_PROVIDER','').lower()=='mock',
+                'model_slug':eff['model'],
+                'model_slug_source':eff['model_slug_source'],
+                'model_slug_placeholder':eff['placeholder'],
+                'base_url':eff['base_url'],
+                'key_configured':eff['key_configured'],
+                'key_source':eff['key_source'],
+                'api_key_masked':self._mask_secret(eff['key']),
+                'api_key_write_only':True,
+                'mock_mode':eff['mock_mode'],
+                'runtime_config_active':eff['runtime_config'],
+                'runtime_config_file':'private/ai-provider.json',
                 'reload_supported':True,
                 'permissions':AI_PERMISSIONS,
                 'permission_matrix':__import__('app.account.permissions',fromlist=['permission_matrix']).permission_matrix()}
@@ -393,13 +463,88 @@ class SupportService(ValidationMixin):
         if len(text)<=6:return '****'
         return text[:3]+'****'+text[-2:]
 
+    def _ai_validate_base_url(self, value, provider):
+        import urllib.parse
+        raw = str(value or '').strip()
+        if not raw:
+            self.require(provider in ('mock', 'ollama', 'local', 'selfhost', 'self-hosted'), '该提供方需要填写接口地址（https）')
+            return ''
+        self.require(len(raw) <= 300 and not any(ch.isspace() for ch in raw), '接口地址格式无效', 400)
+        parsed = urllib.parse.urlparse(raw)
+        self.require(parsed.scheme in ('https', 'http') and bool(parsed.hostname), '接口地址必须是 https URL（本机回环可用 http）', 400)
+        self.require(parsed.username is None and parsed.password is None, '接口地址不能包含账号密码', 400)
+        loopback = {'127.0.0.1', 'localhost', '::1'}
+        self.require(parsed.scheme == 'https' or parsed.hostname in loopback, '接口地址必须使用 https（仅 127.0.0.1/localhost 允许 http）', 400)
+        return raw
+
+    def ai_config_update(self, u, d):
+        """受控写接口：仅 developer/owner；api_key 只写不读，不写业务库/审计/日志/响应明文。"""
+        import re
+        self.require_cap(u, 'ai_config')
+        self.require(isinstance(d, dict), '请求体格式无效', 400)
+        rt = self._ai_runtime_read()
+        changed = []
+        provider = str(rt.get('provider') or os.environ.get('HC_AI_PROVIDER') or 'api').strip().lower()
+        if 'provider' in d:
+            p = str(d.get('provider') or '').strip().lower()
+            self.require(p in self.AI_PROVIDERS, '不支持的 AI 提供方', 400)
+            rt['provider'] = p
+            provider = p
+            changed.append(f'provider={p}')
+        if 'base_url' in d:
+            bu = self._ai_validate_base_url(d.get('base_url'), provider)
+            rt['base_url'] = bu
+            changed.append('base_url=' + bu)
+        if 'model' in d:
+            m = str(d.get('model') or '').strip()
+            self.require(bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}', m)), '模型 slug 格式无效（仅字母数字与 . _ : / -，1-120 位）', 400)
+            rt['model'] = m
+            changed.append('model=' + m)
+        if 'api_key' in d and str(d.get('api_key') or '').strip():
+            k = str(d['api_key']).strip()
+            self.require(4 <= len(k) <= 512 and not any(ch.isspace() for ch in k), 'API Key 格式无效', 400)
+            rt['api_key'] = k
+            changed.append('api_key=已更新（值仅写不读，不落审计/日志）')
+        if d.get('clear_api_key') is True:
+            if rt.pop('api_key', None) is not None:
+                changed.append('api_key=已清除')
+            else:
+                changed.append('api_key=保持未配置')
+        self.require(changed, '没有需要更新的 AI 配置项', 400)
+        rt['updated_at'] = time.time()
+        rt['updated_by'] = u
+        self._ai_runtime_write(rt)
+        with self.tx() as c:
+            c.execute('INSERT INTO audit(actor,target,type,delta,reason,ticket_id,created) VALUES(?,?,?,?,?,?,?)',
+                      (u, 0, 'ai_config', None, 'AI 受控运行配置更新：' + '；'.join(changed), None, time.time()))
+        self._ai_notify_reload()
+        return self.ai_admin_get(u)
+
+    def _ai_notify_reload(self):
+        """通知本地 ai_service 重新加载运行时配置；不可达不阻塞（下次启动仍读取文件）。"""
+        import urllib.request
+        url = os.environ.get('HC_AI_URL', 'http://127.0.0.1:8093').rstrip('/') + '/reload'
+        try:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            req = urllib.request.Request(url, method='POST', data=b'{}', headers={'Content-Type': 'application/json'})
+            token = os.environ.get('HC_AI_TOKEN', '')
+            if token:
+                req.add_header('Authorization', 'Bearer ' + token)
+            with opener.open(req, timeout=1.0) as resp:
+                return bool(resp.status == 200)
+        except Exception:
+            return False
+
     def ai_admin_probe(self,u):
         """只读健康探测：不暴露密钥、不发起未经授权的收费调用；本地 ai_service 可连通则记录响应。"""
         self.require_cap(u,'ai_config')
         import urllib.request
+        eff=self._ai_effective()
         info=self.ai_admin_get(u)
-        out={'provider':info['provider'],'model':info['model'],'model_display':info['model_display'],
-             'base_url':info['base_url'],'key_configured':info['key_configured'],'mock_mode':bool(info['mock_mode']),
+        out={'provider':eff['provider'],'model':eff['model'],'model_display':info['model_display'],
+             'model_slug_source':eff['model_slug_source'],'model_slug_placeholder':eff['placeholder'],
+             'base_url':eff['base_url'],'key_configured':eff['key_configured'],'mock_mode':bool(eff['mock_mode']),
+             'runtime_config_active':eff['runtime_config'],
              'quota':{'daily_limit':info['settings']['daily_limit'],'staff_daily_limit':info['settings']['staff_daily_limit'],
                       'enabled':info['settings']['enabled']},
              'service':{'reachable':False,'provider':'','model':'','detail':'未启用或不提供本地 ai_service'}}
@@ -415,16 +560,16 @@ class SupportService(ValidationMixin):
                             'local':bool(data.get('local')),'detail':'本地 ai_service 健康检查响应正常'}
         except Exception as exc:
             out['service']['detail']=f'本地 ai_service 不可达（{type(exc).__name__}），将按现有规则/降级回答'
-        if out['key_configured'] and not out['mock_mode']:
-            out['mode']='configured_provider_key_present'
-            out['detail']='已配置云端模型 Key 与 OpenAI 兼容端点；未在探测中发起收费推理请求，避免未授权消耗额度'
-        elif out['mock_mode']:
+        if out['mock_mode']:
             out['mode']='mock'
             out['detail']='当前为 mock/规则降级模式，可离线演示'
+        elif out['key_configured']:
+            out['mode']='configured_provider_key_present'
+            out['detail']='已配置云端模型 Key 与兼容端点；未在探测中发起收费推理请求，避免未授权消耗额度'
         else:
             out['mode']='rule_fallback_unconfigured'
-            out['detail']='未配置云端 API Key，保留 mock/规则降级可用；配置 HC_AI_API_KEY 后即可切到 api 模式'
-        out['configured_slug_pending']='placeholder-default' in info['model_slug_source']
+            out['detail']='未配置云端 API Key，保留 mock/规则降级可用；可通过受控配置接口或 HC_AI_API_KEY 配置'
+        out['configured_slug_pending']=eff['placeholder']
         return out
 
     # --- 统一 Tool Registry（新 /api/ai/tools*；原 /api/ai/work/* 保持 owner-only 兼容） ---
@@ -446,6 +591,10 @@ class SupportService(ValidationMixin):
 
     def ai_admin_update(self,u,d):
         self.require_cap(u,'ai_config')
+        if isinstance(d,dict) and any(k in d for k in ('provider','base_url','model','api_key','clear_api_key')):
+            last=self.ai_config_update(u,d)
+            if not any(k in d for k in ('enabled','daily_limit','staff_daily_limit')):
+                return last
         enabled=1 if d.get('enabled') else 0
         daily=self._ai_limit(d.get('daily_limit'),30)
         staff=self._ai_limit(d.get('staff_daily_limit'),100)
@@ -469,7 +618,8 @@ class SupportService(ValidationMixin):
         self.require_cap(u,'ai_config')
         from .ai import reload_index
         reload_index()
-        return {'ok':True}
+        service_reloaded = self._ai_notify_reload()
+        return {'ok':True,'service_reloaded':service_reloaded}
 
     # --- 所有者办公助手（本地版） -----------------------------------------
     def ai_office(self,u,q,mode='query'):

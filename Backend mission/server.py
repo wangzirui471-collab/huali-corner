@@ -425,6 +425,8 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/admin/ai/tool-calls' and method=='GET':return self.respond(m.ai_tool_logs(u,query.get('limit',100)))
             if p=='/api/admin/ai':
                 return self.respond(m.ai_admin_update(u,data) if method=='POST' else m.ai_admin_get(u))
+            if p=='/api/admin/ai/config' and method=='POST':
+                return self.respond(m.ai_config_update(u,data))
             if p=='/api/admin/ai/reload' and method=='POST':return self.respond(m.ai_reload(u))
             if p=='/api/ticket/resolve' and method=='POST':return self.respond(m.resolve_ticket(u,int(data['id']),data))
             # 历史工单补交易凭证：候选订单只返回当事人/所涉商品相关的那些，

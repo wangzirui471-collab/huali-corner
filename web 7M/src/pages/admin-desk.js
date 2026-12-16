@@ -806,8 +806,21 @@ function aiSection(data, tools = [], logs = []) {
         <p class="muted">模型 slug：<code>${e(data.model_slug || data.model || '')}</code></p>
         <p class="muted">提供方：${e(data.provider || 'api')} · 端点：<code>${e(data.base_url || '')}</code></p>
         <p class="muted">API Key：${data.key_configured ? `已配置（脱敏：${e(data.api_key_masked || '****')}）` : '未配置（保留 mock/规则降级）'} · mock 模式：${data.mock_mode ? '是' : '否'}</p>
-        <p class="muted">slug 来源：${e(data.model_slug_source || '')}</p>
-        <button type="button" class="btn secondary" data-action="ai-probe">探测模型配置 / 连通 / 额度</button>
+        <p class="muted">slug 来源：${e(data.model_slug_source || '')}${data.model_slug_placeholder ? '（当前为可配置占位，正式 slug 待主人确认）' : ''}</p>
+        <form id="ai-config-form" class="ai-config-form">
+          <div class="ai-config-grid">
+            <label class="field"><span>提供方</span><select name="provider">${[['api','api · OpenAI 兼容（DeepSeek 等）'],['openai_compatible','openai_compatible · 兼容端点'],['ollama','ollama · 本机 Ollama'],['mock','mock · 规则/摘录降级']].map(([v,t])=>`<option value="${v}" ${(data.provider||'api')===v?'selected':''}>${t}</option>`).join('')}</select></label>
+            <label class="field"><span>接口地址 base_url（https；仅本机回环允许 http）</span><input type="url" name="base_url" value="${e(data.base_url || '')}" maxlength="300" placeholder="https://api.deepseek.com/chat/completions"></label>
+            <label class="field"><span>模型 slug（可配置占位，正式 slug 待主人确认）</span><input type="text" name="model" value="${e(data.model_slug || data.model || '')}" maxlength="120" required></label>
+            <label class="field"><span>API Key（仅写不读，不回显）</span><input type="password" name="api_key" value="" autocomplete="new-password" maxlength="512" placeholder="${data.key_configured ? '已配置（留空保持不变）' : '未配置（留空不变）'}"></label>
+          </div>
+          <div class="ai-config-actions">
+            <label class="checkbox"><input type="checkbox" name="clear_api_key"> 清除已保存的 API Key</label>
+            <button type="submit" class="btn primary sm">保存模型 / 接口 / 密钥</button>
+            <button type="button" class="btn secondary sm" data-action="ai-probe">探测模型配置 / 连通 / 额度</button>
+          </div>
+        </form>
+        <p class="muted ai-footnote">受控写接口 /api/admin/ai/config 仅 developer/owner 可用（后端二次校验）；配置保存在数据目录受限权限文件 private/ai-provider.json，不写入业务库/审计/日志；API Key 仅写不读，本页与接口只回显掩码和是否已配置。</p>
       </section>
       <section class="ai-admin-card"><h3>额度与降级</h3><p class="muted">普通用户每日 ${Number(s.daily_limit) || 0} 次 · 客服/管理员每日 ${Number(s.staff_daily_limit) || 0} 次。</p><p class="muted">未配置云端 Key 或本地 ai_service 不可达时，客服问答自动走内置知识库/规则降级，页面持续可用。</p></section>
     </div>
@@ -821,7 +834,7 @@ function aiSection(data, tools = [], logs = []) {
     <div class="ai-matrix-wrap"><table class="ai-matrix newround-tool-logs"><thead><tr><th>时间</th><th>操作者</th><th>工具</th><th>模块</th><th>风险</th><th>状态</th><th>参数摘要</th><th>幂等键</th></tr></thead><tbody>
       ${logs.map(l => `<tr><td>${date(l.created)}</td><td>#${l.actor}</td><td>${e(l.tool || '')}</td><td>${e(l.module || '')}</td><td>${e(l.risk || '')}</td><td><span class="state-pill ${l.status === 'executed' || l.status === 'read' ? 'ok' : l.status === 'proposed' ? 'warn' : 'mute'}">${e(l.status || '')}</span></td><td><code>${e(l.args_summary || '')}</code></td><td>${e(l.idempotency_key || '—')}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">暂无 AI 工具调用记录</td></tr>'}
     </tbody></table></div>
-    <p class="muted ai-footnote">密钥由运维人员在服务端环境变量中配置（HC_AI_PROVIDER / HC_AI_API_URL / HC_AI_MODEL / HC_AI_API_KEY），网页后台仅展示脱敏信息并调整开关与每日额度。</p>
+    <p class="muted ai-footnote">模型/接口/Key 由受控写接口（/api/admin/ai/config，仅 developer/owner，后端二次校验）管理并保存到数据目录受限权限文件 private/ai-provider.json；API Key 仅写不读、不落业务库/审计/日志，仅回显掩码与是否已配置。环境变量 HC_AI_PROVIDER / HC_AI_API_URL / HC_AI_MODEL / HC_AI_API_KEY 仍作为默认回退；启动 ai_service 时将 HC_AI_CONTROL_FILE 指向同一文件即可热加载。</p>
   </section>`;
 }
 
