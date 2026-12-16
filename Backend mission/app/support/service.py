@@ -409,18 +409,16 @@ class SupportService(ValidationMixin):
         key = str(rt.get('api_key') or env_key or '').strip()
         key_source = 'runtime-config' if rt.get('api_key') else ('env' if env_key else '')
         if model == self.AI_MODEL_SLUG_DEFAULT:
-            slug_source = 'placeholder-default(deepseek-v4.1-flash-1214，待主人确认正式 slug)'
-        elif rt.get('model'):
-            slug_source = 'runtime-config'
-        elif env_model:
-            slug_source = 'env:HC_AI_MODEL/HC_AI_MODEL_SLUG'
+            slug_source = 'placeholder-default'
         else:
-            slug_source = 'placeholder-default(deepseek-v4.1-flash-1214，待主人确认正式 slug)'
+            # 任何自定义/环境指定的模型标识都只标记为可配置，不假称已核实
+            slug_source = 'configurable'
         mock = os.environ.get('HC_AI_MOCK', '0') == '1' or provider == 'mock'
         return {'provider': provider, 'model': model, 'base_url': base_url, 'key': key,
                 'key_configured': bool(key), 'key_source': key_source, 'mock_mode': mock,
                 'model_slug_source': slug_source, 'runtime_config': bool(rt),
-                'placeholder': model == self.AI_MODEL_SLUG_DEFAULT}
+                'placeholder': model == self.AI_MODEL_SLUG_DEFAULT,
+                'slug_verified': False}
 
     def ai_admin_get(self,u):
         self.require_cap(u,'ai_config')
@@ -440,10 +438,12 @@ class SupportService(ValidationMixin):
                 'knowledge':{'chunks':chunks,'created':created,'vector':vector,'source':'ai_service/index.json'},
                 'provider':eff['provider'],
                 'model':eff['model'],
-                'model_display':'DeepSeek V4.1 Flash 1214',
+                'model_display':('DeepSeek V4.1 Flash 1214' if eff['placeholder'] else eff['model']),
                 'model_slug':eff['model'],
                 'model_slug_source':eff['model_slug_source'],
                 'model_slug_placeholder':eff['placeholder'],
+                'model_slug_verified':False,
+                'model_slug_note':'模型标识可配置；正式 slug 待主人确认，未经核实不宣称已核实',
                 'base_url':eff['base_url'],
                 'key_configured':eff['key_configured'],
                 'key_source':eff['key_source'],
@@ -543,6 +543,8 @@ class SupportService(ValidationMixin):
         info=self.ai_admin_get(u)
         out={'provider':eff['provider'],'model':eff['model'],'model_display':info['model_display'],
              'model_slug_source':eff['model_slug_source'],'model_slug_placeholder':eff['placeholder'],
+             'model_slug_verified':False,
+             'model_slug_note':'模型标识可配置；正式 slug 待主人确认，未经核实不宣称已核实',
              'base_url':eff['base_url'],'key_configured':eff['key_configured'],'mock_mode':bool(eff['mock_mode']),
              'runtime_config_active':eff['runtime_config'],
              'quota':{'daily_limit':info['settings']['daily_limit'],'staff_daily_limit':info['settings']['staff_daily_limit'],

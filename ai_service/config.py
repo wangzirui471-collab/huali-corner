@@ -140,7 +140,7 @@ def reload_runtime():
         API_URL = str(data['base_url']).strip()
     if data.get('model'):
         CHAT_MODEL = str(data['model']).strip()
-        MODEL_SLUG_SOURCE = 'placeholder-default' if CHAT_MODEL == MODEL_SLUG_DEFAULT_SLUG else 'runtime-config'
+        MODEL_SLUG_SOURCE = 'placeholder-default' if CHAT_MODEL == MODEL_SLUG_DEFAULT_SLUG else 'configurable'
     if data.get('api_key'):
         API_KEY = str(data['api_key']).strip()
     # owner 通道默认跟随受控配置（除非显式配置了独立 owner 环境变量）

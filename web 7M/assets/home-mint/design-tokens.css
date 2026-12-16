@@ -370,6 +370,8 @@ html[data-theme="starry"] .ai-pet-panel { background: rgba(10, 20, 36, .92); }
   .header-inner { gap: 8px; }
   .header-actions { gap: 4px; }
   .btn { padding-top: 10px; padding-bottom: 10px; }
+  /* 发布页移动端：为右侧固定桌宠/礼花留出安全区，避免遮挡“确认发布”主按钮（命中区互不覆盖） */
+  body:has(#publish-form) .sticky-submit .btn.primary.lg { width: calc(100% - 132px) !important; margin-right: 132px !important; }
   h1 { font-size: 28px; }
   h2 { font-size: 22px; }
   .panel, .desk-panel { border-radius: var(--nr-radius-md); }

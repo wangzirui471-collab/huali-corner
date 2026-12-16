@@ -574,14 +574,19 @@ class AiToolRegistryTests(NewRoundCase):
             self.assertNotIn(body['api_key'], json.dumps(probe, ensure_ascii=False))
             self.assertEqual(probe['base_url'], body['base_url'])
             self.assertEqual(probe['provider'], 'api')
+            self.assertEqual(probe['model_slug_source'], 'placeholder-default')
+            self.assertFalse(probe['model_slug_verified'])
             self.assertTrue(probe['key_configured'])
             self.assertEqual(probe['mode'], 'configured_provider_key_present')
-            # 仅更新 model，key 保持；非占位 slug 标注 runtime-config
+            # 仅更新 model，key 保持；非占位 slug 仅标为 configurable，不假称已核实
             st, out2 = self.req('POST', '/api/admin/ai/config', 'owner', {'model': 'deepseek-chat'})
             self.assertEqual(st, 200, out2)
             self.assertEqual(out2['model'], 'deepseek-chat')
-            self.assertEqual(out2['model_slug_source'], 'runtime-config')
+            self.assertEqual(out2['model_slug_source'], 'configurable')
             self.assertFalse(out2['model_slug_placeholder'])
+            self.assertFalse(out2['model_slug_verified'])
+            self.assertIn('未经核实不宣称已核实', out2['model_slug_note'])
+            self.assertEqual(out2['model_display'], 'deepseek-chat')
             self.assertTrue(out2['key_configured'])
             # 模拟重启：同数据目录新 Market 实例仍读取到持久化配置且密钥不回显
             m2 = Market(self.tmp.name, trial=True)

@@ -806,7 +806,7 @@ function aiSection(data, tools = [], logs = []) {
         <p class="muted">模型 slug：<code>${e(data.model_slug || data.model || '')}</code></p>
         <p class="muted">提供方：${e(data.provider || 'api')} · 端点：<code>${e(data.base_url || '')}</code></p>
         <p class="muted">API Key：${data.key_configured ? `已配置（脱敏：${e(data.api_key_masked || '****')}）` : '未配置（保留 mock/规则降级）'} · mock 模式：${data.mock_mode ? '是' : '否'}</p>
-        <p class="muted">slug 来源：${e(data.model_slug_source || '')}${data.model_slug_placeholder ? '（当前为可配置占位，正式 slug 待主人确认）' : ''}</p>
+        <p class="muted">slug 来源：${e(data.model_slug_source || '')}${data.model_slug_verified ? '' : '（模型标识可配置，未经核实不宣称已核实；正式 slug 待主人确认）'}</p>
         <form id="ai-config-form" class="ai-config-form">
           <div class="ai-config-grid">
             <label class="field"><span>提供方</span><select name="provider">${[['api','api · OpenAI 兼容（DeepSeek 等）'],['openai_compatible','openai_compatible · 兼容端点'],['ollama','ollama · 本机 Ollama'],['mock','mock · 规则/摘录降级']].map(([v,t])=>`<option value="${v}" ${(data.provider||'api')===v?'selected':''}>${t}</option>`).join('')}</select></label>
