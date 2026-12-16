@@ -579,6 +579,24 @@ class AiToolRegistryTests(NewRoundCase):
             self.assertIn('仅写入当前进程内存', audit_text)
             self.assertNotIn(body['api_key'], settings_text)
             self.assertNotIn(body['api_key'], ai_settings_text)
+            # 密钥轮换正测（直接写入仅内存）：新 Key 立即替换旧 Key，磁盘/审计/响应仍无明文
+            rotated = 'sk-live-secret-ROTATED-9999'
+            st, out_rot = self.req('POST', '/api/admin/ai/config', 'developer', {'api_key': rotated})
+            self.assertEqual(st, 200, out_rot)
+            self.assertEqual(out_rot['api_key_masked'], '****')
+            self.assertEqual(out_rot['api_key_storage'], 'memory')
+            self.assertEqual(self.m._ai_effective()['key'], rotated)
+            self.assertNotIn(rotated, json.dumps(out_rot, ensure_ascii=False))
+            self.assertNotIn(rotated.encode('utf-8'), cfg_path.read_bytes())
+            self.assertNotIn(body['api_key'].encode('utf-8'), cfg_path.read_bytes())
+            with self.m.tx() as c:
+                audit_text_rot = ' '.join((r['reason'] or '') for r in c.execute("SELECT reason FROM audit WHERE type='ai_config'").fetchall())
+            self.assertNotIn(rotated, audit_text_rot)
+            # 轮换负测：非法 Key（过短）400、未授权 admin 403，且原 Key 状态不被破坏
+            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'api_key': 'x'})[0], 400)
+            self.assertEqual(self.req('POST', '/api/admin/ai/config', 'admin', {'api_key': 'sk-hijack-secret-0000'})[0], 403)
+            self.assertEqual(self.m._ai_effective()['key'], rotated)
+            self.assertEqual(self.req('GET', '/api/admin/ai', 'developer')[1]['api_key_masked'], '****')
             # 健康探测不回显密钥，配置生效且明确提示内存态不落盘
             st, probe = self.req('POST', '/api/admin/ai/probe', 'developer', {})
             self.assertEqual(st, 200, probe)
@@ -631,9 +649,29 @@ class AiToolRegistryTests(NewRoundCase):
                 self.assertNotIn(env_secret, audit_text2)
                 self.assertNotIn(body['api_key'], audit_text2)
                 self.assertIn('api_key_env=HC_AI_API_KEY', audit_text2)
-                # 拒绝非白名单环境变量引用 / 明文与引用混用
+                # 拒绝非白名单环境变量引用（含别名 api_key_ref）/ 明文与引用混用
                 self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'api_key_env': 'PATH'})[0], 400)
+                self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'api_key_ref': 'PATH'})[0], 400)
                 self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'api_key': 'sk-other-secret-1234', 'api_key_env': 'HC_AI_API_KEY'})[0], 400)
+                # 引用密钥轮换正测：同一 api_key_env 引用，环境变量值变化后立即生效，响应/磁盘仍无明文
+                env_secret2 = 'sk-env-ref-secret-ROTATED-2222'
+                with patch.dict(os.environ, {'HC_AI_API_KEY': env_secret2}):
+                    st, got_env_rot = self.req('GET', '/api/admin/ai', 'developer')
+                    self.assertEqual(st, 200, got_env_rot)
+                    self.assertTrue(got_env_rot['key_configured'])
+                    self.assertEqual(got_env_rot['api_key_masked'], '****')
+                    self.assertEqual(got_env_rot['api_key_env'], 'HC_AI_API_KEY')
+                    self.assertEqual(self.m._ai_effective()['key'], env_secret2)
+                    self.assertNotIn(env_secret2, json.dumps(got_env_rot, ensure_ascii=False))
+                    self.assertNotIn(env_secret2.encode('utf-8'), cfg_path.read_bytes())
+                # 引用缺失负测：指针存在但环境变量为空时 key_configured=false，掩码空，不回落遗留明文
+                with patch.dict(os.environ, {'HC_AI_API_KEY': '', 'DEEPSEEK_API_KEY': ''}):
+                    st, got_env_missing = self.req('GET', '/api/admin/ai', 'developer')
+                    self.assertEqual(st, 200, got_env_missing)
+                    self.assertFalse(got_env_missing['key_configured'])
+                    self.assertEqual(got_env_missing['api_key_masked'], '')
+                    self.assertEqual(got_env_missing['api_key_storage'], 'env-ref')
+                    self.assertNotIn(env_secret, json.dumps(got_env_missing, ensure_ascii=False))
                 # 重启模拟：同数据目录新 Market 实例通过凭据引用从环境变量取得密钥（无明文落盘），掩码固定 ****
                 m3 = Market(self.tmp.name, trial=True)
                 conf3 = m3.ai_admin_get(self.owner)
