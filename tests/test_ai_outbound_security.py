@@ -19,11 +19,13 @@ import llm
 class _Server:
     def __init__(self, status=200, location=''):
         self.hits = 0
+        self.host_header = ''
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_POST(self):
                 outer.hits += 1
+                outer.host_header = self.headers.get('Host', '')
                 self.send_response(status)
                 if location:
                     self.send_header('Location', location)
@@ -99,12 +101,14 @@ class AiOutboundSecurityTests(unittest.TestCase):
         non_global = [
             '100.64.0.1', '100.100.100.200', '192.88.99.1',
             '::ffff:100.64.0.1', '::ffff:127.0.0.1', '::ffff:169.254.169.254',
-            '::100.64.0.1', '::127.0.0.1', '64:ff9b::100.64.0.1', '64:ff9b::127.0.0.1',
-            '64:ff9b:1::1', '2001:db8::1', '2002:6440:0001::1', '2002:5db8:d822::1',
+            '::100.64.0.1', '::127.0.0.1', '::ffff:0.0.0.0', '::',
+            '64:ff9b::100.64.0.1', '64:ff9b::127.0.0.1', '64:ff9b:1::1',
+            '2001:db8::1', '2002:6440:0001::1', '2002:5db8:d822::1', '2002:c000:0201::1',
             '2001:0000:4136:e378:8000:63bf:3fff:fdd2', '2001:10::1', '2001:20::1',
-            '127.0.0.1', '::1', '10.0.0.1', '172.16.0.1', '192.168.1.10', '169.254.169.254',
+            '127.0.0.1', '::1', '0.0.0.1', '10.0.0.1', '172.16.0.1', '192.168.1.10',
+            '169.254.169.254', '192.0.0.1', '192.0.0.9', '192.0.2.1',
             'fd00::1', 'fe80::1', 'fc00::1', '198.18.0.1', '198.51.100.1', '203.0.113.1',
-            '192.0.2.1', '0.0.0.0', '224.0.0.1', '255.255.255.255', 'ff02::1',
+            '224.0.0.1', '240.0.0.1', '255.255.255.255', 'ff02::1', 'ff00::1',
         ]
         public = '93.184.216.34'
         cases = [[(socket.AF_INET, socket.SOCK_STREAM, 6, '', (addr, 443))] for addr in non_global]
@@ -114,7 +118,9 @@ class AiOutboundSecurityTests(unittest.TestCase):
                 (socket.AF_INET, socket.SOCK_STREAM, 6, '', (public, 443)),
                 (socket.AF_INET, socket.SOCK_STREAM, 6, '', (addr, 443)),
             ]
-            for addr in ('100.64.0.1', '100.100.100.200', '192.88.99.1', '::ffff:100.64.0.1', '::ffff:127.0.0.1', '2001:db8::1')
+            for addr in ('100.64.0.1', '100.100.100.200', '192.88.99.1', '::ffff:100.64.0.1',
+                         '::ffff:127.0.0.1', '2001:db8::1', '2002:c000:0201::1', '::',
+                         '192.0.0.1', '198.18.0.1', '203.0.113.1', '224.0.0.1')
         ]
         blocked = []
         for infos in cases:
@@ -141,6 +147,67 @@ class AiOutboundSecurityTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2)
             self.assertEqual(opener.call_count, 1)
+
+    def test_official_endpoints_locally_intercepted_positive(self):
+        # 官方两端点正测：DNS 解析公网后进入本地拦截（patch open 不实际外发），且传入同一 pinned_ip
+        public = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))]
+        for url in ('https://api.deepseek.com/chat/completions', 'https://api.deepseek.com/v1/chat/completions'):
+            with patch.object(llm.socket, 'getaddrinfo', return_value=public), \
+                 patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('intercepted-no-network')) as opener:
+                with self.assertRaises(RuntimeError):
+                    llm._post_json(url, {'model': 'm', 'messages': []}, 2, {'Authorization': 'Bearer secret'})
+                self.assertEqual(opener.call_count, 1, url)
+                self.assertEqual(opener.call_args.kwargs.get('pinned_ip'), '93.184.216.34', url)
+
+    def test_pinned_connection_uses_same_ip_without_second_dns(self):
+        calls = []
+
+        def fake_getaddrinfo(host, port, *args, **kwargs):
+            calls.append((host, port))
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', port))]
+
+        with _Server(status=200) as server:
+            with patch.object(llm.socket, 'getaddrinfo', side_effect=fake_getaddrinfo):
+                data = llm._post_json('http://localhost:%d/v1/chat/completions' % server.port,
+                                      {'x': 1}, 2, {'Authorization': 'Bearer local'}, local=True)
+            self.assertEqual(data, {})
+            self.assertEqual(server.hits, 1)
+            self.assertTrue(server.host_header.startswith('localhost:'), server.host_header)
+            # 校验时解析 1 次，连接阶段直连已验证 IP，不再解析 DNS
+            self.assertEqual(len(calls), 1)
+
+    def test_dns_rebinding_second_resolution_not_used(self):
+        # 第一次解析返回公网（校验通过），若连接阶段再次解析则返回回环；必须只解析一次并使用 pinned_ip
+        responses = [
+            [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))],
+            [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', 443))],
+        ]
+        calls = []
+
+        def fake_getaddrinfo(host, port, *args, **kwargs):
+            calls.append(host)
+            return responses[min(len(calls) - 1, len(responses) - 1)]
+
+        with patch.object(llm.socket, 'getaddrinfo', side_effect=fake_getaddrinfo), \
+             patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('intercepted-no-network')) as opener:
+            with self.assertRaises(RuntimeError):
+                llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2,
+                               {'Authorization': 'Bearer secret'})
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(opener.call_count, 1)
+            self.assertEqual(opener.call_args.kwargs.get('pinned_ip'), '93.184.216.34')
+
+    def test_https_pinned_connection_keeps_sni_hostname(self):
+        from unittest.mock import MagicMock
+        fake_sock = MagicMock()
+        fake_ctx = MagicMock()
+        fake_ctx.wrap_socket.return_value = MagicMock()
+        conn = llm._PinnedHTTPSConnection('api.deepseek.com', 443, timeout=2, context=fake_ctx,
+                                          resolved_ip='93.184.216.34')
+        with patch.object(llm, '_connect_pinned', return_value=fake_sock) as connect_mock:
+            conn.connect()
+        connect_mock.assert_called_once_with('93.184.216.34', 443, 2)
+        fake_ctx.wrap_socket.assert_called_once_with(fake_sock, server_hostname='api.deepseek.com')
 
     def test_whitelisted_public_host_and_env_host_reach_open_after_validation(self):
         public = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))]

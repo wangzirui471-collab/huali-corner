@@ -179,7 +179,7 @@ class LocalModelTest(unittest.TestCase):
         config.OWNER_MODEL = 'deepseek-flash'
         _State.content = '答案：已收到你的反馈。'
         # 生产 owner 云端 API 走官方 HTTPS 白名单；本单元测试用本机 HTTP 测试服务器模拟上游，仅在此处绕过出站白名单校验以验证路由/载荷逻辑
-        with patch.object(llm, '_validate_outbound_url', lambda *a, **k: None):
+        with patch.object(llm, '_validate_outbound_url', lambda *a, **k: ['127.0.0.1']):
             text = rag.call_llm('系统', '三张工单', owner=True, max_tokens=256)
         self.assertIn('已收到', text)
         path, payload, headers = _State.requests[-1]

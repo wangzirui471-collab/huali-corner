@@ -17,6 +17,7 @@
   · R1 先输出  thinking 再输出答案；被 max_tokens 截断时只剩半截推理，
     这种半成品必须当成「没答案」，绝不能当回答发给客户。
 """
+import http.client
 import ipaddress
 import json
 import os
@@ -43,23 +44,117 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError(req.full_url, code, '重定向已禁止：AI 客户端不跟随 3xx 重定向', headers, fp)
 
 
-# 显式禁用代理 + 禁止重定向；AI 模型/接口调用统一使用该 opener
-_SAFE_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+# 显式禁用代理 + 禁止重定向；每次请求在通过 IP 校验后用已验证 IP 直连（保留 Host/SNI），
+# 不在建立连接时再次解析 DNS，彻底消除校验与连接之间的 DNS 重绑定窗口。
+def _connect_pinned(ip, port, timeout):
+    addr = ipaddress.ip_address(ip)
+    family = socket.AF_INET6 if addr.version == 6 else socket.AF_INET
+    target = (str(addr), int(port)) if addr.version == 4 else (str(addr), int(port), 0, 0)
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        if timeout is not None:
+            sock.settimeout(timeout)
+        sock.connect(target)
+        return sock
+    except Exception:
+        sock.close()
+        raise
+
+
+class _PinnedHTTPConnection(http.client.HTTPConnection):
+    """连接阶段只用已校验的 pinned IP，不调用 getaddrinfo/system DNS。"""
+    def __init__(self, host, port=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
+                 resolved_ip=None, **kwargs):
+        super().__init__(host, port, timeout=timeout, **kwargs)
+        self._pinned_ip = resolved_ip
+
+    def connect(self):
+        self.sock = _connect_pinned(self._pinned_ip, self.port, self.timeout)
+
+
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
+    """连接已校验 pinned IP；TLS 的 SNI 与证书主机名校验仍使用原始主机名。"""
+    def __init__(self, host, port=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
+                 context=None, resolved_ip=None, **kwargs):
+        super().__init__(host, port, timeout=timeout, context=context, **kwargs)
+        self._pinned_ip = resolved_ip
+
+    def connect(self):
+        sock = _connect_pinned(self._pinned_ip, self.port, self.timeout)
+        server_hostname = self._tunnel_host or self.host
+        try:
+            self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
+        except Exception:
+            sock.close()
+            raise
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, resolved_ip):
+        super().__init__()
+        self._pinned_ip = resolved_ip
+
+    def http_open(self, req):
+        return self.do_open(_PinnedHTTPConnection, req, resolved_ip=self._pinned_ip)
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, resolved_ip, context=None):
+        super().__init__(context=context)
+        self._pinned_ip = resolved_ip
+
+    def https_open(self, req):
+        return self.do_open(_PinnedHTTPSConnection, req, context=self._context,
+                            resolved_ip=self._pinned_ip)
+
+
+class _PinnedOpener:
+    """每次请求使用已验证 IP 的 opener：禁代理、禁 3xx 重定向、连接阶段零 DNS 解析。"""
+    def open(self, req, timeout, pinned_ip):
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            _NoRedirect(),
+            _PinnedHTTPHandler(pinned_ip),
+            _PinnedHTTPSHandler(pinned_ip),
+        )
+        return opener.open(req, timeout=timeout)
+
+
+# AI HTTP 客户端统一入口（测试可拦截其 open 断言非法解析时 0 次调用）
+_SAFE_OPENER = _PinnedOpener()
 
 
 # 特殊用途地址段：即使底层 is_global 实现存在历史遗留（如 192.88.99.0/24 曾被视作 global），也一律拒绝
 _BLOCKED_V4_NETS = (
+    ipaddress.ip_network('0.0.0.0/8'),
+    ipaddress.ip_network('10.0.0.0/8'),
     ipaddress.ip_network('100.64.0.0/10'),   # RFC6598 CGNAT / 云元数据 100.100.100.200
+    ipaddress.ip_network('127.0.0.0/8'),
+    ipaddress.ip_network('169.254.0.0/16'),
+    ipaddress.ip_network('172.16.0.0/12'),
+    ipaddress.ip_network('192.0.0.0/24'),
+    ipaddress.ip_network('192.0.2.0/24'),
     ipaddress.ip_network('192.88.99.0/24'),  # 已废弃 6to4 中继任播
+    ipaddress.ip_network('192.168.0.0/16'),
+    ipaddress.ip_network('198.18.0.0/15'),
+    ipaddress.ip_network('198.51.100.0/24'),
+    ipaddress.ip_network('203.0.113.0/24'),
+    ipaddress.ip_network('224.0.0.0/4'),
+    ipaddress.ip_network('240.0.0.0/4'),
+    ipaddress.ip_network('255.255.255.255/32'),
 )
 _V6_COMPAT_NET = ipaddress.ip_network('::/96')          # IPv4-compatible（含 ::、::127.0.0.1、::100.64.0.1）
 _V6_NAT64_NET = ipaddress.ip_network('64:ff9b::/96')    # NAT64 well-known prefix
 _V6_NAT64_LOCAL_NET = ipaddress.ip_network('64:ff9b:1::/48')
 _V6_SPECIAL_NETS = (
+    ipaddress.ip_network('2001:db8::/32'),  # 文档
     ipaddress.ip_network('2002::/16'),      # 6to4
     ipaddress.ip_network('2001::/32'),      # Teredo
     ipaddress.ip_network('2001:10::/28'),   # ORCHID
     ipaddress.ip_network('2001:20::/28'),   # ORCHIDv2
+    ipaddress.ip_network('fc00::/7'),       # ULA
+    ipaddress.ip_network('fe80::/10'),      # 链路本地
+    ipaddress.ip_network('ff00::/8'),       # 组播
 )
 
 
@@ -108,7 +203,9 @@ def _resolve_checked(host, port, local=False):
                     or getattr(ip, 'is_site_local', False)):
                 raise EndpointBlocked('出站端点禁止解析到私网/回环/链路本地/元数据/保留/组播/未指定/站点本地地址')
             if isinstance(ip, ipaddress.IPv4Address) and any(ip in net for net in _BLOCKED_V4_NETS):
-                raise EndpointBlocked('出站端点禁止解析到共享/CGNAT/特殊用途地址')
+                raise EndpointBlocked('出站端点禁止解析到共享/CGNAT/私网/回环/链路本地/元数据/文档/基准/组播/保留等特殊用途地址')
+            if isinstance(ip, ipaddress.IPv6Address) and any(ip in net for net in _V6_SPECIAL_NETS):
+                raise EndpointBlocked('出站端点禁止解析到文档/6to4/保留/ULA/链路本地/组播等特殊用途地址')
             if not ip.is_global:
                 raise EndpointBlocked('出站端点禁止解析到非全局地址（私网/链路本地/元数据/保留/文档/基准段等）')
         ips.append(str(ip))
@@ -138,14 +235,13 @@ def _validate_outbound_url(url, local=False):
         if port is not None and not (1 <= port <= 65535):
             raise EndpointBlocked('本地模型端点端口无效')
         # 本地 provider 仅允许回环主机（OLLAMA/LOCAL_URL 默认 127.0.0.1；拒绝私网/元数据/外网）
-        _resolve_checked(host, port or (443 if scheme == 'https' else 80), local=True)
-        return
+        return _resolve_checked(host, port or (443 if scheme == 'https' else 80), local=True)
     # 严格 API 出站：仅白名单 HTTPS 443
     norm = config.valid_base_url(url, 'api')
     if not norm:
         raise EndpointBlocked('出站端点不在官方/服务器白名单（仅 HTTPS 443 官方兼容端点）')
     norm_parsed = urllib.parse.urlsplit(norm)
-    _resolve_checked(norm_parsed.hostname, norm_parsed.port or 443, local=False)
+    return _resolve_checked(norm_parsed.hostname, norm_parsed.port or 443, local=False)
 
 MOCK = 'mock'
 OLLAMA = 'ollama'
@@ -339,23 +435,24 @@ def reset_stats():
 # --- HTTP 基座 -----------------------------------------------------------
 
 def _post_json(url, payload, timeout, headers=None, local=False):
-    _validate_outbound_url(url, local=local)
+    resolved_ips = _validate_outbound_url(url, local=local)
     req = urllib.request.Request(
         url,
         data=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
         headers=dict({'Content-Type': 'application/json'}, **(headers or {})),
         method='POST',
     )
-    with _SAFE_OPENER.open(req, timeout=timeout) as resp:
+    # 使用本次校验通过的同一解析 IP 直连（保留 Host/SNI），连接阶段不再解析 DNS
+    with _SAFE_OPENER.open(req, timeout=timeout, pinned_ip=resolved_ips[0]) as resp:
         if 300 <= getattr(resp, 'status', 200) < 400:
             raise urllib.error.HTTPError(url, getattr(resp, 'status', 302), '重定向已禁止', resp.headers, None)
         return json.loads(resp.read().decode('utf-8'))
 
 
 def _get_json(url, timeout=3.0, local=False):
-    _validate_outbound_url(url, local=local)
+    resolved_ips = _validate_outbound_url(url, local=local)
     req = urllib.request.Request(url, headers={'Accept': 'application/json'})
-    with _SAFE_OPENER.open(req, timeout=timeout) as resp:
+    with _SAFE_OPENER.open(req, timeout=timeout, pinned_ip=resolved_ips[0]) as resp:
         if 300 <= getattr(resp, 'status', 200) < 400:
             raise urllib.error.HTTPError(url, getattr(resp, 'status', 302), '重定向已禁止', resp.headers, None)
         return json.loads(resp.read().decode('utf-8'))
