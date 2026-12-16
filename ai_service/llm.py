@@ -62,25 +62,27 @@ def _connect_pinned(ip, port, timeout):
 
 
 class _PinnedHTTPConnection(http.client.HTTPConnection):
-    """连接阶段只用已校验的 pinned IP，不调用 getaddrinfo/system DNS。"""
+    """在 connect() 内解析并校验全部 IP，随后直连已校验 IP；不把 hostname 交给底层再次解析。"""
     def __init__(self, host, port=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
-                 resolved_ip=None, **kwargs):
+                 local=False, **kwargs):
         super().__init__(host, port, timeout=timeout, **kwargs)
-        self._pinned_ip = resolved_ip
+        self._local = bool(local)
 
     def connect(self):
-        self.sock = _connect_pinned(self._pinned_ip, self.port, self.timeout)
+        ips = _resolve_checked(self.host, self.port, local=self._local)
+        self.sock = _connect_pinned(ips[0], self.port, self.timeout)
 
 
 class _PinnedHTTPSConnection(http.client.HTTPSConnection):
-    """连接已校验 pinned IP；TLS 的 SNI 与证书主机名校验仍使用原始主机名。"""
+    """connect() 内解析校验后直连已校验 IP；TLS 的 SNI 与证书主机名校验仍使用原始主机名。"""
     def __init__(self, host, port=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
-                 context=None, resolved_ip=None, **kwargs):
+                 context=None, local=False, **kwargs):
         super().__init__(host, port, timeout=timeout, context=context, **kwargs)
-        self._pinned_ip = resolved_ip
+        self._local = bool(local)
 
     def connect(self):
-        sock = _connect_pinned(self._pinned_ip, self.port, self.timeout)
+        ips = _resolve_checked(self.host, self.port, local=self._local)
+        sock = _connect_pinned(ips[0], self.port, self.timeout)
         server_hostname = self._tunnel_host or self.host
         try:
             self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
@@ -90,37 +92,46 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
 
 
 class _PinnedHTTPHandler(urllib.request.HTTPHandler):
-    def __init__(self, resolved_ip):
+    def __init__(self, local=False):
         super().__init__()
-        self._pinned_ip = resolved_ip
+        self._local = bool(local)
 
     def http_open(self, req):
-        return self.do_open(_PinnedHTTPConnection, req, resolved_ip=self._pinned_ip)
+        try:
+            return self.do_open(_PinnedHTTPConnection, req, local=self._local)
+        except urllib.error.URLError as exc:
+            if isinstance(getattr(exc, 'reason', None), EndpointBlocked):
+                raise exc.reason
+            raise
 
 
 class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
-    def __init__(self, resolved_ip, context=None):
+    def __init__(self, local=False, context=None):
         super().__init__(context=context)
-        self._pinned_ip = resolved_ip
+        self._local = bool(local)
 
     def https_open(self, req):
-        return self.do_open(_PinnedHTTPSConnection, req, context=self._context,
-                            resolved_ip=self._pinned_ip)
+        try:
+            return self.do_open(_PinnedHTTPSConnection, req, context=self._context, local=self._local)
+        except urllib.error.URLError as exc:
+            if isinstance(getattr(exc, 'reason', None), EndpointBlocked):
+                raise exc.reason
+            raise
 
 
 class _PinnedOpener:
-    """每次请求使用已验证 IP 的 opener：禁代理、禁 3xx 重定向、连接阶段零 DNS 解析。"""
-    def open(self, req, timeout, pinned_ip):
+    """每次请求使用 connect() 内解析校验得到的 IP 直连：禁代理、禁 3xx 重定向、连接阶段零二次 DNS。"""
+    def open(self, req, timeout, local=False):
         opener = urllib.request.build_opener(
             urllib.request.ProxyHandler({}),
             _NoRedirect(),
-            _PinnedHTTPHandler(pinned_ip),
-            _PinnedHTTPSHandler(pinned_ip),
+            _PinnedHTTPHandler(local=local),
+            _PinnedHTTPSHandler(local=local),
         )
         return opener.open(req, timeout=timeout)
 
 
-# AI HTTP 客户端统一入口（测试可拦截其 open 断言非法解析时 0 次调用）
+# AI HTTP 客户端统一入口（测试可拦截其 open 断言非法 URL 时 0 次调用）
 _SAFE_OPENER = _PinnedOpener()
 
 
@@ -215,7 +226,8 @@ def _resolve_checked(host, port, local=False):
 
 
 def _validate_outbound_url(url, local=False):
-    """AI HTTP 客户端出站前校验：严格 API 仅白名单 HTTPS 官方/服务器端点；本地 provider 仅回环 mock。"""
+    """AI HTTP 客户端出站前静态校验（不做 DNS）：严格 API 仅白名单 HTTPS 官方/服务器端点；本地 provider 仅 http/https 回环目标。
+    实际 DNS 解析、全部 IP 校验与直连 IP 在对应 Connection.connect() 内同一解析结果完成。"""
     parsed = urllib.parse.urlsplit(url)
     scheme = (parsed.scheme or '').lower()
     host = (parsed.hostname or '').lower()
@@ -234,14 +246,12 @@ def _validate_outbound_url(url, local=False):
             raise EndpointBlocked('本地模型端点仅允许 http/https 回环')
         if port is not None and not (1 <= port <= 65535):
             raise EndpointBlocked('本地模型端点端口无效')
-        # 本地 provider 仅允许回环主机（OLLAMA/LOCAL_URL 默认 127.0.0.1；拒绝私网/元数据/外网）
-        return _resolve_checked(host, port or (443 if scheme == 'https' else 80), local=True)
-    # 严格 API 出站：仅白名单 HTTPS 443
+        # 本地 provider 仅允许回环目标；connect() 内解析后仅接受回环 IP
+        return
+    # 严格 API 出站：仅白名单 HTTPS 443（主机在官方/服务器白名单，DNS 与 IP 校验在 connect 内完成）
     norm = config.valid_base_url(url, 'api')
     if not norm:
         raise EndpointBlocked('出站端点不在官方/服务器白名单（仅 HTTPS 443 官方兼容端点）')
-    norm_parsed = urllib.parse.urlsplit(norm)
-    return _resolve_checked(norm_parsed.hostname, norm_parsed.port or 443, local=False)
 
 MOCK = 'mock'
 OLLAMA = 'ollama'
@@ -435,24 +445,24 @@ def reset_stats():
 # --- HTTP 基座 -----------------------------------------------------------
 
 def _post_json(url, payload, timeout, headers=None, local=False):
-    resolved_ips = _validate_outbound_url(url, local=local)
+    _validate_outbound_url(url, local=local)
     req = urllib.request.Request(
         url,
         data=json.dumps(payload, ensure_ascii=False).encode('utf-8'),
         headers=dict({'Content-Type': 'application/json'}, **(headers or {})),
         method='POST',
     )
-    # 使用本次校验通过的同一解析 IP 直连（保留 Host/SNI），连接阶段不再解析 DNS
-    with _SAFE_OPENER.open(req, timeout=timeout, pinned_ip=resolved_ips[0]) as resp:
+    # HTTP(S) Connection.connect() 内解析并校验全部 IP 后直连已验证 IP（保留 Host/SNI），连接阶段不二次解析
+    with _SAFE_OPENER.open(req, timeout=timeout, local=local) as resp:
         if 300 <= getattr(resp, 'status', 200) < 400:
             raise urllib.error.HTTPError(url, getattr(resp, 'status', 302), '重定向已禁止', resp.headers, None)
         return json.loads(resp.read().decode('utf-8'))
 
 
 def _get_json(url, timeout=3.0, local=False):
-    resolved_ips = _validate_outbound_url(url, local=local)
+    _validate_outbound_url(url, local=local)
     req = urllib.request.Request(url, headers={'Accept': 'application/json'})
-    with _SAFE_OPENER.open(req, timeout=timeout, pinned_ip=resolved_ips[0]) as resp:
+    with _SAFE_OPENER.open(req, timeout=timeout, local=local) as resp:
         if 300 <= getattr(resp, 'status', 200) < 400:
             raise urllib.error.HTTPError(url, getattr(resp, 'status', 302), '重定向已禁止', resp.headers, None)
         return json.loads(resp.read().decode('utf-8'))

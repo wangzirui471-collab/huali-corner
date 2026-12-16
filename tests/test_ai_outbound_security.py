@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""F-03 出站安全边界测试：AI HTTP 客户端禁止任意域名/私网IP/重定向/凭据外发，DNS 解析 IP 校验与零外发请求。"""
+"""F-03 出站安全边界测试：AI HTTP 客户端 connect() 内解析并校验全部 IP 后直连已验证 IP，
+禁止任意域名/私网/特殊用途 IP/映射地址/混合解析/重定向/凭据外发，防 DNS 重绑定。"""
 import http.server
 import os
 import socket
@@ -8,12 +9,22 @@ import threading
 import unittest
 import urllib.error
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'ai_service'))
 import config
 import llm
+
+
+def _infos(*addrs, port=443):
+    out = []
+    for addr in addrs:
+        if ':' in addr:
+            out.append((socket.AF_INET6, socket.SOCK_STREAM, 6, '', (addr, port, 0, 0)))
+        else:
+            out.append((socket.AF_INET, socket.SOCK_STREAM, 6, '', (addr, port)))
+    return out
 
 
 class _Server:
@@ -83,20 +94,7 @@ class AiOutboundSecurityTests(unittest.TestCase):
             self.assertEqual(opener.call_count, 0)
             self.assertEqual(dns.call_count, 0)
 
-    def test_whitelisted_host_dns_private_or_mixed_is_blocked_zero_network(self):
-        infos_private = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('10.0.0.5', 443))]
-        infos_mixed = [
-            (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443)),
-            (socket.AF_INET, socket.SOCK_STREAM, 6, '', ('192.168.1.10', 443)),
-        ]
-        for infos in (infos_private, infos_mixed):
-            with patch.object(llm.socket, 'getaddrinfo', return_value=infos), \
-                 patch.object(llm._SAFE_OPENER, 'open', side_effect=AssertionError('不应发起外发请求')) as opener:
-                with self.assertRaises(llm.EndpointBlocked):
-                    llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2, {'Authorization': 'Bearer secret'})
-                self.assertEqual(opener.call_count, 0)
-
-    def test_special_purpose_and_mapped_ips_blocked_with_zero_open(self):
+    def test_connect_resolution_blocks_special_and_mixed_ips_zero_connect(self):
         # 罗旋复验阻断项：CGNAT/阿里云元数据/废弃 6to4 任播 + IPv4-mapped/compatible/NAT64/6to4/Teredo/ORCHID/文档/基准段等
         non_global = [
             '100.64.0.1', '100.100.100.200', '192.88.99.1',
@@ -111,140 +109,209 @@ class AiOutboundSecurityTests(unittest.TestCase):
             '224.0.0.1', '240.0.0.1', '255.255.255.255', 'ff02::1', 'ff00::1',
         ]
         public = '93.184.216.34'
-        cases = [[(socket.AF_INET, socket.SOCK_STREAM, 6, '', (addr, 443))] for addr in non_global]
+        cases = [_infos(addr) for addr in non_global]
         # 公网 + 任一非全局/特殊地址混合解析也必须拒绝
-        cases += [
-            [
-                (socket.AF_INET, socket.SOCK_STREAM, 6, '', (public, 443)),
-                (socket.AF_INET, socket.SOCK_STREAM, 6, '', (addr, 443)),
-            ]
-            for addr in ('100.64.0.1', '100.100.100.200', '192.88.99.1', '::ffff:100.64.0.1',
-                         '::ffff:127.0.0.1', '2001:db8::1', '2002:c000:0201::1', '::',
-                         '192.0.0.1', '198.18.0.1', '203.0.113.1', '224.0.0.1')
-        ]
-        blocked = []
-        for infos in cases:
-            with patch.object(llm.socket, 'getaddrinfo', return_value=infos), \
-                 patch.object(llm._SAFE_OPENER, 'open', side_effect=AssertionError('不应发起外发请求')) as opener:
-                with self.assertRaises(llm.EndpointBlocked):
-                    llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2,
-                                   {'Authorization': 'Bearer secret'})
-                self.assertEqual(opener.call_count, 0)
-                blocked.append(infos[0][4][0])
-        self.assertEqual(len(blocked), len(cases))
-        # IPv4-mapped 公网地址归一化为公网后允许到达 open（仅校验逻辑放行，不发起真实请求）
-        mapped_public = [(socket.AF_INET6, socket.SOCK_STREAM, 6, '', ('::ffff:93.184.216.34', 443, 0, 0))]
-        with patch.object(llm.socket, 'getaddrinfo', return_value=mapped_public), \
-             patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('stop-after-validation')) as opener:
-            with self.assertRaises(RuntimeError):
-                llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2)
-            self.assertEqual(opener.call_count, 1)
+        for addr in ('100.64.0.1', '100.100.100.200', '192.88.99.1', '::ffff:100.64.0.1',
+                     '::ffff:127.0.0.1', '2001:db8::1', '2002:c000:0201::1', '::',
+                     '192.0.0.1', '198.18.0.0', '198.18.0.1', '203.0.113.1', '224.0.0.1'):
+            cases.append(_infos(public, addr))
+        for idx, infos in enumerate(cases):
+            with self.subTest(case=idx, infos=infos):
+                with patch.object(llm.socket, 'getaddrinfo', return_value=infos) as dns, \
+                     patch.object(llm, '_connect_pinned', side_effect=AssertionError('不应建立连接')) as connect_mock:
+                    with self.assertRaises(llm.EndpointBlocked):
+                        llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2,
+                                       {'Authorization': 'Bearer secret'})
+                    self.assertEqual(dns.call_count, 1)
+                    self.assertEqual(connect_mock.call_count, 0)
 
-    def test_whitelisted_public_ipv6_reaches_open(self):
-        public_v6 = [(socket.AF_INET6, socket.SOCK_STREAM, 6, '', ('2001:4860:4860::8888', 443, 0, 0))]
-        with patch.object(llm.socket, 'getaddrinfo', return_value=public_v6), \
-             patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('stop-after-validation')) as opener:
-            with self.assertRaises(RuntimeError):
-                llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2)
-            self.assertEqual(opener.call_count, 1)
+    def test_whitelisted_public_and_mapped_public_connect_to_validated_ip(self):
+        for addr, expected_ip in (('93.184.216.34', '93.184.216.34'),
+                                  ('::ffff:93.184.216.34', '93.184.216.34'),
+                                  ('2001:4860:4860::8888', '2001:4860:4860::8888')):
+            with self.subTest(addr=addr):
+                with patch.object(llm.socket, 'getaddrinfo', return_value=_infos(addr)) as dns, \
+                     patch.object(llm, '_connect_pinned', side_effect=ConnectionRefusedError('captured')) as connect_mock:
+                    with self.assertRaises(Exception):
+                        llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2,
+                                       {'Authorization': 'Bearer secret'})
+                    self.assertEqual(dns.call_count, 1)
+                    self.assertEqual(connect_mock.call_count, 1)
+                    self.assertEqual(connect_mock.call_args[0][0], expected_ip)
+                    self.assertEqual(connect_mock.call_args[0][1], 443)
 
     def test_official_endpoints_locally_intercepted_positive(self):
-        # 官方两端点正测：DNS 解析公网后进入本地拦截（patch open 不实际外发），且传入同一 pinned_ip
-        public = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))]
+        # 官方两端点正测：本地 patch open 拦截，不实际外发；验证静态白名单放行且不在 open 前解析 DNS
         for url in ('https://api.deepseek.com/chat/completions', 'https://api.deepseek.com/v1/chat/completions'):
-            with patch.object(llm.socket, 'getaddrinfo', return_value=public), \
-                 patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('intercepted-no-network')) as opener:
+            with patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('intercepted-no-network')) as opener, \
+                 patch.object(llm.socket, 'getaddrinfo', side_effect=AssertionError('open 前不应解析 DNS')):
                 with self.assertRaises(RuntimeError):
                     llm._post_json(url, {'model': 'm', 'messages': []}, 2, {'Authorization': 'Bearer secret'})
                 self.assertEqual(opener.call_count, 1, url)
-                self.assertEqual(opener.call_args.kwargs.get('pinned_ip'), '93.184.216.34', url)
+                self.assertFalse(opener.call_args.kwargs.get('local', False), url)
 
-    def test_pinned_connection_uses_same_ip_without_second_dns(self):
+    def test_dns_rebinding_fake_dns_second_resolution_not_used(self):
+        # 首次解析公网（校验通过），若二次解析则返回回环/CGNAT元数据；连接必须用首次校验的同一 IP，且只解析一次
+        for second in ('127.0.0.1', '100.100.100.200'):
+            responses = [_infos('93.184.216.34'), _infos(second)]
+            with self.subTest(second=second):
+                with patch.object(llm.socket, 'getaddrinfo', side_effect=responses) as dns, \
+                     patch.object(llm, '_connect_pinned', side_effect=ConnectionRefusedError('captured')) as connect_mock:
+                    with self.assertRaises(Exception):
+                        llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2,
+                                       {'Authorization': 'Bearer secret'})
+                    self.assertEqual(dns.call_count, 1)
+                    self.assertEqual(connect_mock.call_count, 1)
+                    self.assertEqual(connect_mock.call_args[0][0], '93.184.216.34')
+        # 反向：首次解析回环（若被接受则危险），必须直接拒绝且 connect 0 次
+        with patch.object(llm.socket, 'getaddrinfo', side_effect=[_infos('127.0.0.1'), _infos('93.184.216.34')]) as dns, \
+             patch.object(llm, '_connect_pinned', side_effect=AssertionError('不应建立连接')) as connect_mock:
+            with self.assertRaises(llm.EndpointBlocked):
+                llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2,
+                               {'Authorization': 'Bearer secret'})
+            self.assertEqual(dns.call_count, 1)
+            self.assertEqual(connect_mock.call_count, 0)
+
+    def test_connect_retry_revalidates_each_attempt(self):
+        fake_sock = MagicMock()
+        # API 严格模式：第一次重试解析公网成功；第二次重试解析回环被拒且 connect 0 新调用
+        conn = llm._PinnedHTTPConnection('api.deepseek.com', 443, timeout=2, local=False)
+        with patch.object(llm.socket, 'getaddrinfo', side_effect=[_infos('93.184.216.34'), _infos('127.0.0.1')]) as dns, \
+             patch.object(llm, '_connect_pinned', return_value=fake_sock) as connect_mock:
+            conn.connect()
+            self.assertIs(conn.sock, fake_sock)
+            self.assertEqual(connect_mock.call_count, 1)
+            self.assertEqual(connect_mock.call_args[0][0], '93.184.216.34')
+            conn.sock = None
+            with self.assertRaises(llm.EndpointBlocked):
+                conn.connect()
+            self.assertEqual(dns.call_count, 2)
+            self.assertEqual(connect_mock.call_count, 1)
+        # 本地 provider mock 设计：第一次解析回环成功；第二次重试解析公网被拒且不再 connect
+        fake_loop = MagicMock()
+        local_conn = llm._PinnedHTTPConnection('localhost', 11434, timeout=2, local=True)
+        with patch.object(llm.socket, 'getaddrinfo', side_effect=[_infos('127.0.0.1', port=11434),
+                                                                  _infos('93.184.216.34', port=11434)]) as dns2, \
+             patch.object(llm, '_connect_pinned', return_value=fake_loop) as connect_mock2:
+            local_conn.connect()
+            self.assertIs(local_conn.sock, fake_loop)
+            self.assertEqual(connect_mock2.call_count, 1)
+            local_conn.sock = None
+            with self.assertRaises(llm.EndpointBlocked):
+                local_conn.connect()
+            self.assertEqual(dns2.call_count, 2)
+            self.assertEqual(connect_mock2.call_count, 1)
+
+    def test_https_pinned_connection_keeps_sni_hostname(self):
+        fake_sock = MagicMock()
+        fake_ctx = MagicMock()
+        fake_ctx.wrap_socket.return_value = MagicMock()
+        conn = llm._PinnedHTTPSConnection('api.deepseek.com', 443, timeout=2, context=fake_ctx, local=False)
+        with patch.object(llm.socket, 'getaddrinfo', return_value=_infos('93.184.216.34')) as dns, \
+             patch.object(llm, '_connect_pinned', return_value=fake_sock) as connect_mock:
+            conn.connect()
+            self.assertEqual(dns.call_count, 1)
+            connect_mock.assert_called_once_with('93.184.216.34', 443, 2)
+            fake_ctx.wrap_socket.assert_called_once_with(fake_sock, server_hostname='api.deepseek.com')
+        # HTTPS 解析到回环必须拒绝且不建连
+        bad_conn = llm._PinnedHTTPSConnection('api.deepseek.com', 443, timeout=2, context=MagicMock(), local=False)
+        with patch.object(llm.socket, 'getaddrinfo', return_value=_infos('127.0.0.1')), \
+             patch.object(llm, '_connect_pinned', side_effect=AssertionError('不应建连')) as connect_bad:
+            with self.assertRaises(llm.EndpointBlocked):
+                bad_conn.connect()
+            self.assertEqual(connect_bad.call_count, 0)
+
+    def test_pinned_connection_uses_same_ip_and_preserves_host(self):
         calls = []
 
         def fake_getaddrinfo(host, port, *args, **kwargs):
             calls.append((host, port))
+            if len(calls) > 1:
+                raise AssertionError('连接阶段不应二次解析 DNS')
             return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', port))]
 
-        with _Server(status=200) as server:
-            with patch.object(llm.socket, 'getaddrinfo', side_effect=fake_getaddrinfo):
-                data = llm._post_json('http://localhost:%d/v1/chat/completions' % server.port,
-                                      {'x': 1}, 2, {'Authorization': 'Bearer local'}, local=True)
+        real_connect = llm._connect_pinned
+        with _Server(status=200) as server, \
+             patch.object(llm.socket, 'getaddrinfo', side_effect=fake_getaddrinfo), \
+             patch.object(llm, '_connect_pinned', side_effect=real_connect) as connect_mock:
+            data = llm._post_json('http://localhost:%d/v1/chat/completions' % server.port,
+                                  {'x': 1}, 2, {'Authorization': 'Bearer local'}, local=True)
             self.assertEqual(data, {})
             self.assertEqual(server.hits, 1)
             self.assertTrue(server.host_header.startswith('localhost:'), server.host_header)
-            # 校验时解析 1 次，连接阶段直连已验证 IP，不再解析 DNS
             self.assertEqual(len(calls), 1)
+            self.assertEqual(connect_mock.call_count, 1)
+            self.assertEqual(connect_mock.call_args[0][0], '127.0.0.1')
+            self.assertEqual(connect_mock.call_args[0][1], server.port)
 
-    def test_dns_rebinding_second_resolution_not_used(self):
-        # 第一次解析返回公网（校验通过），若连接阶段再次解析则返回回环；必须只解析一次并使用 pinned_ip
-        responses = [
-            [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))],
-            [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', 443))],
-        ]
-        calls = []
-
-        def fake_getaddrinfo(host, port, *args, **kwargs):
-            calls.append(host)
-            return responses[min(len(calls) - 1, len(responses) - 1)]
-
-        with patch.object(llm.socket, 'getaddrinfo', side_effect=fake_getaddrinfo), \
-             patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('intercepted-no-network')) as opener:
-            with self.assertRaises(RuntimeError):
-                llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2,
-                               {'Authorization': 'Bearer secret'})
-            self.assertEqual(len(calls), 1)
-            self.assertEqual(opener.call_count, 1)
-            self.assertEqual(opener.call_args.kwargs.get('pinned_ip'), '93.184.216.34')
-
-    def test_https_pinned_connection_keeps_sni_hostname(self):
-        from unittest.mock import MagicMock
-        fake_sock = MagicMock()
-        fake_ctx = MagicMock()
-        fake_ctx.wrap_socket.return_value = MagicMock()
-        conn = llm._PinnedHTTPSConnection('api.deepseek.com', 443, timeout=2, context=fake_ctx,
-                                          resolved_ip='93.184.216.34')
-        with patch.object(llm, '_connect_pinned', return_value=fake_sock) as connect_mock:
-            conn.connect()
-        connect_mock.assert_called_once_with('93.184.216.34', 443, 2)
-        fake_ctx.wrap_socket.assert_called_once_with(fake_sock, server_hostname='api.deepseek.com')
-
-    def test_whitelisted_public_host_and_env_host_reach_open_after_validation(self):
-        public = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))]
-        with patch.object(llm.socket, 'getaddrinfo', return_value=public), \
-             patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('stop-after-validation')) as opener:
+    def test_whitelisted_public_host_and_env_host_pass_static_validation(self):
+        with patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('stop-after-validation')) as opener, \
+             patch.object(llm.socket, 'getaddrinfo', side_effect=AssertionError('静态校验阶段不应解析 DNS')):
             with self.assertRaises(RuntimeError):
                 llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2)
             self.assertEqual(opener.call_count, 1)
-        with patch.dict(os.environ, {'HC_AI_ALLOWED_BASE_HOSTS': 'api.example.com,*'}):
-            with patch.object(llm.socket, 'getaddrinfo', return_value=public), \
-                 patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('stop-after-validation')) as opener:
+            with patch.dict(os.environ, {'HC_AI_ALLOWED_BASE_HOSTS': 'api.example.com,*'}):
                 with self.assertRaises(RuntimeError):
                     llm._post_json('https://api.example.com/v1/chat/completions', {'x': 1}, 2)
-                self.assertEqual(opener.call_count, 1)
-            # 通配符不生效，其他域名仍被拒
-            with patch.object(llm.socket, 'getaddrinfo', side_effect=AssertionError('不应解析 DNS')):
+                self.assertEqual(opener.call_count, 2)
+                # 通配符不生效，其他域名静态即拒且 0 解析/0 open
                 with self.assertRaises(llm.EndpointBlocked):
                     llm._post_json('https://evil.example.org/v1/chat/completions', {'x': 1}, 2)
+                self.assertEqual(opener.call_count, 2)
 
     def test_local_provider_only_loopback_and_no_external_or_link_local(self):
-        with patch.object(llm._SAFE_OPENER, 'open', side_effect=AssertionError('不应发起网络请求')) as opener:
-            for bad in ('http://192.168.1.10:11434/v1/chat/completions', 'http://169.254.169.254/latest/meta-data',
-                        'http://10.0.0.5:11434/v1/chat/completions', 'http://100.64.0.1:11434/v1/chat/completions',
-                        'http://100.100.100.200:11434/v1/chat/completions', 'http://93.184.216.34:11434/v1/chat/completions',
-                        'http://[2001:db8::1]:11434/v1/chat/completions'):
-                private = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (urllib_parse_host(bad), 11434))]
-                with patch.object(llm.socket, 'getaddrinfo', return_value=private):
+        bad_hosts = ('192.168.1.10', '169.254.169.254', '10.0.0.5', '100.64.0.1',
+                     '100.100.100.200', '93.184.216.34', '2001:db8::1')
+        for host in bad_hosts:
+            url = 'http://[%s]:11434/api/chat' % host if ':' in host else 'http://%s:11434/api/chat' % host
+            with self.subTest(host=host):
+                with patch.object(llm.socket, 'getaddrinfo', return_value=_infos(host, port=11434)) as dns, \
+                     patch.object(llm, '_connect_pinned', side_effect=AssertionError('不应建立连接')) as connect_mock:
                     with self.assertRaises(llm.EndpointBlocked):
-                        llm._post_json(bad, {'x': 1}, 2, local=True)
-            self.assertEqual(opener.call_count, 0)
-        # 显式本地回环 http（本地 Ollama/mock）通过校验并到达 open
-        loop = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', 11434))]
-        with patch.object(llm.socket, 'getaddrinfo', return_value=loop), \
-             patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('stop-after-validation')) as opener:
-            with self.assertRaises(RuntimeError):
-                llm._post_json('http://127.0.0.1:11434/api/chat', {'x': 1}, 2, local=True)
-            self.assertEqual(opener.call_count, 1)
+                        llm._post_json(url, {'x': 1}, 2, local=True)
+                    self.assertEqual(dns.call_count, 1)
+                    self.assertEqual(connect_mock.call_count, 0)
+
+    def test_backend_local_ai_opener_pins_loopback_and_blocks_redirect_or_non_loopback(self):
+        backend_dir = ROOT / 'Backend mission'
+        if str(backend_dir) not in sys.path:
+            sys.path.insert(0, str(backend_dir))
+        from app.support.service import SupportService
+        import urllib.request
+        opener = SupportService._ai_local_http_opener()
+        calls = []
+
+        def fake_getaddrinfo(host, port, *args, **kwargs):
+            calls.append((host, port))
+            if len(calls) > 1:
+                raise AssertionError('主后端本地 AI 客户端连接阶段不应二次解析 DNS')
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('127.0.0.1', port))]
+
+        with _Server(status=200) as server:
+            req = urllib.request.Request('http://localhost:%d/reload' % server.port, method='POST',
+                                         data=b'{}', headers={'Content-Type': 'application/json'})
+            with patch('socket.getaddrinfo', side_effect=fake_getaddrinfo):
+                with opener.open(req, timeout=2) as resp:
+                    self.assertEqual(resp.status, 200)
+            self.assertEqual(server.hits, 1)
+            self.assertTrue(server.host_header.startswith('localhost:'), server.host_header)
+            self.assertEqual(len(calls), 1)
+        # 非回环解析必须拒绝且不建立连接
+        with _Server(status=200) as server:
+            req = urllib.request.Request('http://localhost:%d/health' % server.port, method='POST', data=b'{}')
+            with patch('socket.getaddrinfo', return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('100.64.0.1', server.port))]):
+                with self.assertRaises(Exception):
+                    opener.open(req, timeout=2)
+            self.assertEqual(server.hits, 0)
+        # 3xx 仍不跟随
+        with _Server(status=200) as external:
+            with _Server(status=302, location=f'http://127.0.0.1:{external.port}/steal') as main:
+                req = urllib.request.Request('http://127.0.0.1:%d/reload' % main.port, method='POST', data=b'{}')
+                with self.assertRaises(urllib.error.HTTPError) as ctx:
+                    opener.open(req, timeout=2)
+                self.assertEqual(ctx.exception.code, 302)
+                self.assertEqual(main.hits, 1)
+                self.assertEqual(external.hits, 0)
 
     def test_redirect_is_rejected_and_never_followed(self):
         with _Server(status=200) as external:
@@ -255,11 +322,6 @@ class AiOutboundSecurityTests(unittest.TestCase):
                 self.assertEqual(ctx.exception.code, 302)
                 self.assertEqual(main.hits, 1)
                 self.assertEqual(external.hits, 0)
-
-
-def urllib_parse_host(url):
-    import urllib.parse
-    return urllib.parse.urlsplit(url).hostname
 
 
 if __name__ == '__main__':

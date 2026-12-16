@@ -626,12 +626,76 @@ class SupportService(ValidationMixin):
 
     @staticmethod
     def _ai_local_http_opener():
-        """主后端调用本地 ai_service 的 HTTP 客户端：显式禁用代理并禁止跟随 3xx 重定向。"""
-        import urllib.error, urllib.request
+        """主后端调用本地 ai_service 的 HTTP 客户端：显式禁用代理、禁止跟随 3xx 重定向；
+        connect() 内仅解析回环并校验全部解析结果，再直连已验证 IP（保留 Host/SNI，连接阶段不二次解析 DNS）。"""
+        import http.client, ipaddress, socket, urllib.error, urllib.request
         class _NoRedirect(urllib.request.HTTPRedirectHandler):
             def redirect_request(self, req, fp, code, msg, headers, newurl):
                 raise urllib.error.HTTPError(req.full_url, code, '重定向已禁止：AI 客户端不跟随 3xx 重定向', headers, fp)
-        return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+
+        def _resolve_loopback(host, port):
+            try:
+                infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+            except OSError as exc:
+                raise urllib.error.URLError('本地 ai_service 主机解析失败：%s' % type(exc).__name__)
+            ips = []
+            for info in infos:
+                raw = str(info[4][0]).split('%')[0]
+                try:
+                    ip = ipaddress.ip_address(raw)
+                except ValueError:
+                    raise urllib.error.URLError('本地 ai_service 解析到非法 IP')
+                if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+                    ip = ip.ipv4_mapped
+                if not ip.is_loopback:
+                    raise urllib.error.URLError('本地 ai_service 仅允许回环地址')
+                ips.append(str(ip))
+            if not ips:
+                raise urllib.error.URLError('本地 ai_service 无可用回环地址')
+            return ips[0]
+
+        def _connect_pinned(ip, port, timeout):
+            addr = ipaddress.ip_address(ip)
+            family = socket.AF_INET6 if addr.version == 6 else socket.AF_INET
+            target = (str(addr), int(port)) if addr.version == 4 else (str(addr), int(port), 0, 0)
+            sock = socket.socket(family, socket.SOCK_STREAM)
+            try:
+                if timeout is not None:
+                    sock.settimeout(timeout)
+                sock.connect(target)
+                return sock
+            except Exception:
+                sock.close()
+                raise
+
+        class _LocalPinnedHTTPConnection(http.client.HTTPConnection):
+            def connect(self):
+                ip = _resolve_loopback(self.host, self.port)
+                self.sock = _connect_pinned(ip, self.port, self.timeout)
+
+        class _LocalPinnedHTTPSConnection(http.client.HTTPSConnection):
+            def connect(self):
+                ip = _resolve_loopback(self.host, self.port)
+                sock = _connect_pinned(ip, self.port, self.timeout)
+                server_hostname = self._tunnel_host or self.host
+                try:
+                    self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
+                except Exception:
+                    sock.close()
+                    raise
+
+        class _LocalHTTPHandler(urllib.request.HTTPHandler):
+            def http_open(self, req):
+                return self.do_open(_LocalPinnedHTTPConnection, req)
+
+        class _LocalHTTPSHandler(urllib.request.HTTPSHandler):
+            def https_open(self, req):
+                return self.do_open(_LocalPinnedHTTPSConnection, req, context=self._context)
+
+        return urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), _NoRedirect(),
+            _LocalHTTPHandler(), _LocalHTTPSHandler(),
+        )
 
     def _ai_notify_reload(self):
         """通知本地 ai_service 重新加载运行时配置；不可达不阻塞（下次启动仍读取文件）。"""
