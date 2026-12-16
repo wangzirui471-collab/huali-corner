@@ -1,5 +1,5 @@
 'use strict';
-// AI 助手「小转」：全站悬浮桌宠。
+// AI 助手「codex龙娘」：全站悬浮桌宠。
 //
 // 三件事：
 //   1. 常驻在页面最上层（挂 body，不随 #app 重渲染消失），可以拖到任意位置，位置记在 localStorage；
@@ -103,17 +103,17 @@ let lifeTimer = 0;
 // --- 标记 ---------------------------------------------------------------
 export function aiPet(){
   return `<div class="ai-pet" id="ai-pet" data-state="idle">
-  <button type="button" class="ai-pet-body" id="ai-pet-body" aria-label="AI 助手小转，点一下聊天，长按摸摸，拖动移动">
+  <button type="button" class="ai-pet-body" id="ai-pet-body" aria-label="AI 助手codex龙娘，点一下聊天，长按摸摸，拖动移动">
     <span class="ai-pet-sprite" aria-hidden="true"></span>
     <span class="ai-pet-fallback" aria-hidden="true">转</span>
   </button>
   <span class="ai-pet-reaction" id="ai-pet-reaction" role="status" aria-live="polite">被你摸到啦，好开心！</span>
   <div class="ai-pet-hint" id="ai-pet-hint" hidden>点我聊天 · 长按摸摸 · 拖动换位置</div>
-  <section class="ai-pet-panel" id="ai-pet-panel" hidden aria-label="AI 助手小转">
+  <section class="ai-pet-panel" id="ai-pet-panel" hidden aria-label="AI 助手codex龙娘">
     <header class="ai-pet-head" id="ai-pet-head">
       <span class="ai-pet-avatar"><img id="ai-pet-avatar" src="/assets/ai-pet/xiaozhuan-avatar.png" alt=""></span>
-      <div><b id="ai-pet-name">小转</b><small id="ai-pet-duty">客服在线 · 08:00–20:00</small></div>
-      <button type="button" class="ai-pet-pat" id="ai-pet-pat" aria-label="摸摸小转" title="摸摸小转">
+      <div><b id="ai-pet-name">codex龙娘</b><small id="ai-pet-duty">客服在线 · 08:00–20:00</small></div>
+      <button type="button" class="ai-pet-pat" id="ai-pet-pat" aria-label="摸摸codex龙娘" title="摸摸codex龙娘">
         <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M10 17s-6.5-3.9-6.5-8.2A3.6 3.6 0 0 1 10 6.9a3.6 3.6 0 0 1 6.5 1.9C16.5 13.1 10 17 10 17Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
       </button>
       <button type="button" class="ai-pet-gear" id="ai-pet-set" aria-label="桌宠设置" title="桌宠设置：换形象、大小、须知">
@@ -207,7 +207,7 @@ export function setPetState(name, holdMs){
   if (holdMs) stateTimer = setTimeout(() => setPetState('idle'), holdMs);
 }
 
-// 摸摸时给小转一个短暂的挥袖反馈；连续触发会重新播放动画并轮换一句回应。
+// 摸摸时给codex龙娘一个短暂的挥袖反馈；连续触发会重新播放动画并轮换一句回应。
 function petReaction(){
   if (!petEl) return;
   playPetClick();

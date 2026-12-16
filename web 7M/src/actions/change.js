@@ -21,7 +21,7 @@ export function registerChangeHandlers(){
         if (key === 'confettiEnabled') toast(on ? '已开启右下角礼花彩蛋' : '已关闭右下角礼花彩蛋');
         if (key === 'calmMotion') toast(on ? '已开启柔和与省电模式' : '已恢复灵动特效');
         if (key === 'compactFeed') toast(on ? '已切换至紧凑好物排版' : '已恢复标准卡片排版');
-        if (key === 'hidePet') toast(on ? '已隐藏桌面伙伴小转' : '已显示桌面伙伴小转');
+        if (key === 'hidePet') toast(on ? '已隐藏桌面伙伴codex龙娘' : '已显示桌面伙伴codex龙娘');
         return;
       }
       if (key === 'campus'){

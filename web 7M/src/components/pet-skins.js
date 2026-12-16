@@ -2,7 +2,7 @@
 // 桌宠皮肤表 + 帧播放器。
 //
 // 一张图集就是一只宠物：按「行 = 动作、列 = 帧」摆放，每行动作帧数可以不同。
-// 之前小转的帧序列写死在 ai-pet.css 的 @keyframes 里（background-position 全用
+// 之前codex龙娘的帧序列写死在 ai-pet.css 的 @keyframes 里（background-position 全用
 // 固定像素），换一只宠物就得再抄 9 条关键帧。改成数据驱动：皮肤只声明
 // 格子尺寸 + 每个动作在哪一行、几帧、多快，播放交给 playAct。
 //
@@ -11,52 +11,28 @@
 import { api } from '../core/http.js';
 import { state } from '../core/state.js';
 
-const GPT_POSE = '/assets/ai-pet/gpt/poses/';
-
+// 默认助手首款形象「codex龙娘」：项目自绘原创 2D 过渡 SVG（见 ASSET-CREDITS.md）。
+// 原 CrossPet（CC BY-NC-SA 4.0 非商用）62 张姿势图已从默认皮肤与仓库移除，不再分发或加载。
+// 保留内部皮肤 id `gpt` 仅用于兼容既有本地存储/接口字段，用户可见名称与素材均已替换。
 export const SKINS = {
-  // 龙娘（GPT 娘）：62 张透明姿势图，一张图一个动作。
-  // 与图集皮肤的区别只在渲染：这里不切格子，直接换整张背景图。
-  // 素材来自 longniang-desktop-pet，许可 CC BY-NC-SA 4.0（仅限非商业），
-  // 授权原文见 assets/ai-pet/gpt/ATTRIBUTION.md，换商业版前必须替换这套图。
   gpt: {
     id: 'gpt',
-    name: '小转',
-    note: '龙娘 · 62 种姿势',
-    avatar: GPT_POSE + 'happy.webp',
-    atlas: GPT_POSE + 'idle.webp',
-    mode: 'poses',
-    poseBase: GPT_POSE,
-    cell: [120, 147],
+    name: 'codex龙娘',
+    note: '默认助手 · 原创 2D 过渡形象',
+    avatar: '/assets/ai-pet/codex-longniang.svg',
+    atlas: '/assets/ai-pet/codex-longniang.svg',
+    mode: 'static',
+    static: true,
+    cell: [240, 294],
     cols: 1,
     rows: 1,
     acts: {
-      idle: { src: GPT_POSE + 'idle.webp' },
-      idle2: { src: GPT_POSE + 'idle-2.webp' },
-      idle3: { src: GPT_POSE + 'idle-3.webp' },
-      blink: { src: GPT_POSE + 'idle-blink.webp' },
-      greet: { src: GPT_POSE + 'happy.webp', once: true },
-      look: { src: GPT_POSE + 'listening.webp' },
-      lie: { src: GPT_POSE + 'sleeping.webp' },
-      think: { src: GPT_POSE + 'thinking.webp' },
-      write: { src: GPT_POSE + 'writing.webp' },
-      fail: { src: GPT_POSE + 'oops.webp', once: true },
-      move: { src: GPT_POSE + 'running.webp' },
-      moveLeft: { src: GPT_POSE + 'running.webp', flip: true },
-      pat: { src: GPT_POSE + 'pat.webp' },
+      idle: { row: 0, n: 1, ms: 0 },
+      greet: { row: 0, n: 1, ms: 0, once: true },
     },
-    // 状态名→动作名，只给这只宠物用：图集皮肤没有 think/write 这两格。
-    stateAct: { review: 'think', waiting: 'think', typing: 'write', point: 'look', wave: 'greet' },
-    // 节日装扮：当天命中就换这身，过期自动回到待机。
-    seasonal: {
-      spring: 'fest_spring.webp',
-      lantern: 'fest_lantern.webp',
-      dragonboat: 'fest_dragonboat.webp',
-      midautumn: 'fest_midautumn.webp',
-      national: 'fest_national.webp',
-      halloween: 'fest_halloween.webp',
-      christmas: 'fest_christmas.webp',
-      newyear: 'fest_newyear.webp',
-    },
+    // 静态过渡图：状态动作回落 idle；保留完整字段形状给 applySkinVars/applySkinFrame。
+    stateAct: {},
+    seasonal: {},
   },
 
   // 女角色。图集沿用旧文件名（xiaozhuan-atlas），换名字只改这里，不动物理文件，
@@ -85,7 +61,7 @@ export const SKINS = {
   // 以后作者给了分镜表，把 static 去掉、补 acts 即可，调用方不用改。
   zhuan: {
     id: 'zhuan',
-    name: '团子小转',
+    name: '团子小兽',
     note: '橙团子 · 一只在等人的小兽',
     avatar: '/assets/ai-pet/xiaozhuan-pet.png',
     atlas: '/assets/ai-pet/xiaozhuan-pet.png',
@@ -128,7 +104,7 @@ export const SKIN_LIST = [SKINS.gpt, SKINS.zhuan, SKINS.daqiao, SKINS.xiaomao];
 export const DEFAULT_SKIN = 'gpt';
 
 // 老版本默认是大乔。升级后第一次进来如果还停在大乔，说明用户没主动选过，
-// 直接落到龙娘；选过小转/小毛/自定义的保持不动。只迁移一次。
+// 直接落到龙娘；选过codex龙娘/小毛/自定义的保持不动。只迁移一次。
 const MIGRATE_KEY = 'hc-pet-skin-v2';
 function migrateSkin(){
   try{

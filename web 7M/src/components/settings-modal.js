@@ -86,7 +86,7 @@ export function openSettingsModal(){
           <h3>布局与伙伴</h3>
           <div class="settings-switch-list">
             ${toggleRow('compactFeed', '紧凑好物排版', '收窄卡片留白与间距，一屏能多看几件校园闲置好物', prefs.compactFeed)}
-            ${toggleRow('hidePet', '隐藏桌面伙伴小转', '暂时收起右下角悬浮形象，需要时可再开启或从顶部栏唤出对话', prefs.hidePet)}
+            ${toggleRow('hidePet', '隐藏桌面伙伴codex龙娘', '暂时收起右下角悬浮形象，需要时可再开启或从顶部栏唤出对话', prefs.hidePet)}
           </div>
         </section>
 

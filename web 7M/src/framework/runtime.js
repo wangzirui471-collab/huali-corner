@@ -99,7 +99,7 @@ export function schedulePrefetch(){
   else timerPrefetch = setTimeout(run, 600);
 }
 
-// 小转由 ai-pet.js 的 mountPet() 挂载（body 上，跨路由保留），这里只保留预取逻辑。
+// codex龙娘由 ai-pet.js 的 mountPet() 挂载（body 上，跨路由保留），这里只保留预取逻辑。
 
 
 /** 由 Vue 页面挂载调用一次，释放函数终止原站全局事件和跨标签订阅。 */

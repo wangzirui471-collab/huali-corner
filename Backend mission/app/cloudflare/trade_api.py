@@ -41,7 +41,7 @@ class TradeApi:
         row = await self.db.first('SELECT * FROM orders WHERE id=?', (oid,))
         require(row is not None, '订单不存在', 404)
         role = await self.db.scalar('SELECT role FROM users WHERE id=?', (uid,))
-        require(uid in (row['buyer_id'], row['seller_id']) or role in ('support', 'admin', 'developer'),
+        require(uid in (row['buyer_id'], row['seller_id']) or role in ('support', 'admin', 'developer', 'owner'),
                 '不能查看他人订单', 403)
         return row
 

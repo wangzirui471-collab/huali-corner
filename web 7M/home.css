@@ -505,7 +505,7 @@ body,
   .market-header-home .header-inner { gap: 6px; }
   .market-header-home .brand { gap: 6px; font-size: 18px; }
   .market-header-home .brand-mark { width: 32px; height: 32px; border-radius: 9px; }
-  /* 320 宽仍保留小转入口，视觉收为图标，读屏名称由原按钮提供。 */
+  /* 320 宽仍保留codex龙娘入口，视觉收为图标，读屏名称由原按钮提供。 */
   .market-header-home .header-ai { width: 34px; height: 34px; min-width: 34px; padding: 0; justify-content: center; }
   .market-header-home .header-ai > span { display: none; }
 }

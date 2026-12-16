@@ -355,7 +355,7 @@ class SupportService(ValidationMixin):
                 'total':sum(int(r['count'] or 0) for r in rows)}
 
     def ai_admin_get(self,u):
-        self.admin(u)
+        self.require_cap(u,'ai_config')
         s=self.ai_settings()
         index=Path(__file__).resolve().parents[3]/'ai_service'/'index.json'
         chunks=0;created=None;vector=False
@@ -365,19 +365,87 @@ class SupportService(ValidationMixin):
                 chunks=len(data.get('chunks') or []);created=data.get('created');vector=bool(data.get('embed_ok'))
             except (OSError,ValueError):
                 pass
-        key=bool(os.environ.get('HC_AI_API_KEY') or os.environ.get('DEEPSEEK_API_KEY'))
+        raw_key=os.environ.get('HC_AI_API_KEY') or os.environ.get('DEEPSEEK_API_KEY') or ''
+        key=bool(raw_key)
+        model=os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG') or 'deepseek-v4.1-flash-1214'
+        base_url=os.environ.get('HC_AI_API_URL','https://api.deepseek.com/chat/completions')
         return {'settings':{'enabled':bool(s['enabled']),'daily_limit':int(s['daily_limit']),
                             'staff_daily_limit':int(s['staff_daily_limit']),'updated_at':s['updated_at']},
                 'usage':self.ai_usage_summary(7),
                 'knowledge':{'chunks':chunks,'created':created,'vector':vector,'source':'ai_service/index.json'},
                 'provider':os.environ.get('HC_AI_PROVIDER','api'),
-                'model':os.environ.get('HC_AI_MODEL','deepseek-flash'),
+                'model':model,
+                'model_display':'DeepSeek V4.1 Flash 1214',
+                'model_slug':model,
+                'model_slug_source':'env:HC_AI_MODEL/HC_AI_MODEL_SLUG' if (os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG')) else 'placeholder-default(deepseek-v4.1-flash-1214，待主人确认正式 slug)',
+                'base_url':base_url,
                 'key_configured':key,
+                'api_key_masked':self._mask_secret(raw_key),
+                'mock_mode':os.environ.get('HC_AI_MOCK','0')=='1' or os.environ.get('HC_AI_PROVIDER','').lower()=='mock',
                 'reload_supported':True,
-                'permissions':AI_PERMISSIONS}
+                'permissions':AI_PERMISSIONS,
+                'permission_matrix':__import__('app.account.permissions',fromlist=['permission_matrix']).permission_matrix()}
+
+    @staticmethod
+    def _mask_secret(value):
+        text=str(value or '')
+        if not text:return ''
+        if len(text)<=6:return '****'
+        return text[:3]+'****'+text[-2:]
+
+    def ai_admin_probe(self,u):
+        """只读健康探测：不暴露密钥、不发起未经授权的收费调用；本地 ai_service 可连通则记录响应。"""
+        self.require_cap(u,'ai_config')
+        import urllib.request
+        info=self.ai_admin_get(u)
+        out={'provider':info['provider'],'model':info['model'],'model_display':info['model_display'],
+             'base_url':info['base_url'],'key_configured':info['key_configured'],'mock_mode':bool(info['mock_mode']),
+             'quota':{'daily_limit':info['settings']['daily_limit'],'staff_daily_limit':info['settings']['staff_daily_limit'],
+                      'enabled':info['settings']['enabled']},
+             'service':{'reachable':False,'provider':'','model':'','detail':'未启用或不提供本地 ai_service'}}
+        url=os.environ.get('HC_AI_URL','http://127.0.0.1:8093').rstrip('/')+'/health'
+        try:
+            opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            req=urllib.request.Request(url,method='GET')
+            token=os.environ.get('HC_AI_TOKEN','')
+            if token:req.add_header('Authorization','Bearer '+token)
+            with opener.open(req,timeout=1.5) as resp:
+                data=json.loads(resp.read().decode('utf-8'))
+            out['service']={'reachable':True,'provider':str(data.get('provider') or ''),'model':str(data.get('model') or ''),
+                            'local':bool(data.get('local')),'detail':'本地 ai_service 健康检查响应正常'}
+        except Exception as exc:
+            out['service']['detail']=f'本地 ai_service 不可达（{type(exc).__name__}），将按现有规则/降级回答'
+        if out['key_configured'] and not out['mock_mode']:
+            out['mode']='configured_provider_key_present'
+            out['detail']='已配置云端模型 Key 与 OpenAI 兼容端点；未在探测中发起收费推理请求，避免未授权消耗额度'
+        elif out['mock_mode']:
+            out['mode']='mock'
+            out['detail']='当前为 mock/规则降级模式，可离线演示'
+        else:
+            out['mode']='rule_fallback_unconfigured'
+            out['detail']='未配置云端 API Key，保留 mock/规则降级可用；配置 HC_AI_API_KEY 后即可切到 api 模式'
+        out['configured_slug_pending']='placeholder-default' in info['model_slug_source']
+        return out
+
+    # --- 统一 Tool Registry（新 /api/ai/tools*；原 /api/ai/work/* 保持 owner-only 兼容） ---
+    def ai_tools(self,u):
+        self.require_cap(u,'self_service')
+        from . import tool_registry
+        return {'tools':tool_registry.catalog(self,u),'role':self.role_of(u),
+                'work_mode_legacy_owner_only':True,'confirmation':'写操作需人工确认 token；危险动作仅 owner'}
+
+    def ai_tool_call(self,u,tool,args=None,token=None,idempotency_key=''):
+        self.require_cap(u,'self_service')
+        from . import tool_registry
+        return tool_registry.call(self,u,str(tool or ''),args if isinstance(args,dict) else {},token if isinstance(token,str) else '',idempotency_key)
+
+    def ai_tool_logs(self,u,limit=100):
+        self.require_cap(u,'ai_config')
+        limit=min(max(int(limit or 100),1),300)
+        return {'items':self.rows('SELECT id,actor,tool,module,risk,args_summary,status,idempotency_key,result_summary,created,confirmed_at,executed_at FROM ai_tool_calls ORDER BY id DESC LIMIT ?',(limit,))}
 
     def ai_admin_update(self,u,d):
-        self.admin(u)
+        self.require_cap(u,'ai_config')
         enabled=1 if d.get('enabled') else 0
         daily=self._ai_limit(d.get('daily_limit'),30)
         staff=self._ai_limit(d.get('staff_daily_limit'),100)
@@ -398,7 +466,7 @@ class SupportService(ValidationMixin):
         return max(1,min(n,500))
 
     def ai_reload(self,u):
-        self.admin(u)
+        self.require_cap(u,'ai_config')
         from .ai import reload_index
         reload_index()
         return {'ok':True}
@@ -502,7 +570,9 @@ class SupportService(ValidationMixin):
             self.require(u not in [order['buyer_id'],order['seller_id']],'不能审核自己的交易',403)
 
     def resolve_ticket(self,u,tid,d):
-        self.staff(u);t=self.ticket(u,tid);reason=self.text(d.get('reason'),1000,'处理依据')
+        self.staff(u);outcome=str(d.get('outcome','resolved'))
+        if outcome=='refund':self.require_cap(u,'business_ops')
+        t=self.ticket(u,tid);reason=self.text(d.get('reason'),1000,'处理依据')
         self.require(t['user_id']!=u,'不能审核自己提交的工单',403)
         self.check_conflict(u,t)
         with self.tx() as c:
@@ -545,7 +615,7 @@ class SupportService(ValidationMixin):
         return {'ok':True}
 
     def credit_action(self,u,target,delta,reason,tid,violation=None,dry_run=False):
-        self.staff(u);self.require(self.is_admin(u),'仅平台管理员或开发者可处理信誉',403)
+        self.require_cap(u,'business_ops')
         self.require(u!=target,'不能处理自己的信誉');t=self.ticket(u,tid)
         # 方案 A：选了违规类型就按「基础分 + 金额阶梯」自动算建议扣分。
         # dry_run 只算不写（工单页「计算建议分」预览用）；正式提交若没手填 delta
@@ -596,7 +666,7 @@ class SupportService(ValidationMixin):
         封禁还必须处理在途订单：卖家被封后不可能再登录推进交付，
         原实现只下架商品，订单会永远卡在 paid / awaiting_handover，
         买家只能自己慢慢摸索售后入口。"""
-        self.staff(u);self.require(self.is_admin(u),'仅平台管理员或开发者可封禁账号',403)
+        self.require_cap(u,'business_ops')
         self.require(u!=target,'不能封禁自己')
         self.text(reason,500,'封禁/解封理由')
         with self.tx() as c:
@@ -646,7 +716,7 @@ class SupportService(ValidationMixin):
 
         审计里记的是**实际生效的星级变化**：已到 7 星时 +2 只记 +1，
         这样「+2 再 -2」能准确回到原值，不会因为封顶丢掉溢出量。"""
-        self.staff(u);self.require(self.is_admin(u),'仅平台管理员可调整星级',403)
+        self.require_cap(u,'business_ops')
         self.require(u!=target,'不能调整自己的星级')
         self.require(type(delta) is int and delta in (-2,-1,1,2),'星级调整需为 -2、-1、+1 或 +2')
         self.text(reason,500,'调整理由')
@@ -663,7 +733,7 @@ class SupportService(ValidationMixin):
 
     def audit_log(self,u,kind='',actor=None,since=None,until=None,limit=200):
         """操作审计查询：严格限定管理员、开发者与平台所有者访问，严禁客服与普通用户越权调用。"""
-        self.admin(u)
+        self.require_cap(u,'audit_view')
         limit=max(1,min(int(limit or 200),1000))
         where,args=[],[]
         if actor:
@@ -703,7 +773,7 @@ class SupportService(ValidationMixin):
     def audit_csv(self,u,**kw):
         """导出审计 CSV：仅管理员及以上可导，自动记录导出审计并对理由字段二次脱敏。"""
         import csv, io, datetime
-        self.admin(u)
+        self.require_cap(u,'audit_view')
         rows=self.audit_log(u,limit=1000,**kw)
         summary_parts=[]
         if kw.get('kind'):summary_parts.append(f"类型={kw['kind']}")
@@ -757,7 +827,7 @@ class SupportService(ValidationMixin):
         聊天正文不在档案里：私聊是双向私密内容，管理端走 flagged_content
         的审核入口按需查看，不随档案整包带出。
         """
-        self.admin(u);target=int(target)
+        self.require_cap(u,'business_ops');target=int(target)
         user=self.profile(target)
         now=time.time()
         with self.tx() as c:

@@ -79,6 +79,13 @@ CREATE TABLE IF NOT EXISTS offers(id INTEGER PRIMARY KEY,product_id INTEGER,buye
 CREATE TABLE IF NOT EXISTS nominations(id INTEGER PRIMARY KEY,user_id INTEGER,room_id INTEGER,reason TEXT,status TEXT DEFAULT 'pending',created REAL);
 CREATE TABLE IF NOT EXISTS wants(id INTEGER PRIMARY KEY,user_id INTEGER,keyword TEXT,budget INTEGER,description TEXT,status TEXT DEFAULT 'open',created REAL);
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY,user_id INTEGER,kind TEXT,order_id INTEGER,ticket_id INTEGER,body TEXT,read_at REAL,created REAL,post_id INTEGER,product_id INTEGER);
+-- 首批优化新增：售后单/事件、优惠券模板/领取/核销、AI 工具调用审计（不动旧表旧字段，CREATE IF NOT EXISTS 自动迁移）
+CREATE TABLE IF NOT EXISTS after_sales_cases(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id INTEGER NOT NULL,user_id INTEGER NOT NULL,kind TEXT NOT NULL,reason TEXT NOT NULL,description TEXT DEFAULT '',evidence TEXT DEFAULT '[]',status TEXT DEFAULT 'pending',amount INTEGER NOT NULL,return_tracking TEXT DEFAULT '',return_note TEXT DEFAULT '',review_note TEXT DEFAULT '',refund_ref TEXT DEFAULT '',created REAL,updated REAL);
+CREATE TABLE IF NOT EXISTS after_sales_events(id INTEGER PRIMARY KEY AUTOINCREMENT,case_id INTEGER NOT NULL,actor INTEGER,actor_role TEXT DEFAULT '',verb TEXT NOT NULL,note TEXT DEFAULT '',created REAL);
+CREATE TABLE IF NOT EXISTS coupon_templates(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,description TEXT DEFAULT '',kind TEXT NOT NULL,discount_value INTEGER NOT NULL,min_spend INTEGER DEFAULT 0,total_stock INTEGER NOT NULL,claimed_count INTEGER DEFAULT 0,used_count INTEGER DEFAULT 0,per_user_limit INTEGER DEFAULT 1,valid_from REAL DEFAULT 0,valid_until REAL DEFAULT 0,active INTEGER DEFAULT 1,created_by INTEGER DEFAULT 0,created_at REAL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS coupon_grants(id INTEGER PRIMARY KEY AUTOINCREMENT,template_id INTEGER NOT NULL,user_id INTEGER NOT NULL,status TEXT DEFAULT 'unused',claimed_at REAL,used_at REAL,order_id INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS order_coupons(order_id INTEGER PRIMARY KEY,grant_id INTEGER NOT NULL,template_id INTEGER NOT NULL,user_id INTEGER NOT NULL,discount INTEGER NOT NULL,created REAL);
+CREATE TABLE IF NOT EXISTS ai_tool_calls(id INTEGER PRIMARY KEY AUTOINCREMENT,actor INTEGER,tool TEXT,module TEXT,risk TEXT,args_summary TEXT,status TEXT,token_ref TEXT DEFAULT '',idempotency_key TEXT DEFAULT '',result_summary TEXT DEFAULT '',created REAL,confirmed_at REAL,executed_at REAL);
 '''
 
 # MySQL 等价表结构。与 SQLITE_SCHEMA 字段一一对应，差异点：
@@ -121,6 +128,12 @@ CREATE TABLE IF NOT EXISTS offers(id BIGINT PRIMARY KEY AUTO_INCREMENT,product_i
 CREATE TABLE IF NOT EXISTS nominations(id BIGINT PRIMARY KEY AUTO_INCREMENT,user_id BIGINT,room_id BIGINT,reason TEXT,status VARCHAR(32) DEFAULT 'pending',created DOUBLE);
 CREATE TABLE IF NOT EXISTS wants(id BIGINT PRIMARY KEY AUTO_INCREMENT,user_id BIGINT,keyword VARCHAR(128),budget BIGINT,description TEXT,status VARCHAR(32) DEFAULT 'open',created DOUBLE);
 CREATE TABLE IF NOT EXISTS notifications(id BIGINT PRIMARY KEY AUTO_INCREMENT,user_id BIGINT,kind VARCHAR(48),order_id BIGINT,ticket_id BIGINT,body TEXT,read_at DOUBLE,created DOUBLE,post_id BIGINT,product_id BIGINT);
+CREATE TABLE IF NOT EXISTS after_sales_cases(id BIGINT PRIMARY KEY AUTO_INCREMENT,order_id BIGINT NOT NULL,user_id BIGINT NOT NULL,kind VARCHAR(24) NOT NULL,reason VARCHAR(128) NOT NULL,description TEXT,evidence TEXT,status VARCHAR(24) DEFAULT 'pending',amount BIGINT NOT NULL,return_tracking VARCHAR(128) DEFAULT '',return_note VARCHAR(255) DEFAULT '',review_note VARCHAR(255) DEFAULT '',refund_ref VARCHAR(64) DEFAULT '',created DOUBLE,updated DOUBLE);
+CREATE TABLE IF NOT EXISTS after_sales_events(id BIGINT PRIMARY KEY AUTO_INCREMENT,case_id BIGINT NOT NULL,actor BIGINT,actor_role VARCHAR(24) DEFAULT '',verb VARCHAR(32) NOT NULL,note VARCHAR(255) DEFAULT '',created DOUBLE);
+CREATE TABLE IF NOT EXISTS coupon_templates(id BIGINT PRIMARY KEY AUTO_INCREMENT,title VARCHAR(128) NOT NULL,description TEXT,kind VARCHAR(16) NOT NULL,discount_value BIGINT NOT NULL,min_spend BIGINT DEFAULT 0,total_stock BIGINT NOT NULL,claimed_count BIGINT DEFAULT 0,used_count BIGINT DEFAULT 0,per_user_limit BIGINT DEFAULT 1,valid_from DOUBLE DEFAULT 0,valid_until DOUBLE DEFAULT 0,active BIGINT DEFAULT 1,created_by BIGINT DEFAULT 0,created_at DOUBLE DEFAULT 0);
+CREATE TABLE IF NOT EXISTS coupon_grants(id BIGINT PRIMARY KEY AUTO_INCREMENT,template_id BIGINT NOT NULL,user_id BIGINT NOT NULL,status VARCHAR(16) DEFAULT 'unused',claimed_at DOUBLE,used_at DOUBLE,order_id BIGINT DEFAULT 0);
+CREATE TABLE IF NOT EXISTS order_coupons(order_id BIGINT PRIMARY KEY,grant_id BIGINT NOT NULL,template_id BIGINT NOT NULL,user_id BIGINT NOT NULL,discount BIGINT NOT NULL,created DOUBLE);
+CREATE TABLE IF NOT EXISTS ai_tool_calls(id BIGINT PRIMARY KEY AUTO_INCREMENT,actor BIGINT,tool VARCHAR(64),module VARCHAR(32),risk VARCHAR(16),args_summary TEXT,status VARCHAR(24),token_ref VARCHAR(128) DEFAULT '',idempotency_key VARCHAR(128) DEFAULT '',result_summary TEXT,created DOUBLE,confirmed_at DOUBLE,executed_at DOUBLE);
 '''
 
 # MySQL 模式下的 SQL 方言改写（仅作用于进来的 SQL 文本）。

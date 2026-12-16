@@ -40,10 +40,10 @@ test('mint carousel drops controls and autoplays every 2.5s without dorm photo',
   assert.match(src, /touchend/);
 });
 
-test('homes no longer ship the 小转推荐 rail', () => {
+test('homes no longer ship the codex龙娘推荐 rail', () => {
   const src = path.join(ROOT, 'web 7M', 'src');
   assert.equal(fs.existsSync(path.join(src, 'components', 'rec-rail.js')), false, 'rec-rail 组件应已删除');
   assert.equal(fs.existsSync(path.join(src, 'components', 'home-promos.js')), false, '旧单窗口专题组件应已删除');
   const home = fs.readFileSync(path.join(src, 'pages', 'home.js'), 'utf8');
-  assert.doesNotMatch(home, /rec=1|recRail|小转/);
+  assert.doesNotMatch(home, /rec=1|recRail|codex龙娘/);
 });

@@ -31,6 +31,10 @@ class ModerationActionTests(unittest.TestCase):
         self.support = self.login('13800000033')
         with self.m.tx() as c:
             c.execute("UPDATE users SET role='support' WHERE id=?", (self.support,))
+        # Q7 最小权限：商品强制处置归管理员/所有者；复核需要第二位管理员（双人复核）
+        self.admin2 = self.login('13800000034')
+        with self.m.tx() as c:
+            c.execute("UPDATE users SET role='admin' WHERE id=?", (self.admin2,))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -69,41 +73,41 @@ class ModerationActionTests(unittest.TestCase):
         self.assertEqual(ctx.exception.status, 403)
         self.assertEqual(self.status_of(pid)['status'], 'available')
 
-    def test_support_role_can_moderate(self):
-        """客服也应当能下架引流商品——治理不该卡在管理员一个人身上。"""
+    def test_support_cannot_moderate_but_admin_can(self):
+        """Q7 最小权限：客服只负责售后/工单，商品强制下架归管理员/所有者。"""
         pid = self.listing()
-        self.m.moderate_product(self.support, pid, 'delist', '商品描述里留了微信号')
-        self.assertEqual(self.status_of(pid)['status'], 'removed')
-
-    def test_support_cannot_restore_own_delist(self):
-        """客服可以复核恢复他人处置的商品，但不能恢复自己下架的——
-        「下架→恢复」必须有第二双眼睛。他人处置的则可以恢复（申诉闭环）。"""
-        pid = self.listing()
-        self.m.moderate_product(self.support, pid, 'delist', '疑似引流')
         with self.assertRaises(DomainError) as ctx:
-            self.m.moderate_product(self.support, pid, 'restore', '我觉得没事')
+            self.m.moderate_product(self.support, pid, 'delist', '商品描述里留了微信号')
         self.assertEqual(ctx.exception.status, 403)
-        self.assertIn('自己下架', str(ctx.exception))
+        self.assertEqual(self.status_of(pid)['status'], 'available')
+        self.m.moderate_product(self.staff, pid, 'delist', '商品描述里留了微信号')
         self.assertEqual(self.status_of(pid)['status'], 'removed')
-        # 换管理员复核：可以恢复
-        self.m.moderate_product(self.staff, pid, 'restore', '复核误判，同意恢复')
+
+    def test_admin_can_restore_delist_with_support_out_of_moderation(self):
+        """Q7：客服不再做商品处置后，管理员下架/恢复均予受理，但每步审计留痕。"""
+        pid = self.listing()
+        with self.assertRaises(DomainError):
+            self.m.moderate_product(self.support, pid, 'delist', '客服越权下架')
+        self.m.moderate_product(self.staff, pid, 'delist', '疑似引流')
+        self.assertEqual(self.status_of(pid)['status'], 'removed')
+        self.m.moderate_product(self.staff, pid, 'restore', '复核后恢复')
         self.assertEqual(self.status_of(pid)['status'], 'available')
 
-    def test_support_can_restore_others_delist(self):
-        """申诉闭环：客服下架、另一名客服复核恢复是被允许的（审计留痕）。"""
+    def test_admin_can_restore_others_delist(self):
+        """申诉闭环：一位管理员下架、另一位管理员复核恢复是被允许的（审计留痕）。"""
         pid = self.listing()
-        self.m.moderate_product(self.staff, pid, 'delist', '管理员处置')
-        self.m.moderate_product(self.support, pid, 'restore', '申诉成立，已核实')
+        self.m.moderate_product(self.admin2, pid, 'delist', '管理员处置')
+        self.m.moderate_product(self.staff, pid, 'restore', '申诉成立，已核实')
         self.assertEqual(self.status_of(pid)['status'], 'available')
 
-    def test_support_can_delist_but_admin_who_restores_is_recorded(self):
-        """客服下架、管理员恢复：两段操作各留一条审计，能看出是谁改判的。"""
+    def test_delist_and_restore_by_two_admins_is_recorded(self):
+        """双人复核：下架与恢复各留一条审计，能看出是谁改判的。"""
         pid = self.listing()
-        self.m.moderate_product(self.support, pid, 'delist', '疑似引流')
+        self.m.moderate_product(self.admin2, pid, 'delist', '疑似引流')
         self.m.moderate_product(self.staff, pid, 'restore', '申诉成立')
         actors = [r['actor'] for r in self.m.rows(
             "SELECT actor FROM audit WHERE type='product_moderate' AND target=? ORDER BY id", (self.seller,))]
-        self.assertEqual(actors, [self.support, self.staff])
+        self.assertEqual(actors, [self.admin2, self.staff])
 
     def test_removed_products_list_is_staff_only(self):
         pid = self.listing()

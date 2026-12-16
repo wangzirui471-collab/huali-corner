@@ -56,3 +56,11 @@ CREATE TABLE IF NOT EXISTS ai_usage(user_id INTEGER,day TEXT,count INTEGER DEFAU
 
 -- AI 客服开关与每日额度（管理员/开发者在后台调整）
 CREATE TABLE IF NOT EXISTS ai_settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER DEFAULT 1,daily_limit INTEGER DEFAULT 30,staff_daily_limit INTEGER DEFAULT 100,updated_by INTEGER DEFAULT 0,updated_at REAL DEFAULT 0);
+
+-- 首批优化新增（与本地 SQLite/MySQL 同结构的 D1 表；CF 侧新业务 API 暂未启用，仅同步数据模型与备份清单）
+CREATE TABLE IF NOT EXISTS after_sales_cases(id INTEGER PRIMARY KEY AUTOINCREMENT,order_id INTEGER NOT NULL,user_id INTEGER NOT NULL,kind TEXT NOT NULL,reason TEXT NOT NULL,description TEXT DEFAULT '',evidence TEXT DEFAULT '[]',status TEXT DEFAULT 'pending',amount INTEGER NOT NULL,return_tracking TEXT DEFAULT '',return_note TEXT DEFAULT '',review_note TEXT DEFAULT '',refund_ref TEXT DEFAULT '',created REAL,updated REAL);
+CREATE TABLE IF NOT EXISTS after_sales_events(id INTEGER PRIMARY KEY AUTOINCREMENT,case_id INTEGER NOT NULL,actor INTEGER,actor_role TEXT DEFAULT '',verb TEXT NOT NULL,note TEXT DEFAULT '',created REAL);
+CREATE TABLE IF NOT EXISTS coupon_templates(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT NOT NULL,description TEXT DEFAULT '',kind TEXT NOT NULL,discount_value INTEGER NOT NULL,min_spend INTEGER DEFAULT 0,total_stock INTEGER NOT NULL,claimed_count INTEGER DEFAULT 0,used_count INTEGER DEFAULT 0,per_user_limit INTEGER DEFAULT 1,valid_from REAL DEFAULT 0,valid_until REAL DEFAULT 0,active INTEGER DEFAULT 1,created_by INTEGER DEFAULT 0,created_at REAL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS coupon_grants(id INTEGER PRIMARY KEY AUTOINCREMENT,template_id INTEGER NOT NULL,user_id INTEGER NOT NULL,status TEXT DEFAULT 'unused',claimed_at REAL,used_at REAL,order_id INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS order_coupons(order_id INTEGER PRIMARY KEY,grant_id INTEGER NOT NULL,template_id INTEGER NOT NULL,user_id INTEGER NOT NULL,discount INTEGER NOT NULL,created REAL);
+CREATE TABLE IF NOT EXISTS ai_tool_calls(id INTEGER PRIMARY KEY AUTOINCREMENT,actor INTEGER,tool TEXT,module TEXT,risk TEXT,args_summary TEXT,status TEXT,token_ref TEXT DEFAULT '',idempotency_key TEXT DEFAULT '',result_summary TEXT DEFAULT '',created REAL,confirmed_at REAL,executed_at REAL);

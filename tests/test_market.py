@@ -9,6 +9,9 @@ class MarketTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory()
         self.m=Market(self.tmp.name)
         self.a=self.login('13800000011'); self.b=self.login('13800000012'); self.staff=self.login('19065322759')
+        # Q7 最小权限：备份等系统运维能力归开发者/所有者，管理员只做业务运营
+        self.dev=self.login('13800000013')
+        with self.m.tx() as c:c.execute("UPDATE users SET role='developer' WHERE id=?",(self.dev,))
     def tearDown(self): self.tmp.cleanup()
     def login(self,phone):
         code=self.m.request_code(phone)['demo_code']
@@ -158,7 +161,7 @@ class MarketTests(unittest.TestCase):
         row=self.m.reconcile(self.staff)[0]
         self.assertEqual(row['held'],0);self.assertEqual(row['net_settlement'],0)
         import zipfile
-        path=self.m.backup(self.staff)
+        path=self.m.backup(self.dev)
         with zipfile.ZipFile(path) as archive:
             self.assertIn('market.sqlite3',archive.namelist())
             self.assertTrue(any(x.startswith('uploads/') for x in archive.namelist()))
@@ -184,7 +187,7 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(self.m.order(self.b,o['id'])['status'],'cancelled')
         self.assertEqual(self.m.reconcile(self.staff)[0]['held'],0)
     def test_backup_restores_data(self):
-        p=self.listing();path=self.m.backup(self.staff)
+        p=self.listing();path=self.m.backup(self.dev)
         self.assertTrue(Path(path).exists())
         self.assertEqual(Market(self.tmp.name).product(p)['title'],'高等数学 第七版')
     def test_offer_cannot_be_zero_or_at_or_above_price(self):
@@ -283,10 +286,13 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(row['status'],'removed')
         self.assertTrue(row['relist_locked']); self.assertIn('客服',row['lock_reason'])
         with self.assertRaises(DomainError):self.m.set_product_status(self.a,p,'relist')
-        # 把账号降为普通客服：恢复上架必须客服也能做，否则申诉在客服手里断头
+        # Q7 最小权限：账号为普通客服时只受理申诉，不再拥有商品强制处置权；管理员复核后恢复
         with self.m.tx() as c:c.execute("UPDATE users SET role='support' WHERE id=?",(self.staff,))
         appeal=self.m.create_ticket(self.a,dict(type='appeal',product_id=p,subject='重新上架复核',body='已与买家协商解决，申请复核'))
         self.m.resolve_ticket(self.staff,appeal['id'],dict(outcome='claim',reason='受理申诉'))
+        with self.assertRaises(DomainError):
+            self.m.moderate_product(self.staff,p,'restore','客服越权恢复')
+        with self.m.tx() as c:c.execute("UPDATE users SET role='admin' WHERE id=?",(self.staff,))
         self.m.moderate_product(self.staff,p,'restore','申诉成立，双方已和解，同意恢复')
         self.assertEqual(self.m.product(p,self.a)['status'],'available')
         # available 商品不携带锁定标志（该标志只在已下架行上出现），状态即可证明解锁

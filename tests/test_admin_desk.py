@@ -186,7 +186,7 @@ class AuditScopeTests(DeskTestCase):
 
     def test_support_and_user_cannot_access_audit(self):
         """操作审计已收紧为仅管理员/开发者/所有者访问，严禁客服与普通用户越权调用。"""
-        self.m.moderate_product(self.support, self.product(self.user, '导流卡'), 'delist', '整店导流')
+        self.m.moderate_product(self.admin, self.product(self.user, '导流卡'), 'delist', '整店导流')
         self.m.set_staff_status(self.admin, self.support, 'disabled')
         self.m.set_staff_status(self.admin, self.support, 'active')
         for uid in (self.support, self.user):
@@ -199,8 +199,11 @@ class AuditScopeTests(DeskTestCase):
 
     def test_admin_sees_everyone_and_can_filter(self):
         # 两个角色各留一条痕：客服下架商品，管理员查档案（档案现已仅 admin/developer 可查）。
-        self.m.moderate_product(self.support, self.product(self.user, '导流卡'), 'delist', '整店导流')
-        self.m.dossier(self.admin, self.user)
+        self.m.moderate_product(self.admin, self.product(self.user, '导流卡'), 'delist', '整店导流')
+        second = self.m.register_password('13800000099', 'admin2pass', '运营二号')['user']['id']
+        with self.m.tx() as c:
+            c.execute("UPDATE users SET role='admin' WHERE id=?", (second,))
+        self.m.dossier(second, self.user)
         self.m.set_staff_status(self.admin, self.support, 'disabled')
         self.assertGreater(len({a['actor'] for a in self.m.audit_log(self.admin, limit=200)}), 1)
         only_admin = self.m.audit_log(self.admin, actor=self.admin, limit=200)

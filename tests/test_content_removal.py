@@ -50,20 +50,21 @@ class ContentRemovalTests(unittest.TestCase):
         return [c['id'] for c in self.m.comments(self.post)]
 
     def test_remove_post_hides_it(self):
-        self.m.content_action(self.sup, 'post', self.post, 'remove', '含违法交易信息')
+        self.m.content_action(self.admin, 'post', self.post, 'remove', '含违法交易信息')
         self.assertNotIn(self.post, self.post_ids())
 
     def test_remove_comment_hides_it(self):
-        self.m.content_action(self.sup, 'comment', self.comment, 'remove', '人身攻击')
+        self.m.content_action(self.admin, 'comment', self.comment, 'remove', '人身攻击')
         self.assertNotIn(self.comment, self.comment_ids())
 
-    def test_admin_and_developer_can_remove(self):
+    def test_admin_can_remove_but_developer_no_longer_has_business_content_power(self):
         p2 = self.m.add_post(self.user, {'topic': '互助', 'body': '第二条'})['id']
         self.m.content_action(self.admin, 'post', p2, 'remove', '管理员处置')
         self.assertNotIn(p2, self.post_ids())
         p3 = self.m.add_post(self.user, {'topic': '互助', 'body': '第三条'})['id']
-        self.m.content_action(self.dev, 'post', p3, 'remove', '开发者处置')
-        self.assertNotIn(p3, self.post_ids())
+        with self.assertRaises(DomainError):
+            self.m.content_action(self.dev, 'post', p3, 'remove', '开发者越权处置')
+        self.assertIn(p3, self.post_ids())
 
     def test_ordinary_user_cannot_remove(self):
         with self.assertRaises(DomainError):
@@ -78,20 +79,20 @@ class ContentRemovalTests(unittest.TestCase):
 
     def test_removed_post_blocks_comment_api(self):
         """帖子被删后，评论接口不该再吐出它的评论区。"""
-        self.m.content_action(self.sup, 'post', self.post, 'remove', '违法内容')
+        self.m.content_action(self.admin, 'post', self.post, 'remove', '违法内容')
         with self.assertRaises(DomainError):
             self.m.comments(self.post)
 
     def test_remove_notifies_author_and_writes_audit(self):
-        self.m.content_action(self.sup, 'comment', self.comment, 'remove', '泄露他人隐私')
+        self.m.content_action(self.admin, 'comment', self.comment, 'remove', '泄露他人隐私')
         notes = self.m.notifications(self.user)['items']
         self.assertTrue(any(n['kind'] == 'content_removed' for n in notes), notes[:2])
         logs = [a for a in self.m.audit_log(self.admin, limit=50) if a['type'] == 'content_remove']
-        self.assertTrue(any(a['actor'] == self.sup for a in logs))
+        self.assertTrue(any(a['actor'] == self.admin for a in logs))
 
     def test_restore_puts_it_back(self):
-        self.m.content_action(self.sup, 'comment', self.comment, 'remove', '误判')
-        self.m.content_action(self.sup, 'comment', self.comment, 'restore', '申诉成立，恢复')
+        self.m.content_action(self.admin, 'comment', self.comment, 'remove', '误判')
+        self.m.content_action(self.admin, 'comment', self.comment, 'restore', '申诉成立，恢复')
         self.assertIn(self.comment, self.comment_ids())
 
 

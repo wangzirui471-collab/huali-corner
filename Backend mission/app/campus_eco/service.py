@@ -611,7 +611,7 @@ class CampusEcoService(ValidationMixin):
         return None
 
     def admin_dashboard_metrics(self, staff_u):
-        self.admin(staff_u)
+        self.require_cap(staff_u,'business_ops')
         now = time.time()
         # 近 7 天每日上架与互动趋势
         days = []

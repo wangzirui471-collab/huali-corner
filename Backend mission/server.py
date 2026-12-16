@@ -384,6 +384,16 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/orders':return self.respond(m.orders(u))
             if p=='/api/order':return self.respond(m.order(u,int(query['id'])))
             if p=='/api/order/action' and method=='POST':return self.respond(m.order_action(u,int(data['id']),data['action'],data))
+            # 首批新增：售后 / 退款 / 退货工作流（独立售后单，旧订单/工单接口保持兼容）
+            if p=='/api/after-sales' and method=='GET':return self.respond(m.my_after_sales(u))
+            if p=='/api/after-sales' and method=='POST':return self.respond(m.create_after_sale(u,data))
+            if p=='/api/after-sales/case' and method=='GET':return self.respond(m.after_sale_detail(u,int(query['id'])))
+            if p=='/api/after-sales/cancel' and method=='POST':return self.respond(m.cancel_after_sale(u,int(data['id'])))
+            if p=='/api/after-sales/return' and method=='POST':return self.respond(m.submit_return(u,int(data['id']),data))
+            # 首批新增：优惠券 / 促销活动中心 MVP
+            if p=='/api/coupons' and method=='GET':return self.respond(m.list_coupons(u))
+            if p=='/api/coupons/claim' and method=='POST':return self.respond(m.claim_coupon(u,int(data.get('template_id') or 0)))
+            if p=='/api/my-coupons' and method=='GET':return self.respond(m.my_coupons(u))
             if p=='/api/order/update' and method=='POST':return self.respond(m.update_order(u,int(data['id']),data))
             if p=='/api/order/change' and method=='POST':return self.respond(m.respond_change(u,int(data['id']),bool(data['accept'])))
             if p=='/api/offers':return self.respond(m.offers(u))
@@ -408,6 +418,11 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/ai/work/confirm' and method=='POST':return self.respond(m.work_confirm(u,data.get('token')))
             if p=='/api/ai/describe' and method=='POST':return self.respond(m.ai_describe(u,data))
             if p=='/api/ai/price' and method=='POST':return self.respond(m.ai_price(u,data))
+            # 首批新增：统一 AI 工具注册表（角色裁剪目录 + 提议/确认/执行/幂等/审计）
+            if p=='/api/ai/tools' and method=='GET':return self.respond(m.ai_tools(u))
+            if p=='/api/ai/tools/call' and method=='POST':return self.respond(m.ai_tool_call(u,data.get('tool'),data.get('args'),data.get('token'),data.get('idempotency_key','')))
+            if p=='/api/admin/ai/probe' and method=='POST':return self.respond(m.ai_admin_probe(u))
+            if p=='/api/admin/ai/tool-calls' and method=='GET':return self.respond(m.ai_tool_logs(u,query.get('limit',100)))
             if p=='/api/admin/ai':
                 return self.respond(m.ai_admin_update(u,data) if method=='POST' else m.ai_admin_get(u))
             if p=='/api/admin/ai/reload' and method=='POST':return self.respond(m.ai_reload(u))
@@ -493,6 +508,15 @@ class Handler(BaseHTTPRequestHandler):
             if p=='/api/admin/stars' and method=='POST':return self.respond(m.adjust_stars(u,int(data['target']),int(data['delta']),data.get('reason','')))
             # 开发者清除账号：匿名化并释放手机号，本人可用原号重新注册。
             if p=='/api/admin/purge' and method=='POST':return self.respond(m.purge_account(u,int(data['target']),data.get('reason','')))
+            # 首批新增：后台售后处置台 / 优惠券活动中心
+            if p=='/api/admin/after-sales' and method=='GET':return self.respond(m.admin_after_sales(u,query.get('status','')))
+            if p=='/api/admin/after-sales/review' and method=='POST':return self.respond(m.review_after_sale(u,int(data['id']),bool(data.get('approve',True)),data.get('note','')))
+            if p=='/api/admin/after-sales/receive' and method=='POST':return self.respond(m.receive_after_sale(u,int(data['id']),data.get('note','')))
+            if p=='/api/admin/after-sales/refund' and method=='POST':return self.respond(m.refund_after_sale(u,int(data['id']),data.get('refund_ref','')))
+            if p=='/api/admin/coupons' and method=='GET':return self.respond(m.coupon_templates(u))
+            if p=='/api/admin/coupons' and method=='POST':return self.respond(m.save_coupon_template(u,data))
+            if p=='/api/admin/coupons/toggle' and method=='POST':return self.respond(m.toggle_coupon_template(u,int(data['id']),bool(data.get('active',True))))
+            if p=='/api/admin/coupons/stats' and method=='GET':return self.respond(m.coupon_stats(u))
             if p=='/api/reconcile':return self.respond(m.reconcile(u))
             if p=='/api/backup' and method=='POST':return self.respond({'ok':True,'file':Path(m.backup(u)).name})
             raise DomainError('接口不存在',404)

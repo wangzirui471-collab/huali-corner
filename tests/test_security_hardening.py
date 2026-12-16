@@ -93,7 +93,14 @@ class SecurityHardeningTests(unittest.TestCase):
                 with self.subTest(path=path, role=forbidden_role):
                     st, _, _ = self.http_req('GET', path, role=forbidden_role)
                     self.assertEqual(st, 403, f'{forbidden_role} 不应越权访问 {path}')
-            for allowed_role in ('admin', 'developer', 'owner'):
+            # Q7 最小权限：业务经营大屏/报表仅 admin/owner；开发者不再默认接触经营数据与资金
+            business_report = path in ('/api/admin/dashboard', '/api/admin/export-report?type=summary')
+            if business_report:
+                with self.subTest(path=path, role='developer'):
+                    st, _, _ = self.http_req('GET', path, role='developer')
+                    self.assertEqual(st, 403, f'developer 不应访问经营数据 {path}')
+            allowed_roles = ('admin', 'owner') if business_report else ('admin', 'developer', 'owner')
+            for allowed_role in allowed_roles:
                 with self.subTest(path=path, role=allowed_role):
                     st, _, _ = self.http_req('GET', path, role=allowed_role)
                     self.assertEqual(st, 200, f'{allowed_role} 应允许访问 {path}')
@@ -182,17 +189,18 @@ class SecurityHardeningTests(unittest.TestCase):
                 self.assertEqual(st, 403, f'{role} 不应调用 {path}')
 
         with patch.dict('os.environ', {'HUALI_ALERT_EMAIL': 'ops-secret@example.com'}):
-            st, _, raw = self.http_req('POST', '/api/admin/ops-alert-test', role='admin', body={})
+            # Q7：系统运维/备份属开发者/所有者，admin 不再受理系统配置
+            st, _, raw = self.http_req('POST', '/api/admin/ops-alert-test', role='developer', body={})
             self.assertEqual(st, 200)
             res = json.loads(raw)
             self.assertNotIn('ops-secret@example.com', json.dumps(res, ensure_ascii=False))
             self.assertEqual(res['target'], 'op***@example.com')
 
-        st, _, raw = self.http_req('POST', '/api/admin/ops-cleanup', role='admin', body={})
+        st, _, raw = self.http_req('POST', '/api/admin/ops-cleanup', role='developer', body={})
         self.assertEqual(st, 200)
         self.assertIn('skipped_files', json.loads(raw))
 
-        st, _, _ = self.http_req('POST', '/api/backup', role='admin', body={})
+        st, _, _ = self.http_req('POST', '/api/backup', role='developer', body={})
         self.assertEqual(st, 200)
 
         st, _, _ = self.http_req('POST', '/api/admin/campaign/schedules', role='admin', body={'schedules': [{'name': '春季书展', 'title': '开学书展', 'enabled': True}]})
@@ -343,13 +351,13 @@ class SecurityHardeningTests(unittest.TestCase):
         self.assertFalse(any(a['type'] == 'sensitive_phone_view' for a in self.m.audit_log(self.admin, limit=50)))
 
     def test_admin_analytics_requires_admin_role(self):
-        """运营分析接口仅限 admin/developer/owner；未登录 401，客服与普通用户 403。"""
+        """运营分析接口仅限 admin/owner（Q7 最小权限，开发者不默认看经营数据）；未登录 401，其他角色 403。"""
         st, _, _ = self.http_req('GET', '/api/admin/analytics', role=None)
         self.assertEqual(st, 401)
-        for role in ('user', 'support'):
+        for role in ('user', 'support', 'developer'):
             st, _, _ = self.http_req('GET', '/api/admin/analytics', role=role)
             self.assertEqual(st, 403, f'{role} 不应读取运营分析')
-        for role in ('admin', 'developer', 'owner'):
+        for role in ('admin', 'owner'):
             st, _, raw = self.http_req('GET', '/api/admin/analytics', role=role)
             self.assertEqual(st, 200, raw)
             self.assertIn('overview', json.loads(raw))

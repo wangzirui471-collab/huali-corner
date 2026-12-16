@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 294" width="240" height="294" role="img" aria-label="codex龙娘">
+  <defs>
+    <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5EE7F2"/><stop offset="1" stop-color="#2563EB"/></linearGradient>
+    <linearGradient id="wing" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#BAE6FD"/><stop offset="1" stop-color="#38BDF8"/></linearGradient>
+    <linearGradient id="dress" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E0F2FE"/><stop offset="1" stop-color="#7DD3FC"/></linearGradient>
+    <radialGradient id="glow" cx="50%" cy="45%" r="55%"><stop offset="0" stop-color="#E0F2FE" stop-opacity=".85"/><stop offset="1" stop-color="#E0F2FE" stop-opacity="0"/></radialGradient>
+  </defs>
+  <ellipse cx="120" cy="264" rx="72" ry="16" fill="#0F172A" opacity=".12"/>
+  <circle cx="120" cy="140" r="112" fill="url(#glow)"/>
+  <!-- little dragon wings -->
+  <path d="M52 176c-26-10-38-34-34-62 22 4 40 18 50 38l12 22z" fill="url(#wing)" stroke="#2563EB" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M188 176c26-10 38-34 34-62-22 4-40 18-50 38l-12 22z" fill="url(#wing)" stroke="#2563EB" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M64 180c-15-6-22-20-20-35M176 180c15-6 22-20 20-35" fill="none" stroke="#7DD3FC" stroke-width="4" stroke-linecap="round"/>
+  <!-- tail -->
+  <path d="M160 252c38 6 58-10 62-30-16 6-30 12-48 8" fill="url(#wing)" stroke="#2563EB" stroke-width="4" stroke-linejoin="round"/>
+  <!-- hair back -->
+  <path d="M54 134c-2-56 28-92 66-92s68 36 66 92c3 44-14 84-38 104H92c-24-20-41-60-38-104z" fill="url(#hair)"/>
+  <!-- horns -->
+  <path d="M84 66C64 46 62 26 70 14c18 10 30 28 34 46z" fill="#E2E8F0" stroke="#2563EB" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M156 66c20-20 22-40 14-52-18 10-30 28-34 46z" fill="#E2E8F0" stroke="#2563EB" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M78 52c2-10 0-20-8-30M162 52c-2-10 0-20 8-30" fill="none" stroke="#38BDF8" stroke-width="5" stroke-linecap="round"/>
+  <!-- face -->
+  <ellipse cx="120" cy="128" rx="47" ry="48" fill="#FFF7EE" stroke="#0F172A" stroke-width="4"/>
+  <!-- bangs -->
+  <path d="M72 112c4-32 22-48 48-48s44 16 48 48c-12-8-18-22-24-34-8 18-20 28-34 32 2-8 0-16-4-22-10 14-20 22-34 24z" fill="url(#hair)"/>
+  <!-- eyes -->
+  <ellipse cx="100" cy="134" rx="10" ry="13" fill="#0F172A"/><ellipse cx="140" cy="134" rx="10" ry="13" fill="#0F172A"/>
+  <circle cx="103" cy="129" r="4" fill="#fff"/><circle cx="143" cy="129" r="4" fill="#fff"/>
+  <circle cx="97" cy="140" r="2.4" fill="#38BDF8"/><circle cx="137" cy="140" r="2.4" fill="#38BDF8"/>
+  <!-- blush + mouth -->
+  <ellipse cx="86" cy="150" rx="8" ry="4" fill="#FDA4AF" opacity=".7"/><ellipse cx="154" cy="150" rx="8" ry="4" fill="#FDA4AF" opacity=".7"/>
+  <path d="M112 154c4 5 12 5 16 0" fill="none" stroke="#0F172A" stroke-width="3" stroke-linecap="round"/>
+  <!-- body / dress -->
+  <path d="M92 186c14 8 42 8 56 0 12 12 20 34 22 58-28 12-72 12-100 0 2-24 10-46 22-58z" fill="url(#dress)" stroke="#2563EB" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M104 190l16 18 16-18" fill="none" stroke="#2563EB" stroke-width="4" stroke-linejoin="round"/>
+  <circle cx="120" cy="216" r="8" fill="#38BDF8" stroke="#fff" stroke-width="3"/>
+  <!-- little hands -->
+  <circle cx="78" cy="232" r="10" fill="#FFF7EE" stroke="#0F172A" stroke-width="4"/>
+  <circle cx="162" cy="232" r="10" fill="#FFF7EE" stroke="#0F172A" stroke-width="4"/>
+  <!-- speech sparkle -->
+  <path d="M196 82l5 12 12 5-12 5-5 12-5-12-12-5 12-5z" fill="#38BDF8" opacity=".9"/>
+  <path d="M40 96l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#7DD3FC"/>
+</svg>

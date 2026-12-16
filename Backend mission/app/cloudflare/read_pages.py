@@ -149,7 +149,7 @@ class ReadPages:
     async def tickets(self, request):
         uid = await self.page_user(request)
         staff = await self.db.scalar('SELECT role FROM users WHERE id=?', (uid,))
-        if staff in ('support', 'admin', 'developer'):
+        if staff in ('support', 'admin', 'developer', 'owner'):
             where, args = '1=1', ()
         else:
             where, args = '(t.user_id=? OR o.buyer_id=? OR o.seller_id=?)', (uid, uid, uid)
@@ -181,6 +181,8 @@ class ReadPages:
 
     async def admin_overview(self, request):
         uid = await self.page_user(request, staff=True)
+        role = await self.db.scalar('SELECT role FROM users WHERE id=?', (uid,))
+        require(role in ('admin', 'owner'), '仅平台管理员或所有者可查看运营总览', 403)
         users = await self.db.all('SELECT id,nickname,college,score,role,status FROM users')
         nominations = await self.db.all(
             'SELECT n.*,u.nickname,r.name FROM nominations n JOIN users u ON u.id=n.user_id '
@@ -189,7 +191,9 @@ class ReadPages:
                               'nominations': nominations})
 
     async def reconcile(self, request):
-        await self.page_user(request, staff=True)
+        uid = await self.page_user(request, staff=True)
+        role = await self.db.scalar('SELECT role FROM users WHERE id=?', (uid,))
+        require(role in ('admin', 'owner'), '仅平台管理员或所有者可查看对账', 403)
         orders = await self.db.all('SELECT id,total,status FROM orders ORDER BY id DESC')
         for row in orders:
             entries = await self.db.all('SELECT kind,amount FROM ledger WHERE order_id=?', (row['id'],))

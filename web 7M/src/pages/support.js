@@ -27,7 +27,7 @@ export function ticketModal(type,orderId,productId){
 }
 
 function guestSupportPage(){
-  shell(`${heading('帮助与售后','帮助与客服','客服每天 08:00—20:00 在线处理，非工作时间也可先问小转 AI 或登录后留言。',`<button class="btn primary" data-action="login">${icon('user')}登录后提交工单</button>`)}
+  shell(`${heading('帮助与售后','帮助与客服','客服每天 08:00—20:00 在线处理，非工作时间也可先问codex龙娘 AI 或登录后留言。',`<button class="btn primary" data-action="login">${icon('user')}登录后提交工单</button>`)}
     <div class="support-stats">
       <div class="panel"><span>客服时间</span><strong>08:00–20:00</strong></div>
       <div class="panel"><span>交易方式</span><strong>校内面交</strong></div>
@@ -39,7 +39,7 @@ function guestSupportPage(){
       <div class="case-message"><b>2. 商品不符或需要售后怎么办？</b><p>登录后可在订单详情或「帮助与客服」提交售后/举报工单，客服会在工作时间核对订单并协助协商处理。</p></div>
       <div class="case-message"><b>3. 信誉分规则是什么？</b><p>新账号初始 100 分，低于 60 分将暂停发布；所有扣分均需审核并附带工单依据，支持提交申诉复核。</p></div>
       <div class="detail-actions">
-        ${state.config?.ai?`<button type="button" class="btn secondary" data-action="ai-pet-open">${icon('ai')}先问问小转 AI</button>`:''}
+        ${state.config?.ai?`<button type="button" class="btn secondary" data-action="ai-pet-open">${icon('ai')}先问问codex龙娘 AI</button>`:''}
         <button type="button" class="btn primary" data-action="login">登录查看我的工单</button>
       </div>
     </section>`,'support');

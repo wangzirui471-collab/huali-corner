@@ -47,7 +47,7 @@ class OperationsDesk(ValidationMixin):
                           if item['campus'] in ('all', campus) and item['start'] <= now < item['end']]}
 
     def bulletin_board(self, u, data=None):
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         empty = {'revision': 0, 'items': []}
         if data is None:
             return self._setting_json(BOARD, empty)
@@ -87,7 +87,7 @@ class OperationsDesk(ValidationMixin):
         return board
 
     def follow_queue(self, u, query):
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         now = time.time()
         scope = query.get('scope','all')
         self.require(scope in ('all','disputed','late','mine','unclaimed'), '筛选无效')
@@ -120,7 +120,7 @@ class OperationsDesk(ValidationMixin):
         return dict(items=rows,counts=counts,total=total,page=page,scope=scope,now=now)
 
     def follow_order(self, u, data):
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         oid, action = data.get('id'), data.get('action')
         self.require(type(oid) is int and 0<oid<2**63, '订单号无效')
         self.require(action in ('claim','release','note','remind'), '操作无效')
@@ -197,7 +197,7 @@ class OperationsDesk(ValidationMixin):
         }
 
     def admin_platform_settings(self, u, data=None):
-        self.admin(u)
+        self.require_cap(u,'system_ops')
         if data is None:
             cfg = self._merged_platform_settings(self._setting_json(PLATFORM_SETTINGS, {}))
             return {
@@ -234,7 +234,7 @@ class OperationsDesk(ValidationMixin):
         }
 
     def admin_trigger_backup(self, u):
-        self.admin(u)
+        self.require_cap(u,'backup')
         path_str = self.backup(u)
         p = Path(path_str)
         st = p.stat()
@@ -249,7 +249,7 @@ class OperationsDesk(ValidationMixin):
         }
 
     def admin_orders_list(self, u, query):
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         status = str(query.get('status', 'all') or 'all')
         self.require(status in ORDER_STATUS_FILTERS, '订单状态筛选无效')
         q = str(query.get('q', '') or '').strip()[:40]
@@ -317,7 +317,7 @@ class OperationsDesk(ValidationMixin):
         }
 
     def admin_order_detail(self, u, oid):
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         self.require(type(oid) is int and 0 < oid < 2**63, '订单号无效')
         order = self.row(
             "SELECT o.id,o.buyer_id,o.seller_id,o.items,o.subtotal,o.delivery_fee,o.total,"
@@ -368,7 +368,7 @@ class OperationsDesk(ValidationMixin):
             return {}
 
     def admin_products_list(self, u, query):
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         status = str(query.get('status', 'all') or 'all')
         self.require(status in PRODUCT_STATUS_FILTERS, '商品状态筛选无效')
         category = str(query.get('category', '') or '')
@@ -481,7 +481,7 @@ class OperationsDesk(ValidationMixin):
         }
 
     def admin_feature_product(self, u, data):
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         pid = data.get('id')
         self.require(type(pid) is int and 0 < pid < 2**63, '商品编号无效')
         featured = bool(data.get('featured', True))
@@ -517,7 +517,7 @@ class OperationsDesk(ValidationMixin):
         return {'ok': True, 'id': pid, 'featured': featured, 'promoted_until': until}
 
     def ops_overview_counts(self, u):
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         now = time.time()
         lt = time.localtime(now)
         today_start = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 0, 0, 0, lt.tm_wday, lt.tm_yday, lt.tm_isdst))

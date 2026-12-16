@@ -257,7 +257,7 @@ class PlatformProService(OperationsDesk):
         raise DomainError('验证码不正确，请核对后再试')
 
     def export_admin_report_csv(self, u, kind='summary'):
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         self.require(kind in ('orders','staff','colleges','summary'),'报表类型无效')
         def safe_cell(v):
             if type(v) in (int, float):
@@ -337,7 +337,7 @@ class PlatformProService(OperationsDesk):
         return buf.getvalue().encode('utf-8')
 
     def batch_moderate_products(self, u, ids, action, reason=''):
-        self.staff(u)
+        self.require_cap(u,'business_ops')
         ids = self._batch_ids(ids, 40)
         self.require(action in ('approve', 'remove'), '不支持的批量审核动作')
         reason_clean = str(reason or '').strip()[:160]
@@ -372,7 +372,7 @@ class PlatformProService(OperationsDesk):
         return files, orphan
 
     def ops_health_overview(self,u):
-        self.admin(u)
+        self.require_cap(u,'system_ops')
         files, orphan = self._storage_inventory()
         usage = shutil.disk_usage(self.root)
         pattern = 'mysql-*.zip' if self.dialect=='mysql' else 'market-*.zip'
@@ -388,7 +388,7 @@ class PlatformProService(OperationsDesk):
         }
 
     def ops_cleanup_storage(self,u):
-        self.admin(u)
+        self.require_cap(u,'system_ops')
         _, orphan = self._storage_inventory()
         removed = freed = skipped = 0
         for path,size in orphan:
@@ -415,7 +415,7 @@ class PlatformProService(OperationsDesk):
 
     def ops_send_alert_test(self, u, to_email=''):
         import smtplib, sys
-        self.admin(u)
+        self.require_cap(u,'system_ops')
         health = self.ops_health_overview(u)
         target = str(to_email or os.environ.get('HUALI_ALERT_EMAIL') or '').strip()
         masked_target = self.mask_phone(target) if target else '未配置告警邮箱'

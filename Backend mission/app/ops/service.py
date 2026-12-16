@@ -8,7 +8,7 @@ from pathlib import Path
 
 class OpsService(ValidationMixin):
     def reconcile(self,u):
-        self.staff(u);result=[]
+        self.require_cap(u,'funds_view');result=[]
         for o in self.rows('SELECT id,total,status FROM orders ORDER BY id DESC'):
             amounts={r['kind']:r['amount'] for r in self.rows('SELECT kind,amount FROM ledger WHERE order_id=?',(o['id'],))}
             net=amounts.get('settlement',0)-amounts.get('settlement_reversal',0)
@@ -17,7 +17,7 @@ class OpsService(ValidationMixin):
         return result
 
     def backup(self,u):
-        self.admin(u)
+        self.require_cap(u,'backup')
         path = self._backup()
         with self.tx() as c:
             c.execute(

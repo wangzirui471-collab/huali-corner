@@ -31,7 +31,9 @@ BACKUP_TABLES = ['ai_office_jobs', 'ai_settings', 'ai_usage', 'audit', 'auth_att
                  'password_credentials', 'pet_prefs', 'posts', 'products', 'reactions', 'reviews',
                  'room_pins',
                  'rooms', 'sessions', 'settings', 'ticket_messages', 'tickets', 'uploads',
-                 'user_avatar_uploads', 'users', 'wants']
+                 'user_avatar_uploads', 'users', 'wants',
+                 'after_sales_cases', 'after_sales_events', 'coupon_templates', 'coupon_grants',
+                 'order_coupons', 'ai_tool_calls']
 
 
 def text(value, limit, label):
@@ -210,6 +212,8 @@ class StaffApi:
         o = await self.db.first('SELECT * FROM orders WHERE id=?', (t['order_id'],)) if t['order_id'] else None
         guard, args = self.cf_staff_ticket_guard(uid, t); stmts = []
         if outcome == 'refund':
+            actor_role = await self.db.scalar('SELECT role FROM users WHERE id=?', (uid,))
+            require(actor_role in ('admin', 'owner'), '仅平台管理员或所有者可执行工单退款', 403)
             require(t['type'] == 'refund' and o and o['status'] == 'disputed', '只有争议退款工单可以退款')
             amount = d.get('amount', o['total']); require(type(amount) is int and 0 < amount <= o['total'], '退款不能超过订单金额')
             guard += " AND EXISTS(SELECT 1 FROM orders WHERE id=? AND status='disputed' AND total=? AND items=? AND buyer_id=? AND seller_id=?)"; args += (o['id'], o['total'], o['items'], o['buyer_id'], o['seller_id'])
@@ -238,7 +242,8 @@ class StaffApi:
         plan = await self.cf_staff_resolve_plan(uid, t, d)
         if plan:
             guard, args, stmts = plan
-            await self.cf_staff_commit(uid, guard, args, stmts)
+            roles = ('admin', 'owner') if str(d.get('outcome')) == 'refund' else STAFF
+            await self.cf_staff_commit(uid, guard, args, stmts, roles)
         return json_response({'ok': True})
 
     async def cf_staff_candidates(self, request):
@@ -293,7 +298,7 @@ class StaffApi:
         require(target in related, '工单与该用户无处罚或复核关联')
         guard, args = self.cf_staff_ticket_guard(uid, t)
         guard += " AND EXISTS(SELECT 1 FROM users WHERE id=?) AND NOT EXISTS(SELECT 1 FROM audit WHERE target=? AND ticket_id=? AND type='credit')"; args += (target, target, tid)
-        await self.cf_staff_commit(uid, guard, args, [('UPDATE users SET score=MAX(0,MIN(100,score+?)) WHERE id=?', (delta, target)), self.cf_staff_audit(uid, 'credit', reason, target, tid, delta), self.cf_staff_notify(target, 'credit', f'你的信誉分有变动（{delta:+d} 分），可查看依据并申诉', tid=tid)], ('admin', 'developer'))
+        await self.cf_staff_commit(uid, guard, args, [('UPDATE users SET score=MAX(0,MIN(100,score+?)) WHERE id=?', (delta, target)), self.cf_staff_audit(uid, 'credit', reason, target, tid, delta), self.cf_staff_notify(target, 'credit', f'你的信誉分有变动（{delta:+d} 分），可查看依据并申诉', tid=tid)], ('admin', 'owner'))
         return json_response(await self.profile_dto(target))
 
     async def cf_staff_accounts(self, request):
@@ -304,7 +309,7 @@ class StaffApi:
             phone = self.normalize_account(d.get('phone')); nickname = text(d.get('nickname'), 24, '昵称')
             salt, digest, rounds, recovery, recovery_digest = self.cf_staff_credentials(d)
             target = secrets.randbits(48)
-            await self.cf_staff_commit(uid, 'SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM users WHERE phone=?)', (phone,), [('INSERT INTO users(id,phone,nickname,role) VALUES(?,?,?,?)', (target, phone, nickname, new_role)), ('INSERT INTO password_credentials VALUES(?,?,?,?,?)', (target, salt, digest, rounds, recovery_digest)), self.cf_staff_audit(uid, 'staff_create', f'创建{NAMES[new_role]}账号「{nickname}」', target)], ('developer',) if new_role != 'support' else ('admin', 'developer'))
+            await self.cf_staff_commit(uid, 'SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM users WHERE phone=?)', (phone,), [('INSERT INTO users(id,phone,nickname,role) VALUES(?,?,?,?)', (target, phone, nickname, new_role)), ('INSERT INTO password_credentials VALUES(?,?,?,?,?)', (target, salt, digest, rounds, recovery_digest)), self.cf_staff_audit(uid, 'staff_create', f'创建{NAMES[new_role]}账号「{nickname}」', target)], ('developer', 'owner') if new_role != 'support' else ('admin', 'developer', 'owner'))
             return json_response({'id': target, 'phone': phone, 'role': new_role, 'recovery_code': recovery})
         all_accounts = path_of(request).endswith('/accounts'); q = str(query_of(request).get('q') or '').strip()
         # 手机号不参与模糊检索（防止查询旁路探测号码）；昵称检索转义通配符（! 作 ESCAPE）。
@@ -321,7 +326,8 @@ class StaffApi:
 
     async def cf_staff_reveal_phone(self, request):
         """显式查看完整手机号（高敏操作）：仅管理员/开发者/所有者，强制落库 sensitive_phone_view 审计。"""
-        uid, _ = await self.cf_staff_actor(request, admin=True)
+        uid, actor_role = await self.cf_staff_actor(request)
+        require(actor_role in ('admin', 'owner'), '仅平台管理员或所有者可查看完整手机号', 403)
         d = await json_body(request); target = ident(d.get('id'))
         row = await self.db.first('SELECT id,phone,nickname FROM users WHERE id=?', (target,))
         require(row, '账号不存在', 404)
@@ -393,7 +399,7 @@ class StaffApi:
     async def cf_staff_dossier(self, request):
         uid, _ = await self.cf_staff_actor(request, admin=True); target = int_param(query_of(request), 'id')
         user = await self.profile_dto(target)
-        await self.cf_staff_commit(uid, 'SELECT 1 FROM users WHERE id=?', (target,), [self.cf_staff_audit(uid, 'dossier_view', '查阅用户档案', target)], ('admin', 'developer'))
+        await self.cf_staff_commit(uid, 'SELECT 1 FROM users WHERE id=?', (target,), [self.cf_staff_audit(uid, 'dossier_view', '查阅用户档案', target)], ('admin', 'owner'))
         from ..support.service import SupportService
         # Masking is a pure helper; never include password credentials or chat bodies.
         phone = await self.db.scalar('SELECT phone FROM users WHERE id=?', (target,))
@@ -445,7 +451,7 @@ class StaffApi:
                 WHERE x.room_id=? ORDER BY x.id DESC LIMIT 200''', (room_id,))
         rows.reverse()
         await self.cf_staff_commit(uid, 'SELECT 1 FROM members WHERE room_id=? AND user_id=?', (room_id, target),
-                                   [self.cf_staff_audit(uid, 'chat_view', f'查阅聊天记录 · 会话#{room_id}', target)], ('admin', 'developer'))
+                                   [self.cf_staff_audit(uid, 'chat_view', f'查阅聊天记录 · 会话#{room_id}', target)], ('admin', 'owner'))
         return json_response({'room': room, 'messages': rows})
 
     async def cf_staff_sellers(self, request):
@@ -460,18 +466,19 @@ class StaffApi:
         ids = [r['id'] for r in rows]; encoded = json.dumps(ids)
         # Guard the complete set of available products; no partial shop action after concurrent listing/order.
         guard = "SELECT 1 WHERE (SELECT COUNT(*) FROM products WHERE seller_id=? AND status='available')=? AND NOT EXISTS(SELECT 1 FROM json_each(?) j LEFT JOIN products p ON p.id=j.value WHERE p.id IS NULL OR p.seller_id<>? OR p.status<>'available')"
-        await self.cf_staff_commit(uid, guard, (target, len(ids), encoded, target), [("UPDATE products SET status='removed',delisted_by=?,promoted_until=0 WHERE seller_id=? AND status='available'", (uid, target)), self.cf_staff_audit(uid, 'seller_moderate', f'整店下架 {len(ids)} 件：{reason}', target), self.cf_staff_notify(target, 'product_moderate', f'你在售的 {len(ids)} 件商品已被平台下架。理由：{reason}。如有异议可申诉。')], ('admin', 'developer'))
+        await self.cf_staff_commit(uid, guard, (target, len(ids), encoded, target), [("UPDATE products SET status='removed',delisted_by=?,promoted_until=0 WHERE seller_id=? AND status='available'", (uid, target)), self.cf_staff_audit(uid, 'seller_moderate', f'整店下架 {len(ids)} 件：{reason}', target), self.cf_staff_notify(target, 'product_moderate', f'你在售的 {len(ids)} 件商品已被平台下架。理由：{reason}。如有异议可申诉。')], ('admin', 'owner'))
         return json_response({'id': target, 'count': len(ids), 'ids': ids})
 
     async def cf_staff_content(self, request):
-        uid, _ = await self.cf_staff_actor(request); d = await json_body(request)
+        uid, actor_role = await self.cf_staff_actor(request); d = await json_body(request)
+        require(actor_role in ('admin', 'owner'), '仅平台管理员或所有者可处置内容', 403)
         kind = d.get('kind'); require(kind in ('message', 'post'), '内容类型无效'); action = d.get('action', 'remove'); require(action in ('remove', 'restore'), '操作无效')
         reason = text(d.get('reason'), 500, '处置理由'); cid = ident(d.get('id')); table = 'messages' if kind == 'message' else 'posts'
         row = await self.db.first(f'SELECT user_id,removed FROM {table} WHERE id=?', (cid,)); require(row, '内容不存在', 404)
         require(row['user_id'] != uid, '不能处置自己发布的内容'); label = '聊天消息' if kind == 'message' else '社区帖子'
         stmts = [(f'UPDATE {table} SET removed=? WHERE id=?', (int(action == 'remove'), cid)), self.cf_staff_audit(uid, 'content_'+action, f'{label} #{cid}：{reason}', row['user_id'])]
         if action == 'remove': stmts.append(self.cf_staff_notify(row['user_id'], 'content_removed', f'你发布的一条{label}因「{reason}」已被移除。如有异议可申诉。'))
-        await self.cf_staff_commit(uid, f'SELECT 1 FROM {table} WHERE id=? AND user_id=? AND removed=?', (cid, row['user_id'], row['removed']), stmts)
+        await self.cf_staff_commit(uid, f'SELECT 1 FROM {table} WHERE id=? AND user_id=? AND removed=?', (cid, row['user_id'], row['removed']), stmts, ('admin', 'owner'))
         return json_response({'ok': True})
 
     async def cf_staff_words(self, request):
@@ -496,24 +503,24 @@ class StaffApi:
             require(word in disabled, '该词条没有处于停用状态', 404); disabled.remove(word)
         else: raise ApiError('不支持的操作')
         value = json.dumps({'custom': custom, 'disabled': sorted(disabled)}, ensure_ascii=False)
-        await self.cf_staff_commit(uid, "SELECT 1 WHERE (SELECT value FROM settings WHERE key='cloud_moderation_rules') IS ?", (old,), [("INSERT INTO settings(key,value) VALUES('cloud_moderation_rules',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (value,)), self.cf_staff_audit(uid, 'wordlist_'+op, f'{op}词条「{word}」', uid)], ('admin', 'developer'))
+        await self.cf_staff_commit(uid, "SELECT 1 WHERE (SELECT value FROM settings WHERE key='cloud_moderation_rules') IS ?", (old,), [("INSERT INTO settings(key,value) VALUES('cloud_moderation_rules',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (value,)), self.cf_staff_audit(uid, 'wordlist_'+op, f'{op}词条「{word}」', uid)], ('admin', 'owner'))
         self._request_rules = None
         return json_response({'ok': True, 'word': word, **({'action': action} if op == 'add' else {})})
 
     async def cf_staff_nominate(self, request):
-        uid, role = await self.cf_staff_actor(request, admin=True); require(role == 'admin', '仅平台管理员可任命', 403)
+        uid, role = await self.cf_staff_actor(request, admin=True); require(role in ('admin', 'owner'), '仅平台管理员或所有者可任命', 403)
         d = await json_body(request); nid = ident(d.get('id'))
         n = await self.db.first("SELECT * FROM nominations WHERE id=? AND status='pending'", (nid,)); require(n, '申请不存在或已处理')
-        await self.cf_staff_commit(uid, "SELECT 1 FROM nominations WHERE id=? AND status='pending' AND user_id=? AND room_id=? AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND room_id=?)", (nid, n['user_id'], n['room_id'], n['user_id'], n['room_id']), [("UPDATE nominations SET status='approved' WHERE id=?", (nid,)), ("UPDATE members SET role='moderator' WHERE room_id=? AND user_id=?", (n['room_id'], n['user_id'])), self.cf_staff_audit(uid, 'appointment', '群管理员申请审核通过', n['user_id'])], ('admin',))
+        await self.cf_staff_commit(uid, "SELECT 1 FROM nominations WHERE id=? AND status='pending' AND user_id=? AND room_id=? AND EXISTS(SELECT 1 FROM members WHERE user_id=? AND room_id=?)", (nid, n['user_id'], n['room_id'], n['user_id'], n['room_id']), [("UPDATE nominations SET status='approved' WHERE id=?", (nid,)), ("UPDATE members SET role='moderator' WHERE room_id=? AND user_id=?", (n['room_id'], n['user_id'])), self.cf_staff_audit(uid, 'appointment', '群管理员申请审核通过', n['user_id'])], ('admin', 'owner'))
         return json_response({'ok': True})
 
     async def cf_staff_stars(self, request):
         uid, _ = await self.cf_staff_actor(request, admin=True); d = await json_body(request); target = ident(d.get('target')); delta = d.get('delta')
         require(uid != target, '不能调整自己的星级'); require(type(delta) is int and delta in (-2, -1, 1, 2), '星级调整需为 -2、-1、+1 或 +2')
-        reason = text(d.get('reason'), 500, '调整理由'); t = await self.db.first('SELECT role,score FROM users WHERE id=?', (target,)); require(t, '用户不存在', 404); require(t['role'] not in ('admin', 'developer'), '不能调整管理员或开发者的星级', 403)
+        reason = text(d.get('reason'), 500, '调整理由'); t = await self.db.first('SELECT role,score FROM users WHERE id=?', (target,)); require(t, '用户不存在', 404); require(t['role'] not in ('admin', 'developer', 'owner'), '不能调整管理员、开发者或所有者的星级', 403)
         badge = await self.star_badge(target, t['score']); applied = max(1, min(7, badge['stars']+delta))-badge['stars']; require(applied, '当前星级已达边界')
         guard = "SELECT 1 FROM users WHERE id=? AND role=? AND score=? AND (SELECT COUNT(*) FROM reviews r JOIN orders o ON o.id=r.order_id WHERE o.seller_id=? AND r.user_id=o.buyer_id AND r.rating>=4)=? AND (SELECT COUNT(*) FROM audit WHERE target=? AND type='credit' AND delta<=-15)=? AND (SELECT COALESCE(SUM(delta),0) FROM audit WHERE target=? AND type='stars')=?"
-        await self.cf_staff_commit(uid, guard, (target, t['role'], t['score'], target, badge['good_reviews'], target, badge['severe_violations'], target, badge['stars_adjust']), [self.cf_staff_audit(uid, 'stars', reason, target, delta=applied), self.cf_staff_notify(target, 'credit', f'管理员将你的信誉星级调整 {applied:+d} 星：{reason}')], ('admin', 'developer'))
+        await self.cf_staff_commit(uid, guard, (target, t['role'], t['score'], target, badge['good_reviews'], target, badge['severe_violations'], target, badge['stars_adjust']), [self.cf_staff_audit(uid, 'stars', reason, target, delta=applied), self.cf_staff_notify(target, 'credit', f'管理员将你的信誉星级调整 {applied:+d} 星：{reason}')], ('admin', 'owner'))
         return json_response(await self.star_badge(target, t['score']))
 
     def cf_staff_ban_order_statements(self, target, now):
@@ -535,14 +542,14 @@ class StaffApi:
     async def cf_staff_ban(self, request):
         uid, _ = await self.cf_staff_actor(request, admin=True); d = await json_body(request); target = ident(d.get('target'))
         require(uid != target, '不能封禁自己'); banned = d.get('banned', True); require(type(banned) is bool, '封禁状态无效'); reason = text(d.get('reason'), 500, '封禁/解封理由')
-        t = await self.db.first('SELECT role,status FROM users WHERE id=?', (target,)); require(t, '用户不存在', 404); require(t['role'] not in ('admin', 'developer'), '不能封禁管理员或开发者', 403)
+        t = await self.db.first('SELECT role,status FROM users WHERE id=?', (target,)); require(t, '用户不存在', 404); require(t['role'] not in ('admin', 'developer', 'owner'), '不能封禁管理员、开发者或所有者', 403)
         require(banned or t['status'] == 'banned', '该账号当前不是封禁状态，无法解封'); require(not banned or t['status'] in ('active', 'banned', 'disabled'), '不能封禁已注销或清除账号')
         stmts = self.cf_staff_ban_order_statements(target, time.time()) if banned else []
         stmts.append(('UPDATE users SET status=? WHERE id=?', ('banned' if banned else 'active', target)))
         if banned:
             stmts.extend([('DELETE FROM sessions WHERE user_id=?', (target,)), ("UPDATE products SET status='removed' WHERE seller_id=? AND status='available'", (target,))])
         stmts.append(self.cf_staff_audit(uid, 'ban' if banned else 'unban', reason, target))
-        await self.cf_staff_commit(uid, 'SELECT 1 FROM users WHERE id=? AND role=? AND status=?', (target, t['role'], t['status']), stmts, ('admin', 'developer'))
+        await self.cf_staff_commit(uid, 'SELECT 1 FROM users WHERE id=? AND role=? AND status=?', (target, t['role'], t['status']), stmts, ('admin', 'owner'))
         return json_response(await self.profile_dto(target))
 
     async def cf_staff_purge(self, request):
@@ -565,7 +572,7 @@ class StaffApi:
             ("UPDATE users SET phone=?,nickname=?,status='deleted',bio='',avatar_upload_id=NULL WHERE id=?", (f'deleted+{target}@{int(now)}.local', f'已注销用户#{target}', target)),
             self.cf_staff_audit(uid, 'account_purge', d['reason'].strip(), target),
         ])
-        await self.cf_staff_commit(uid, 'SELECT 1 FROM users WHERE id=? AND role=? AND status=? AND phone=?', (target, t['role'], account['status'], account['phone']), statements, ('admin', 'developer'))
+        await self.cf_staff_commit(uid, 'SELECT 1 FROM users WHERE id=? AND role=? AND status=? AND phone=?', (target, t['role'], account['status'], account['phone']), statements, ('admin', 'developer', 'owner'))
         from ..support.service import SupportService
         return json_response({'ok': True, 'freed_phone': SupportService.mask_phone(account['phone'])})
 

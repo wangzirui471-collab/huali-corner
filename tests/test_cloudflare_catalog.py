@@ -55,15 +55,22 @@ class CatalogTests(CloudCase):
   self.assertEqual(self.db.execute('SELECT status FROM offers WHERE id=?',(b.body['id'],)).fetchone()[0],'rejected')
   self.assertEqual((await self.post('/api/offer',dict(product_id=1,amount=70),3)).status,400)
  async def test_moderation_role_audit_notification_and_second_reviewer(self):
+  # Q7：商品处置归 admin/owner；support/developer 不再拥有强制处置权
+  from app.cloudflare.crypto import session_digest
+  self.db.execute("INSERT INTO users(id,phone,nickname,role) VALUES(99,'owner@test.invalid','所有者','owner')")
+  self.db.execute("INSERT INTO sessions VALUES(?,?,?)",(session_digest('test-99'),99,9999999999))
   self.assertEqual((await self.post('/api/product/moderate',dict(id=1,action='delist',reason='违规'))).status,403)
-  r=await self.post('/api/product/moderate',dict(id=1,action='delist',reason='违规'),4);self.assertEqual(r.status,200,r.body)
-  self.assertEqual(self.db.execute('SELECT delisted_by FROM products WHERE id=1').fetchone()[0],4)
+  self.assertEqual((await self.post('/api/product/moderate',dict(id=1,action='delist',reason='违规'),4)).status,403)
+  self.assertEqual((await self.post('/api/product/moderate',dict(id=1,action='delist',reason='违规'),5)).status,403)
+  r=await self.post('/api/product/moderate',dict(id=1,action='delist',reason='违规'),99);self.assertEqual(r.status,200,r.body)
+  self.assertEqual(self.db.execute('SELECT delisted_by FROM products WHERE id=1').fetchone()[0],99)
   self.assertEqual((await self.post('/api/product/moderate',dict(id=1,action='restore',reason='复核'),4)).status,403)
   self.assertEqual((await self.post('/api/product/moderate',dict(id=1,action='restore',reason='复核'),1)).status,200)
   self.assertEqual(self.db.execute('SELECT count(*) FROM notifications').fetchone()[0],2)
  async def test_review_approval_clears_pending_and_audits(self):
   self.db.execute('UPDATE products SET data=? WHERE id=1',(json.dumps({'moderation':{'action':'review','reviewed':False}}),))
-  r=await self.post('/api/product/review',dict(id=1,decision='approve'),4);self.assertEqual(r.status,200,r.body);self.assertFalse(r.body['under_review'])
+  self.assertEqual((await self.post('/api/product/review',dict(id=1,decision='approve'),4)).status,403)
+  r=await self.post('/api/product/review',dict(id=1,decision='approve'),1);self.assertEqual(r.status,200,r.body);self.assertFalse(r.body['under_review'])
   self.assertEqual(self.db.execute("SELECT count(*) FROM audit WHERE type='product_review'").fetchone()[0],1)
  async def test_reaction_idempotence_and_removed_rejection(self):
   for _ in range(2):self.assertEqual((await self.post('/api/react',dict(product_id=1,kind='like',on=True))).status,200)
@@ -126,7 +133,8 @@ class CatalogTests(CloudCase):
   self.assertEqual(self.db.execute('SELECT status FROM offers WHERE id=?',(b.body['id'],)).fetchone()[0],'pending')
  async def test_moderation_audit_failure_rolls_back_product_and_notification(self):
   self.db.execute("CREATE TRIGGER reject_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT,'failed audit'); END")
-  r=await self.post('/api/product/moderate',dict(id=1,action='delist',reason='违规'),4)
+  self.assertEqual((await self.post('/api/product/moderate',dict(id=1,action='delist',reason='违规'),4)).status,403)
+  r=await self.post('/api/product/moderate',dict(id=1,action='delist',reason='违规'),1)
   self.assertEqual(r.status,500,r.body)
   self.assertEqual(self.db.execute('SELECT status FROM products WHERE id=1').fetchone()[0],'available')
   self.assertEqual(self.db.execute('SELECT count(*) FROM notifications').fetchone()[0],0)
@@ -138,8 +146,8 @@ class CatalogTests(CloudCase):
   self.db.execute("UPDATE users SET status='disabled' WHERE id=2")
   self.assertEqual((await self.post('/api/user/profile',dict(profile_version=0,nickname='修改'))).status,403)
  async def test_review_cannot_review_own_product(self):
-  self.db.execute("UPDATE products SET seller_id=4,data=? WHERE id=1",(json.dumps({'moderation':{'reviewed':False}}),))
-  self.assertEqual((await self.post('/api/product/review',dict(id=1,decision='approve'),4)).status,403)
+  self.db.execute("UPDATE products SET seller_id=1,data=? WHERE id=1",(json.dumps({'moderation':{'reviewed':False}}),))
+  self.assertEqual((await self.post('/api/product/review',dict(id=1,decision='approve'),1)).status,403)
  async def test_r2_failed_put_cleans_unregistered_object(self):
   original=self.bucket.put
   async def fail(*args,**kwargs):await original(*args,**kwargs);return None
@@ -184,7 +192,7 @@ class CatalogTests(CloudCase):
 
  async def test_products_rec_ranks_visible_quality_not_recency(self):
   import time
-  # 「小转推荐」：最新但没图的排不到带图的前面；理由标签跟着商品走。
+  # 「codex龙娘推荐」：最新但没图的排不到带图的前面；理由标签跟着商品走。
   now=time.time()
   self.db.execute("INSERT INTO products(id,seller_id,title,category,price,status,data,created) "
                   "VALUES(11,2,'无图新书','books',900,'available','{}',?)",(now-3600,))

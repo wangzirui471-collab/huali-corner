@@ -145,6 +145,7 @@ export const submits = {
     };
     // 从「求购撮合」进来的订单带上求购编号，后端据此记 5% 撮合服务费。
     if (state.pendingWant && targetIds.includes(state.pendingWant.product)) payload.want_id = state.pendingWant.want;
+    if (d.coupon_id) payload.coupon_id = Number(d.coupon_id);
     const fingerprint = JSON.stringify({ ...payload, buyer: state.me?.id });
     if (!pendingCheckout || pendingCheckout.fingerprint !== fingerprint) {
       pendingCheckout = { fingerprint, key: uid() };

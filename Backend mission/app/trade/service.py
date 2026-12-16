@@ -42,7 +42,12 @@ class TradeService(ValidationMixin):
                 cur=c.execute("UPDATE products SET status='reserved' WHERE id=? AND status='available'",(p['id'],))
                 self.require(cur.rowcount==1,'手慢了一步，部分商品刚被其他同学拍下',409)
             subtotal=sum(p['price'] for p in items);fee=max(p['delivery_fee'] for p in products) if delivery=='delivery' else 0
-            oid=c.execute('INSERT INTO orders(buyer_id,seller_id,items,subtotal,delivery_fee,total,delivery,address,appointment,status,created,request_key,want_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(u,seller,json.dumps(items,ensure_ascii=False),subtotal,fee,subtotal+fee,delivery,address,appointment,'awaiting_payment',time.time(),key,want['id'] if want is not None else None)).lastrowid
+            now=time.time()
+            discount,coupon_grant=self.coupon_discount_for_checkout(c,u,d.get('coupon_id'),subtotal)
+            payable=subtotal+fee-discount
+            oid=c.execute('INSERT INTO orders(buyer_id,seller_id,items,subtotal,delivery_fee,total,delivery,address,appointment,status,created,request_key,want_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',(u,seller,json.dumps(items,ensure_ascii=False),subtotal,fee,payable,delivery,address,appointment,'awaiting_payment',now,key,want['id'] if want is not None else None)).lastrowid
+            if coupon_grant is not None:
+                self.consume_coupon_for_order(c,u,oid,int(d.get('coupon_id')),discount,coupon_grant,now)
             if want is not None:
                 # 求购撮合成交：标记该求购已完成，并记 5% 撮合服务费（向下取整到分）。
                 # 订单里存 want_id，订单作废时才能靠它把求购放回 open（见 restore_want）。
@@ -58,6 +63,7 @@ class TradeService(ValidationMixin):
         r['changes']=self.rows('SELECT * FROM order_changes WHERE order_id=? ORDER BY id DESC',(oid,))
         r['notes']=self.rows('SELECT * FROM order_notes WHERE order_id=? ORDER BY id DESC',(oid,))
         r['buyer']=self.profile(r['buyer_id'])['nickname'];r['seller']=self.profile(r['seller_id'])['nickname']
+        r['coupon']=self.row('SELECT grant_id,template_id,discount FROM order_coupons WHERE order_id=?',(oid,))
         if u in (r['buyer_id'],r['seller_id']):
             r['receipts']=self.order_receipts(oid)
         return r
@@ -68,7 +74,7 @@ class TradeService(ValidationMixin):
             batch={o['id']:o for o in orders[start:start+400]}
             marks=','.join('?' for _ in batch)
             for o in batch.values():
-                o.update(items=json.loads(o['items']),ledger=[],changes=[],notes=[],receipts=[])
+                o.update(items=json.loads(o['items']),ledger=[],changes=[],notes=[],receipts=[],coupon=None)
             for table,field,cols,direction in (
                 ('ledger','ledger','order_id,kind,amount,created','ASC'),
                 ('order_changes','changes','*','DESC'),('order_notes','notes','*','DESC')):
@@ -80,6 +86,8 @@ class TradeService(ValidationMixin):
             keys=tuple(f'order_receipts:{oid}' for oid in batch)
             for row in self.rows(f'SELECT key,value FROM settings WHERE key IN ({marks})',keys):
                 batch[int(row['key'].split(':')[1])]['receipts']=json.loads(row['value'])
+            for row in self.rows(f'SELECT order_id,grant_id,template_id,discount FROM order_coupons WHERE order_id IN ({marks})',tuple(batch)):
+                batch[row['order_id']]['coupon']={'grant_id':row['grant_id'],'template_id':row['template_id'],'discount':row['discount']}
         return orders
 
     def journal(self,c,oid,kind,amount):c.execute('INSERT OR IGNORE INTO ledger(order_id,kind,amount,created) VALUES(?,?,?,?)',(oid,kind,amount,time.time()))
@@ -175,6 +183,7 @@ class TradeService(ValidationMixin):
                 self.require(status in ['awaiting_payment','paid','cancelled'],'已交付或存在争议，请申请售后')
                 if status!='cancelled':
                     if status=='paid':self.journal(c,oid,'refund',r['total'])
+                    self.return_coupon_for_order(c,oid,now)
                     c.execute("UPDATE orders SET status='cancelled' WHERE id=?",(oid,))
                     restored=self.release(c,r);self.restore_want(c,r)
                     who='买家' if buyer else '卖家'
@@ -285,6 +294,7 @@ class TradeService(ValidationMixin):
         with self.tx() as c:
             for r in c.execute("SELECT * FROM orders WHERE status='awaiting_payment' AND created<?",(now-1800,)).fetchall():
                 c.execute("UPDATE orders SET status='cancelled' WHERE id=?",(r['id'],))
+                self.return_coupon_for_order(c,r['id'],now)
                 restored=self.release(c,r);self.restore_want(c,r)
                 self.notify(c,r['buyer_id'],'order_timeout',f'订单 #{r["id"]} 超过 30 分钟未付款，已自动关闭，{self.stock_note(restored,len(json.loads(r["items"])))}',r['id'])
                 self.notify(c,r['seller_id'],'order_timeout',f'订单 #{r["id"]} 超过 30 分钟未付款，已自动关闭。',r['id'])
@@ -292,6 +302,7 @@ class TradeService(ValidationMixin):
             # 卖家几乎没有确认窗口就会被自动退款（付款 60 秒后订单变 cancelled）。
             for r in c.execute("SELECT * FROM orders WHERE status='paid' AND schedule_confirmed=0 AND COALESCE(paid_at,created)<?",(now-86400,)).fetchall():
                 self.journal(c,r['id'],'refund',r['total'])
+                self.return_coupon_for_order(c,r['id'],now)
                 c.execute("UPDATE orders SET status='cancelled' WHERE id=?",(r['id'],))
                 restored=self.release(c,r);self.restore_want(c,r)
                 self.notify(c,r['buyer_id'],'order_timeout',f'订单 #{r["id"]} 卖家 24 小时未确认交付安排，已自动取消并模拟退款，{self.stock_note(restored,len(json.loads(r["items"])))}',r['id'])

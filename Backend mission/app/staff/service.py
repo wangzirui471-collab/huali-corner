@@ -29,7 +29,7 @@ class StaffService(ValidationMixin):
 
     def staff_accounts(self, u):
         """运营账号清单。仅管理员及以上可看，手机号默认在服务端脱敏，绝不直发 11 位明文。"""
-        self.admin(u)
+        self.require_cap(u,'staff_manage')
         now = time.time()
         rows = self.rows(
             """SELECT u.id,u.phone,u.nickname,u.role,u.status,u.last_login,
@@ -46,7 +46,7 @@ class StaffService(ValidationMixin):
     def all_accounts(self, u, q=''):
         """全量账号清单：所有注册用户，支持按昵称检索（手机号不参与模糊匹配，避免借检索旁路探测号码），
         返回结果服务端默认脱敏手机号；查看完整手机号走显式审计接口。"""
-        self.admin(u)
+        self.require_cap(u,'staff_manage')
         now = time.time()
         needle = str(q or '').strip()
         # 转义 LIKE 通配符（! 作 ESCAPE 字符，SQLite / MySQL 通用），避免 q=% 或 q=_ 扩大结果集。
@@ -67,7 +67,7 @@ class StaffService(ValidationMixin):
 
     def reveal_account_phone(self, u, target, reason=''):
         """显式查看完整手机号（高敏操作）：仅管理员及以上可调用，强制落库敏感查看审计日志。"""
-        self.admin(u)
+        self.require_cap(u,'sensitive_phone_view')
         target = int(target)
         row = self.row('SELECT id,phone,nickname,role FROM users WHERE id=?', (target,))
         self.require(row, '账号不存在', 404)
@@ -92,10 +92,10 @@ class StaffService(ValidationMixin):
         口令由管理员当场设定（不用随机生成再想办法传出去——那样只能贴在聊天里）。
         恢复码仍然返回一次，让当事人自己保存：否则忘了密码又得找管理员重置。
         """
-        self.admin(u)
+        self.require_cap(u,'staff_manage')
         role = d.get('role') or 'support'
         self.require(role in ('support', 'admin', 'developer'), '角色只能是客服（support）、管理员（admin）或开发者（developer）；所有者只能由运维在数据库设置')
-        if self.role_of(u) != 'developer':
+        if self.role_of(u) not in ('developer', 'owner'):
             self.require(role == 'support', '只有开发者可以创建管理员或开发者账号', 403)
         phone = self._phone(d.get('phone'))
         password = self._password(d.get('password'))
@@ -120,7 +120,7 @@ class StaffService(ValidationMixin):
         停用会立刻删除它的全部会话——「你被停用了」这句话必须当场生效，
         否则对方还能拿着现有令牌继续操作到令牌过期（最长 7 天）。
         """
-        self.admin(u)
+        self.require_cap(u,'staff_manage')
         target = int(target)
         self.require(status in ('active', 'disabled'), '状态只能是 active（启用）或 disabled（停用）')
         self.require(target != u, '不能停用自己的账号；需要交出权限请让另一位管理员操作')
@@ -148,7 +148,7 @@ class StaffService(ValidationMixin):
         返回的临时口令只在这里出现一次，服务端不存明文——存了就等于
         「管理员随时能看到别人的密码」，那是比忘记密码更严重的问题。
         """
-        self.admin(u)
+        self.require_cap(u,'staff_manage')
         target = int(target)
         self.require(target != u, '重置自己的密码请走「我的 → 修改密码」，那里需要验证原密码')
         actor_role = self.role_of(u)
@@ -211,7 +211,7 @@ class StaffService(ValidationMixin):
           - 降级一名开发者前，必须保证还剩至少一名开发者在岗，避免锁死最高权限。
         改权立即生效：踢掉目标全部会话，避免对方拿着旧令牌继续以旧身份操作。
         """
-        self.admin(u)
+        self.require_cap(u,'staff_manage')
         target = int(d['target'])
         new_role = d.get('role')
         self.require(new_role in self.ROLE_RANK, '未知角色', 400)

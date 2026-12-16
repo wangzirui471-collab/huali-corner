@@ -77,7 +77,7 @@ def run():
                 # 九格快捷宫格整行删掉：其中六个和频道行、顶栏跳同一页。
                 expect(page.locator('.home-shortcuts')).to_have_count(0)
                 expect(page.locator('.home-channel')).to_have_count(7)
-                # 「小转推荐」整条轨下线。
+                # 「codex龙娘推荐」整条轨下线。
                 expect(page.locator('.rec-rail')).to_have_count(0)
                 # 轮播里的宿舍、教材、求购、发布全部保留真实路由。
                 expect(page.locator('.mint-carousel .mint-topic-link')).to_have_count(4)
@@ -179,8 +179,8 @@ def run():
                     nav=page.locator('.mobile-publish').bounding_box()
                     assert abs(nav['x']+nav['width']/2-width/2)<=1
                     expect(page.locator('.account-button[data-go="me"]')).to_be_visible()
-                    # 小屏从原小转入口打开真实桌宠面板，测试不调用外部模型。
-                    assistant=page.get_by_role('button',name='问问小转AI')
+                    # 小屏从原codex龙娘入口打开真实桌宠面板，测试不调用外部模型。
+                    assistant=page.get_by_role('button',name='问问codex龙娘AI')
                     expect(assistant).to_be_visible()
                     if width==320:
                         assistant.click()
@@ -278,7 +278,7 @@ def run():
                 expect(fallback.get_by_role('dialog')).to_be_visible()
                 assert not errors, errors
                 browser.close()
-                print('PASS: native carousel and topic shortcuts, slow/failed feed isolation, seven channels (six product views + forum wants), no 小转推荐 rail, per-channel URLs and back navigation, paging/favorites, stale isolation, three mobile widths, centered five-slot nav, retained community hub and owner/staff functions')
+                print('PASS: native carousel and topic shortcuts, slow/failed feed isolation, seven channels (six product views + forum wants), no codex龙娘推荐 rail, per-channel URLs and back navigation, paging/favorites, stale isolation, three mobile widths, centered five-slot nav, retained community hub and owner/staff functions')
                 print('Screenshots: '+str(output))
         finally:
             server.shutdown()

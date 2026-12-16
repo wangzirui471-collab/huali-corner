@@ -46,7 +46,7 @@ class CatalogApi:
         item=await self.listing_dto(row)
         mark=json.loads(row['data'] or '{}').get('moderation')
         role=await self.db.scalar('SELECT role FROM users WHERE id=?',(uid,))
-        if mark and (uid==row['seller_id'] or role in ('admin','support','developer')): item['moderation']=mark
+        if mark and (uid==row['seller_id'] or role in ('admin','support','developer','owner')): item['moderation']=mark
         item['seller_trusted']=(await self.trusted_map([row['seller_id']])).get(row['seller_id'],False)
         item['likes']=await self.db.scalar("SELECT count(*) FROM reactions WHERE product_id=? AND kind='like'",(pid,))
         for key,kind in [('liked','like'),('favorited','favorite')]:
@@ -240,25 +240,27 @@ class CatalogApi:
         pid=self.cf_catalog_id(d.get('id'));p=await self.db.first('SELECT * FROM products WHERE id=?',(pid,));require(p,'商品不存在',404)
         if expected_data is not None: require(p['data']==expected_data,'商品状态已变化，请刷新后重试',409)
         role=await self.db.scalar('SELECT role FROM users WHERE id=?',(uid,));action=d.get('action')
+        require(role in ('admin','owner'),'仅平台管理员或所有者可处置商品',403)
         require(action in ('delist','restore'),'不支持的处置动作')
-        require(p['seller_id']!=uid or (action=='delist' and role in ('admin','developer')),'该操作不能用于自己发布的商品',403)
+        require(p['seller_id']!=uid or (action=='delist' and role in ('admin','owner')),'该操作不能用于自己发布的商品',403)
         require(p['status']==('available' if action=='delist' else 'removed'),'商品状态不支持此操作')
-        require(not(action=='restore' and role=='support' and p['delisted_by']==uid),'不能恢复自己下架的商品，请交由其他客服或管理员复核',403)
+        pass  # Q7 客服不再拥有商品强制处置权
         reason=ValidationMixin.text(d.get('reason'),500,'处置理由');now=time.time()
-        guard="SELECT 1 FROM products p JOIN users a ON a.id=? WHERE p.id=? AND p.seller_id=? AND p.status=? AND p.data=? AND coalesce(p.delisted_by,0)=? AND a.role IN ('admin','support','developer') AND (p.seller_id<>a.id OR (?='delist' AND a.role IN ('admin','developer'))) AND NOT (?='restore' AND a.role='support' AND p.delisted_by=a.id)"
-        params=(uid,pid,p['seller_id'],p['status'],p['data'],p['delisted_by'] or 0,action,action)
+        guard="SELECT 1 FROM products p JOIN users a ON a.id=? WHERE p.id=? AND p.seller_id=? AND p.status=? AND p.data=? AND coalesce(p.delisted_by,0)=? AND a.role IN ('admin','owner') AND (p.seller_id<>a.id OR (?='delist' AND a.role IN ('admin','owner')))"
+        params=(uid,pid,p['seller_id'],p['status'],p['data'],p['delisted_by'] or 0,action)
         body=f'你的商品「{p["title"]}」（#{pid}）'+('已被平台下架。理由：'+reason+'。如有异议，可在客服中心提交申诉。' if action=='delist' else '已恢复上架。')
         await self.cf_catalog_guard(uid,guard,params,[('UPDATE products SET status=?,delisted_by=?,promoted_until=? WHERE id=?',('removed' if action=='delist' else 'available',uid if action=='delist' else 0,0 if action=='delist' else p['promoted_until'],pid)),('INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',(uid,p['seller_id'],'product_moderate',reason,now)),('INSERT INTO notifications(user_id,kind,body,created) VALUES(?,?,?,?)',(p['seller_id'],'product_moderate',body,now))])
         return await self.cf_catalog_product(pid,uid)
 
     async def cf_catalog_review(self,request):
         uid,d=await self.cf_catalog_payload(request,True);pid=self.cf_catalog_id(d.get('id'));decision=d.get('decision');require(decision in ('approve','reject'),'复核结论无效')
+        actor_role=await self.db.scalar('SELECT role FROM users WHERE id=?',(uid,));require(actor_role in ('admin','owner'),'仅平台管理员或所有者可复核商品',403)
         p=await self.db.first('SELECT * FROM products WHERE id=?',(pid,));require(p,'商品不存在',404);require(p['seller_id']!=uid,'不能复核自己发布的商品',403)
         data=json.loads(p['data'] or '{}');mark=data.get('moderation');require(mark and not mark.get('reviewed'),'该商品当前没有待复核的审核标记')
         if decision=='reject':return await self.cf_catalog_moderation(uid,{**d,'action':'delist'},expected_data=p['data'])
         note=str(d.get('reason') or '').strip()[:500];now=time.time();mark.update(reviewed=True,reviewed_by=uid,reviewed_at=now)
         if note:mark['review_note']=note
-        await self.cf_catalog_guard(uid,"SELECT 1 FROM products WHERE id=? AND data=? AND seller_id<>? AND EXISTS(SELECT 1 FROM users WHERE id=? AND role IN ('admin','support','developer'))",(pid,p['data'],uid,uid),[('UPDATE products SET data=? WHERE id=?',(json.dumps(data,ensure_ascii=False),pid)),('INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',(uid,p['seller_id'],'product_review',note or '复核通过，未记录说明',now)),('INSERT INTO notifications(user_id,kind,body,created) VALUES(?,?,?,?)',(p['seller_id'],'product_review',f'你的商品「{p["title"]}」（#{pid}）已通过人工复核，恢复正常展示。',now))])
+        await self.cf_catalog_guard(uid,"SELECT 1 FROM products WHERE id=? AND data=? AND seller_id<>? AND EXISTS(SELECT 1 FROM users WHERE id=? AND role IN ('admin','owner'))",(pid,p['data'],uid,uid),[('UPDATE products SET data=? WHERE id=?',(json.dumps(data,ensure_ascii=False),pid)),('INSERT INTO audit(actor,target,type,reason,created) VALUES(?,?,?,?,?)',(uid,p['seller_id'],'product_review',note or '复核通过，未记录说明',now)),('INSERT INTO notifications(user_id,kind,body,created) VALUES(?,?,?,?)',(p['seller_id'],'product_review',f'你的商品「{p["title"]}」（#{pid}）已通过人工复核，恢复正常展示。',now))])
         return await self.cf_catalog_product(pid,uid)
 
     async def cf_catalog_react(self,request):

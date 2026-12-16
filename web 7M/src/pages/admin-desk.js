@@ -40,6 +40,7 @@ const MAIN_MODULES = [
     defaultRoute: 'orders',
     tabs: [
       ['orders', '全站订单'],
+      ['after-sales', '售后处置'],
       ['follow', '逾期与争议', 'follow_total'],
       ['tickets', '售后工单', 'open_tickets'],
       ['funds', '资金对账'],
@@ -63,6 +64,7 @@ const MAIN_MODULES = [
     defaultRoute: 'bulletins',
     tabs: [
       ['bulletins', '首页公告', 'live_bulletins'],
+      ['coupons', '优惠券活动'],
       ['growth', '活动专题与缺口'],
     ],
   },
@@ -84,9 +86,9 @@ const OPS_ONLY_SECTIONS = new Set(['goods', 'follow', 'bulletins', 'orders', 'op
 const ROUTE_ALIASES = { workbench: 'overview', users: 'people', marketing: 'bulletins' };
 const VALID_SECTIONS = new Set([
   'overview', 'dashboard', 'goods', 'shops',
-  'orders', 'follow', 'tickets', 'funds',
+  'orders', 'after-sales', 'follow', 'tickets', 'funds',
   'people', 'verify', 'content',
-  'bulletins', 'growth',
+  'bulletins', 'coupons', 'growth',
   'ops', 'words', 'ai', 'audit',
 ]);
 
@@ -105,6 +107,7 @@ const TITLES = {
   goods: '全站商品管理',
   shops: '整店处置',
   orders: '全站订单查询',
+  'after-sales': '独立售后处置台',
   follow: '逾期与争议跟进',
   tickets: '售后工单总览',
   funds: '模拟资金对账',
@@ -112,6 +115,7 @@ const TITLES = {
   verify: '在校生认证与爽约核验',
   content: '内容审核治理',
   bulletins: '首页公告排期',
+  coupons: '优惠券 / 活动中心',
   growth: '活动专题与缺口洞察',
   ops: '平台运维配置',
   words: '敏感词库',
@@ -125,6 +129,7 @@ const BLURBS = {
   goods: '统一检索在售、待人工复核、官方置顶推荐与已下架商品，支持批量复核/下架及官方置顶推荐。',
   shops: '整店导流的处置入口：一次下架该卖家全部在售商品，只留一条审计和一条通知。',
   orders: '按状态或关键词查询全站订单，核对商品明细、账本流水、工单与内部跟进记录。',
+  'after-sales': '独立售后/退货退款处置台：审核申请、登记退货物流与验收、模拟退款入账并自动退回优惠券；全流程留审计。',
   follow: '认领逾期和争议订单，记录进展。内部记录仅管理员可见，不改变订单状态或资金。',
   tickets: '统一查看退款售后、违规举报、申诉与改约工单进度，一键直达工单详情处置。',
   funds: '查看平台托管模拟资金流水与平账情况，异常账目高亮提醒。',
@@ -132,6 +137,7 @@ const BLURBS = {
   verify: '集中审批在校生身份认证申请，并核实交易爽约放鸽子报备记录。',
   content: '集中处置自动审核送审的聊天消息与社区帖子，支持软删除与误判恢复。',
   bulletins: '按校区安排首页公告与夜市入口，到期自动下线。',
+  coupons: '配置满减/折扣优惠券模板、发放总量与每人限领；查看领取/核销统计与领取明细。',
   growth: '一键配置首页活动专题横幅、查看搜不到货的供需缺口热词榜与提醒通道状态。',
   ops: '调整客服值班时段、首页安全面交提示语与夜市入口，并管理数据归档与过期清理。',
   words: '改词条立即生效，无需改代码或重启。改动写在数据目录，不污染仓库。',
@@ -197,7 +203,13 @@ function maskAccount(value) {
 
 function visibleTabs(mod) {
   const opsOn = Boolean(state.config?.operations_desk);
-  return mod.tabs.filter(([key]) => opsOn || !OPS_ONLY_SECTIONS.has(key));
+  const role = state.me?.role;
+  let tabs = mod.tabs.filter(([key]) => opsOn || !OPS_ONLY_SECTIONS.has(key));
+  // 最小权限矩阵（前端只隐藏入口，后端仍二次校验）：
+  // 开发者只保留系统运维/AI/审计；管理员不展示系统运维与 AI 配置。
+  if (role === 'developer') tabs = tabs.filter(([key]) => ['ops', 'ai', 'audit'].includes(key));
+  else if (role === 'admin') tabs = tabs.filter(([key]) => !['ops', 'ai'].includes(key));
+  return tabs;
 }
 
 function moduleForSection(sectionKey) {
@@ -218,7 +230,9 @@ function subtabsBar(mod, activeKey, badgeMap) {
 
 function deskNav(activeKey) {
   const activeMod = moduleForSection(activeKey);
-  return `<nav class="desk-nav" aria-label="管理员工作台六大运营模块"><span class="desk-nav-label">运营中心</span>${MAIN_MODULES.map(mod => {
+  const role = state.me?.role;
+  const mods = role === 'developer' ? MAIN_MODULES.filter(mod => mod.key === 'ops') : MAIN_MODULES;
+  return `<nav class="desk-nav" aria-label="管理员工作台六大运营模块"><span class="desk-nav-label">${role === 'developer' ? '系统运维' : '运营中心'}</span>${mods.map(mod => {
     const tabs = visibleTabs(mod);
     if (!tabs.length) return '';
     const target = tabs[0][0];
@@ -712,7 +726,54 @@ function auditSection({ rows, params }) {
 
 // --- 8. 智能客服、经营大屏与营销生长 --------------------------------------
 
-function aiSection(data) {
+const NEWROUND_LABELS = { active: '进行中', inactive: '已停用', expired: '已过期', unused: '未使用', used: '已使用', pending: '待审核', approved: '已通过', returning: '退货运输中', received: '已验收待退款', refunded: '已退款', rejected: '已驳回', cancelled: '已撤销' };
+
+function afterSalesSection(data, role, activeStatus = '') {
+  const items = data.items || [], counts = data.counts || {};
+  const canHandle = ['support', 'admin', 'owner'].includes(role);
+  const canRefund = ['admin', 'owner'].includes(role);
+  const statuses = ['', 'pending', 'approved', 'returning', 'received', 'refunded', 'rejected', 'cancelled'];
+  const chips = `<div class="desk-chips" role="tablist" aria-label="售后状态筛选">${statuses.map(s => `<button type="button" class="chip ${activeStatus === s ? 'active' : ''}" data-go="admin/after-sales${s ? '?status=' + s : ''}">${s ? e(NEWROUND_LABELS[s] || s) : '全部'}${s ? ` <small>${counts[s] || 0}</small>` : ` <small>${Object.values(counts).reduce((a, b) => a + Number(b || 0), 0)}</small>`}</button>`).join('')}</div>`;
+  const cards = items.length ? items.map(c => `<section class="panel desk-panel after-sale-admin-card" data-case="${c.id}">
+      <header class="desk-panel-head"><div><h2>售后 #${c.id} · 订单 #${c.order_id} <span class="state-pill ${c.status === 'refunded' ? 'ok' : c.status === 'rejected' || c.status === 'cancelled' ? 'mute' : 'warn'}">${e(c.status_label || NEWROUND_LABELS[c.status] || c.status)}</span></h2>
+      <p class="muted">买家 ${e(c.buyer || '')} · 卖家 ${e(c.seller || '')} · ${c.kind === 'return_refund' ? '退货退款' : '仅退款'} · 申请退款 ¥${money(c.amount)}</p></div><span class="tag">${c.kind === 'return_refund' ? '退货退款' : '仅退款'}</span></header>
+      <p><b>原因：</b>${e(c.reason)}${c.description ? ` · ${e(c.description)}` : ''}</p>
+      ${(c.evidence || []).length ? `<div class="after-sale-evidence">${c.evidence.map(id => `<a href="/media/${e(id)}" target="_blank" rel="noopener"><img src="/media/${e(id)}?size=thumb" alt="售后凭证" loading="lazy"></a>`).join('')}</div>` : ''}
+      ${c.return_tracking ? `<p class="muted">退货物流：${e(c.return_tracking)} ${e(c.return_note || '')}</p>` : ''}
+      ${c.review_note ? `<p class="muted">处理备注：${e(c.review_note)}</p>` : ''}
+      ${c.refund_ref ? `<p class="muted">模拟退款凭证：${e(c.refund_ref)}</p>` : ''}
+      <div class="order-actions">
+        ${canHandle && c.status === 'pending' ? `<button type="button" class="btn primary sm" data-action="admin-after-sale-review" data-id="${c.id}">审核申请</button>` : ''}
+        ${canHandle && c.kind === 'return_refund' && c.status === 'returning' ? `<button type="button" class="btn primary sm" data-action="admin-after-sale-receive" data-id="${c.id}">确认验收</button>` : ''}
+        ${canRefund && ((c.kind === 'refund_only' && c.status === 'approved') || (c.kind === 'return_refund' && c.status === 'received')) ? `<button type="button" class="btn primary sm" data-action="admin-after-sale-refund" data-id="${c.id}">执行模拟退款</button>` : ''}
+        <button type="button" class="btn secondary sm" data-action="ask-ai">问问 codex龙娘</button>
+      </div>
+    </section>`).join('') : '<p class="muted desk-empty">当前没有符合条件的售后单。</p>';
+  return `<section class="desk-panel after-sales-admin"><div class="desk-panel-head"><div><h2>售后处置台</h2><p class="muted">状态机：待审核 → 已通过 →（退货退款）退货运输中 → 已验收 → 已退款；退款入账仅管理员/所有者，全流程写审计并自动退回优惠券。</p></div></div>${chips}${cards}</section>`;
+}
+
+function couponsSection(data, role) {
+  const templates = data.templates || [], grants = data.grants || [], s = data.summary || {};
+  const fmtValue = t => t.kind === 'percent' ? `减免 ${t.discount_value}%` : `立减 ¥${money(t.discount_value)}`;
+  return `<section class="desk-panel coupons-admin">
+    <div class="desk-panel-head"><div><h2>优惠券 / 活动中心</h2><p class="muted">配置券模板与活动位：满减/折扣、发放总量、每人限领、有效期；用户领取/下单核销、取消或退款自动退回并留审计。</p></div>
+    <div class="listing-head-btns"><button type="button" class="btn secondary sm" data-action="ask-ai">问问 codex龙娘</button><button type="button" class="btn primary sm" data-action="coupon-admin-new">新建优惠券模板</button></div></div>
+    <div class="kpi-grid coupons-kpis">
+      <div class="kpi"><span class="kpi-body"><span class="kpi-label">券模板 / 活动位</span><b class="kpi-value">${s.templates || 0}</b><small class="kpi-hint">含启用与停用</small></span></div>
+      <div class="kpi"><span class="kpi-body"><span class="kpi-label">已领取</span><b class="kpi-value">${s.claimed_total || 0}</b><small class="kpi-hint">累计领取张数</small></span></div>
+      <div class="kpi"><span class="kpi-body"><span class="kpi-label">已核销</span><b class="kpi-value">${s.used || 0}</b><small class="kpi-hint">已随订单使用</small></span></div>
+    </div>
+    <div class="desk-table-wrap"><table class="desk-table"><thead><tr><th>模板</th><th>类型/额度</th><th>门槛</th><th>领取/总量</th><th>核销</th><th>限领</th><th>有效期</th><th>状态</th><th>操作</th></tr></thead><tbody>
+      ${templates.map(t => `<tr><td><b>${e(t.title)}</b><small>${e(t.description || '')}</small></td><td>${e(fmtValue(t))}</td><td>满 ¥${money(t.min_spend)}</td><td>${t.claimed_count}/${t.total_stock}<small>剩 ${t.remaining}</small></td><td>${t.used_count}</td><td>${t.per_user_limit}</td><td>${t.valid_from ? date(t.valid_from) : '—'}<small>至 ${t.valid_until ? date(t.valid_until) : '长期'}</small></td><td><span class="state-pill ${t.state === 'active' ? 'ok' : 'mute'}">${e(NEWROUND_LABELS[t.state] || t.state)}</span></td><td class="desk-actions"><button type="button" class="btn secondary sm" data-action="coupon-admin-edit" data-id="${t.id}">编辑</button><button type="button" class="btn secondary sm" data-action="coupon-admin-toggle" data-id="${t.id}" data-active="${t.active ? '1' : '0'}">${t.active ? '停用' : '启用'}</button></td></tr>`).join('') || '<tr><td colspan="9" class="muted">暂无优惠券模板，点击右上角“新建优惠券模板”。</td></tr>'}
+    </tbody></table></div>
+    <h3 class="ai-matrix-title">最近领取记录</h3>
+    <div class="desk-table-wrap"><table class="desk-table"><thead><tr><th>领取 #</th><th>用户</th><th>优惠券</th><th>状态</th><th>领取时间</th><th>使用订单</th></tr></thead><tbody>
+      ${grants.map(g => `<tr><td>${g.grant_id}</td><td>${e(g.nickname || ('#' + g.user_id))}</td><td>${e(g.title || '')}</td><td>${e(NEWROUND_LABELS[g.status] || g.status)}</td><td>${date(g.claimed_at)}</td><td>${g.order_id ? `#${g.order_id}` : '—'}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">暂无领取记录</td></tr>'}
+    </tbody></table></div>
+  </section>`;
+}
+
+function aiSection(data, tools = [], logs = []) {
   const s = data.settings || {}, u = data.usage || {}, k = data.knowledge || {};
   const perm = data.permissions || [];
   const cell = v => v ? '<span class="state-pill ok">可</span>' : '<span class="state-pill mute">—</span>';
@@ -739,9 +800,28 @@ function aiSection(data) {
       <section class="ai-admin-card"><h3>调用最多</h3><ol class="ai-top">${top}</ol></section>
       <section class="ai-admin-card"><h3>知识库</h3><p class="ai-big">${Number(k.chunks) || 0}<small>条片段</small></p><p class="muted">${k.vector ? '向量检索' : '关键词检索'} · ${e(k.source || '')}</p>${data.reload_supported ? '<button type="button" class="btn secondary" data-action="ai-reload">重新载入知识库</button>' : '<p class="muted">线上知识库随部署更新。</p>'}</section>
     </div>
-    <h3 class="ai-matrix-title">权限矩阵</h3>
+    <div class="ai-admin-grid newround-ai-model">
+      <section class="ai-admin-card"><h3>模型配置（DeepSeek V4.1 Flash 1214）</h3>
+        <p class="ai-big">${e(data.model_display || 'DeepSeek V4.1 Flash 1214')}</p>
+        <p class="muted">模型 slug：<code>${e(data.model_slug || data.model || '')}</code></p>
+        <p class="muted">提供方：${e(data.provider || 'api')} · 端点：<code>${e(data.base_url || '')}</code></p>
+        <p class="muted">API Key：${data.key_configured ? `已配置（脱敏：${e(data.api_key_masked || '****')}）` : '未配置（保留 mock/规则降级）'} · mock 模式：${data.mock_mode ? '是' : '否'}</p>
+        <p class="muted">slug 来源：${e(data.model_slug_source || '')}</p>
+        <button type="button" class="btn secondary" data-action="ai-probe">探测模型配置 / 连通 / 额度</button>
+      </section>
+      <section class="ai-admin-card"><h3>额度与降级</h3><p class="muted">普通用户每日 ${Number(s.daily_limit) || 0} 次 · 客服/管理员每日 ${Number(s.staff_daily_limit) || 0} 次。</p><p class="muted">未配置云端 Key 或本地 ai_service 不可达时，客服问答自动走内置知识库/规则降级，页面持续可用。</p></section>
+    </div>
+    <h3 class="ai-matrix-title">AI 权限矩阵（旧版能力）</h3>
     <div class="ai-matrix-wrap"><table class="ai-matrix"><thead><tr><th>能力</th><th>普通用户</th><th>客服</th><th>管理员</th><th>开发者</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="muted ai-footnote">密钥由运维人员在服务端环境变量中配置，网页后台仅调整开关与每日额度。</p>
+    <h3 class="ai-matrix-title">AI 工具权限矩阵（统一 Tool Registry）</h3>
+    <div class="ai-matrix-wrap"><table class="ai-matrix newround-tool-matrix"><thead><tr><th>工具</th><th>模块</th><th>风险</th><th>最低角色</th><th>允许角色</th></tr></thead><tbody>
+      ${tools.map(t => `<tr><td><b>${e(t.title || t.name)}</b><small>${e(t.name)}</small></td><td>${e(t.module || '')}</td><td><span class="state-pill ${t.risk === 'read' ? 'ok' : t.risk === 'danger' ? 'danger' : 'warn'}">${e(t.risk || '')}</span></td><td>${e(t.min_role || '')}</td><td>${e((t.roles || []).join(', '))}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">暂无已注册工具</td></tr>'}
+    </tbody></table></div>
+    <h3 class="ai-matrix-title">最近 AI 工具调用日志</h3>
+    <div class="ai-matrix-wrap"><table class="ai-matrix newround-tool-logs"><thead><tr><th>时间</th><th>操作者</th><th>工具</th><th>模块</th><th>风险</th><th>状态</th><th>参数摘要</th><th>幂等键</th></tr></thead><tbody>
+      ${logs.map(l => `<tr><td>${date(l.created)}</td><td>#${l.actor}</td><td>${e(l.tool || '')}</td><td>${e(l.module || '')}</td><td>${e(l.risk || '')}</td><td><span class="state-pill ${l.status === 'executed' || l.status === 'read' ? 'ok' : l.status === 'proposed' ? 'warn' : 'mute'}">${e(l.status || '')}</span></td><td><code>${e(l.args_summary || '')}</code></td><td>${e(l.idempotency_key || '—')}</td></tr>`).join('') || '<tr><td colspan="8" class="muted">暂无 AI 工具调用记录</td></tr>'}
+    </tbody></table></div>
+    <p class="muted ai-footnote">密钥由运维人员在服务端环境变量中配置（HC_AI_PROVIDER / HC_AI_API_URL / HC_AI_MODEL / HC_AI_API_KEY），网页后台仅展示脱敏信息并调整开关与每日额度。</p>
   </section>`;
 }
 
@@ -886,6 +966,17 @@ export async function adminDesk(raw = '') {
     return;
   }
   const key = resolved.key;
+  const currentRole = state.me.role;
+  const outOfScope = (currentRole === 'developer' && !['ops', 'ai', 'audit'].includes(key))
+    || (currentRole === 'admin' && ['ops', 'ai'].includes(key));
+  if (outOfScope) {
+    const deniedText = currentRole === 'developer'
+      ? '开发者专管系统运维、AI 配置、备份与开发；业务运营、资金与批量处置分区由管理员/所有者负责。'
+      : '系统运维与 AI 配置分区由开发者/所有者负责；管理员负责业务运营、审核与报表。';
+    const deniedBody = `<section class="panel desk-panel">${panelHead('当前角色无权访问该分区')}<p class="desk-lead">${e(deniedText)}</p><div class="error-actions"><button type="button" class="btn primary" data-go="admin/${currentRole === 'developer' ? 'ops' : 'overview'}">返回可访问分区</button></div></section>`;
+    deskShell('overview', '权限范围外', deniedText, deniedBody, {});
+    return;
+  }
 
   const opsPromise = opsOn ? api('/admin/ops-overview').catch(() => null) : Promise.resolve(null);
 
@@ -916,6 +1007,11 @@ export async function adminDesk(raw = '') {
     const [data, ov] = await Promise.all([api('/admin/orders?' + q.toString()), opsPromise]);
     opsOverview = ov;
     body = ordersDesk(data);
+  } else if (key === 'after-sales') {
+    const qs2 = params.get('status') ? '?status=' + encodeURIComponent(params.get('status')) : '';
+    const [data, ov] = await Promise.all([api('/admin/after-sales' + qs2), opsPromise]);
+    opsOverview = ov;
+    body = afterSalesSection(data, currentRole, params.get('status') || '');
   } else if (key === 'follow') {
     const q = new URLSearchParams({ scope: params.get('scope') || 'all', page: params.get('page') || '1' });
     const [data, ov] = await Promise.all([api('/admin/follow?' + q.toString()), opsPromise]);
@@ -947,6 +1043,10 @@ export async function adminDesk(raw = '') {
     const [dashData, ov] = await Promise.all([api('/admin/dashboard'), opsPromise]);
     opsOverview = ov;
     body = tools + dashboardSection(dashData);
+  } else if (key === 'coupons') {
+    const [data, ov] = await Promise.all([api('/admin/coupons/stats'), opsPromise]);
+    opsOverview = ov;
+    body = couponsSection(data, currentRole);
   } else if (key === 'growth') {
     const [data, ov] = await Promise.all([api('/admin/analytics'), opsPromise]);
     opsOverview = ov;
@@ -977,9 +1077,11 @@ export async function adminDesk(raw = '') {
     opsOverview = ov;
     body = wordsSection({ data });
   } else if (key === 'ai') {
-    const [data, ov] = await Promise.all([api('/admin/ai'), opsPromise]);
+    const [data, toolsData, logsData, ov] = await Promise.all([
+      api('/admin/ai'), api('/ai/tools').catch(() => ({ tools: [] })), api('/admin/ai/tool-calls').catch(() => ({ items: [] })), opsPromise,
+    ]);
     opsOverview = ov;
-    body = aiSection(data);
+    body = aiSection(data, toolsData.tools || [], logsData.items || []);
   } else {
     const query = new URLSearchParams();
     if (params.get('type')) query.set('type', params.get('type'));

@@ -316,7 +316,7 @@ class CommunityService(ValidationMixin):
     # 而且每次读正文都会写一条 chat_view 审计——查私聊是最高敏操作，必须留痕。
     def admin_chats(self,u,target):
         """列出目标用户参与的全部会话，附最后一条消息摘要。"""
-        self.admin(u);target=int(target)
+        self.require_cap(u,'business_ops');target=int(target)
         rooms=self.rows('''SELECT r.id,r.kind,r.name,r.college,r.support,r.ticket_id,
                 m.role member_role,m.muted,
                 (SELECT COUNT(*) FROM messages x WHERE x.room_id=r.id) message_count,
@@ -341,7 +341,7 @@ class CommunityService(ValidationMixin):
 
     def admin_chat(self,u,target,room_id):
         """只读读取目标用户在指定会话里的最近 200 条消息。"""
-        self.admin(u);target=int(target);room_id=int(room_id)
+        self.require_cap(u,'business_ops');target=int(target);room_id=int(room_id)
         room=self.row('SELECT * FROM rooms WHERE id=?',(room_id,))
         self.require(room,'会话不存在',404)
         self.require(self.row('SELECT 1 FROM members WHERE room_id=? AND user_id=?',(room_id,target)),
@@ -649,7 +649,7 @@ class CommunityService(ValidationMixin):
         return {'ok':True}
     def moderate(self,u,d):
         r=int(d['room_id']);member=self.member(u,r)
-        self.require(member['role'] in ['owner','moderator'] or self.is_admin(u),'没有群管理权限',403)
+        self.require(member['role'] in ['owner','moderator'] or self.role_of(u) in ('admin','owner'),'没有群管理权限',403)
         self.require(self.row('SELECT kind FROM rooms WHERE id=?',(r,))['kind']!='private','不能管理他人私聊')
         with self.tx() as c:
             if d['action']=='mute':c.execute('UPDATE members SET muted=? WHERE room_id=? AND user_id=?',(int(bool(d.get('muted',True))),r,int(d['target'])))
@@ -697,7 +697,7 @@ class CommunityService(ValidationMixin):
           post    —— 社区帖子，删了整张卡不再返回；
           comment —— 社区评论，只从评论区消失，帖子本身不动。
         """
-        self.staff(u)
+        self.require_cap(u,'business_ops')
         tables = {'message': 'messages', 'post': 'posts', 'comment': 'comments'}
         labels = {'message': '聊天消息', 'post': '社区帖子', 'comment': '社区评论'}
         self.require(kind in tables, '内容类型无效')

@@ -78,19 +78,21 @@ class StaffTests(CloudCase):
         self.db.execute("UPDATE tickets SET type='refund' WHERE id=10"); self.db.execute("UPDATE orders SET status='disputed',want_id=1 WHERE id=10")
         self.db.execute("INSERT INTO wants(id,user_id,keyword,budget,status) VALUES(1,2,'物品',1000,'matched')")
         self.db.execute("INSERT INTO ledger(order_id,kind,amount) VALUES(10,'service_fee',50)")
-        r=await self.post('/api/ticket/resolve',{'id':10,'outcome':'refund','amount':400,'reason':'部分退款'},uid=4); self.assertEqual(r.status,200,r.body)
+        self.assertEqual((await self.post('/api/ticket/resolve',{'id':10,'outcome':'refund','amount':400,'reason':'客服越权退款'},uid=4)).status,403)
+        self.assertEqual((await self.post('/api/ticket/resolve',{'id':10,'outcome':'refund','amount':400,'reason':'开发越权退款'},uid=5)).status,403)
+        r=await self.post('/api/ticket/resolve',{'id':10,'outcome':'refund','amount':400,'reason':'部分退款'},uid=1); self.assertEqual(r.status,200,r.body)
         self.assertEqual(self.db.execute('SELECT status FROM orders WHERE id=10').fetchone()[0],'partial_refunded')
         self.assertEqual(dict(self.db.execute('SELECT kind,amount FROM ledger WHERE order_id=10').fetchall()),{'payment':1000,'refund':400,'settlement':600,'service_fee':50,'service_fee_reversal':50})
         self.assertEqual(self.db.execute('SELECT status FROM products WHERE id=10').fetchone()[0],'removed')
         self.assertEqual(self.db.execute('SELECT status FROM wants WHERE id=1').fetchone()[0],'open')
         self.assertEqual(self.db.execute('SELECT status FROM tickets WHERE id=10').fetchone()[0],'resolved')
-        self.assertEqual((await self.post('/api/ticket/resolve',{'id':10,'outcome':'refund','amount':400,'reason':'重试'},uid=4)).status,200)
+        self.assertEqual((await self.post('/api/ticket/resolve',{'id':10,'outcome':'refund','amount':400,'reason':'重试'},uid=1)).status,200)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM audit WHERE type='ticket_refund'").fetchone()[0],1)
 
     async def test_refund_failure_rolls_back_ticket_ledger_and_notifications(self):
         self.db.execute("UPDATE tickets SET type='refund' WHERE id=10"); self.db.execute("UPDATE orders SET status='disputed' WHERE id=10")
         self.db.execute("CREATE TRIGGER fail_refund_audit BEFORE INSERT ON audit WHEN NEW.type='ticket_refund' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END")
-        r=await self.post('/api/ticket/resolve',{'id':10,'outcome':'refund','reason':'全退'},uid=4); self.assertEqual(r.status,500)
+        r=await self.post('/api/ticket/resolve',{'id':10,'outcome':'refund','reason':'全退'},uid=1); self.assertEqual(r.status,500)
         self.assertEqual(self.db.execute('SELECT status FROM orders WHERE id=10').fetchone()[0],'disputed')
         self.assertEqual(self.db.execute('SELECT status FROM tickets WHERE id=10').fetchone()[0],'open')
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM ledger WHERE kind='refund'").fetchone()[0],0)
@@ -134,6 +136,14 @@ class StaffTests(CloudCase):
         r=await self.post('/api/admin/staff',data); self.assertEqual(r.status,200,r.body); self.assertTrue(r.body['recovery_code'])
         target=r.body['id']; self.assertEqual(self.db.execute('SELECT rounds FROM password_credentials WHERE user_id=?',(target,)).fetchone()[0],ROUNDS)
         self.assertEqual((await self.post('/api/admin/staff',data)).status,409)
+        # R-02：developer 与 owner 可创建管理员；admin 仍只能创建客服
+        from app.cloudflare.crypto import session_digest
+        self.db.execute("INSERT INTO users(id,phone,nickname,role) VALUES(8,'owner@test.invalid','所有者','owner')")
+        self.db.execute("INSERT INTO sessions VALUES(?,?,?)",(session_digest('test-8'),8,9999999999))
+        self.db.commit()
+        for actor, phone in ((5, 'admin-by-dev@test.invalid'), (8, 'admin-by-owner@test.invalid')):
+            r=await self.post('/api/admin/staff',{**data,'phone':phone,'nickname':'新管理员','role':'admin'},uid=actor)
+            self.assertEqual(r.status,200,r.body); self.assertEqual(r.body['role'],'admin')
 
     async def test_staff_status_password_and_sessions_enforce_hierarchy(self):
         self.assertEqual((await self.post('/api/admin/staff/status',{'id':1,'status':'disabled'})).status,403)
@@ -168,10 +178,11 @@ class StaffTests(CloudCase):
 
     async def test_content_remove_restore_and_self_conflict(self):
         self.db.execute("INSERT INTO posts(id,user_id,topic,body) VALUES(1,2,'分享','测试')")
+        self.assertEqual((await self.post('/api/admin/content/action',{'kind':'post','id':1,'action':'remove','reason':'核实'},uid=4)).status,403)
         for action in ('remove','restore'):
-            r=await self.post('/api/admin/content/action',{'kind':'post','id':1,'action':action,'reason':'核实'},uid=4); self.assertEqual(r.status,200,r.body)
-        self.db.execute('UPDATE posts SET user_id=4 WHERE id=1')
-        self.assertEqual((await self.post('/api/admin/content/action',{'kind':'post','id':1,'reason':'自己'},uid=4)).status,400)
+            r=await self.post('/api/admin/content/action',{'kind':'post','id':1,'action':action,'reason':'核实'},uid=1); self.assertEqual(r.status,200,r.body)
+        self.db.execute('UPDATE posts SET user_id=1 WHERE id=1')
+        self.assertEqual((await self.post('/api/admin/content/action',{'kind':'post','id':1,'reason':'自己'},uid=1)).status,400)
 
     async def test_wordlist_mutations_reload_and_preserve_builtins(self):
         r=await self.post('/api/moderation/words',{'op':'add','word':'合成测试词','category':'测试','action':'review'}); self.assertEqual(r.status,200,r.body)
@@ -263,19 +274,18 @@ class StaffTests(CloudCase):
         self.assertEqual([row['id'] for row in r.body], [2])
         self.assertTrue(r.body[0]['phone_masked'])
         self.assertIn('****', r.body[0]['phone'])
-        # 显式查看完整手机号：user/support 403；admin/developer 200 并落库审计（理由不存明文号）
+        # 显式查看完整手机号（Q7 最小权限）：user/support/developer 403；仅 admin（uid=1）200 并落库审计（理由不存明文号）
         body = {'id': 2, 'reason': '处理交易争议核实联系'}
-        for uid in (2, 4):
+        for uid in (2, 4, 5):
             self.assertEqual((await self.post('/api/admin/account/phone', body, uid=uid)).status, 403)
-        for uid in (1, 5):
-            r = await self.post('/api/admin/account/phone', body, uid=uid)
-            self.assertEqual(r.status, 200, r.body)
-            self.assertEqual(r.body['phone'], '13800001005')
-            self.assertEqual(r.body['masked_phone'], '138****1005')
-            self.assertTrue(r.body['audited'])
+        r = await self.post('/api/admin/account/phone', body, uid=1)
+        self.assertEqual(r.status, 200, r.body)
+        self.assertEqual(r.body['phone'], '13800001005')
+        self.assertEqual(r.body['masked_phone'], '138****1005')
+        self.assertTrue(r.body['audited'])
         logs = self.db.execute("SELECT actor,target,type,reason FROM audit WHERE type='sensitive_phone_view'").fetchall()
-        self.assertEqual(len(logs), 2)
-        self.assertEqual({row['actor'] for row in logs}, {1, 5})
+        self.assertEqual(len(logs), 1)
+        self.assertEqual({row['actor'] for row in logs}, {1})
         for row in logs:
             self.assertEqual(row['target'], 2)
             self.assertIn('138****1005', row['reason'])

@@ -39,7 +39,7 @@ let pendingProducts = [];
 function clearPetAccount(){
   petHistory = []; petMode = 'chat'; pendingProducts = [];
   const log = $('#ai-pet-log');
-  if (log) log.textContent = '我是小转，需要帮助可以重新提问。';
+  if (log) log.textContent = '我是codex龙娘，需要帮助可以重新提问。';
   const area = $('#ai-pet-q');
   if (area) area.value = '';
   document.querySelectorAll('.ai-pet-mode').forEach(el => {
@@ -67,7 +67,7 @@ async function petAsk(q, extra){
   petAppend(petText(text),'user');
   const wait=petAppend('<span class="ai-pet-typing">正在想…</span>','bot');
   if(send) send.disabled=true;
-  setPetState('review');                  // 「专注工作」＝思考中：小转动手翻资料，等接口回来
+  setPetState('review');                  // 「专注工作」＝思考中：codex龙娘动手翻资料，等接口回来
   try{
     const r=await api('/ai/chat',{question:text,history:petHistory.slice(-4),...(extra||{})},{global:true,timeout:45000});
     const src=(r.sources||[]).slice(0,3).map((s,i)=>`[${i+1}] ${e(s.title||s.source)}`).join(' · ');
@@ -113,7 +113,7 @@ async function petAsk(q, extra){
     if(console && console.warn) console.warn('[ai]', err && err.status, err && err.message);
     const msg=err && err.message ? err.message : 'AI 暂时不可用，请稍后再试。';
     wait.innerHTML=`<div>${petText(msg)}</div>`;
-    setPetState('fail',1600);             // 出错时小转晃一下，不用再额外弹提示
+    setPetState('fail',1600);             // 出错时codex龙娘晃一下，不用再额外弹提示
   }finally{
     if(send) send.disabled=false;
     log.scrollTop=log.scrollHeight;
@@ -167,7 +167,7 @@ function setPetMode(mode){
     ? '问用户/订单/商品/工单，或说「把某某降为管理员」…'
     : petMode === 'work'
       ? '试试：待处理工单 / 查用户小陈 / 最近 7 天订单 / 把某某降为客服…'
-      : '问问小转，例如：怎么发布？';
+      : '问问codex龙娘，例如：怎么发布？';
 }
 
 /** 工作模式保留原权限与待确认动作，失败恢复问题且不自动重发。 */
@@ -375,12 +375,12 @@ export const clicks = {
   },
   'ai-pet-toggle': () => togglePetPanel(),
   'ai-office-tickets': () => openOfficeTickets(),
-  // 搜索框右侧的「小转AI」入口：先确保人登录、宠物挂着，再把面板递到眼前。
+  // 搜索框右侧的「codex龙娘AI」入口：先确保人登录、宠物挂着，再把面板递到眼前。
   // 匿名点击不弹「请先登录」了事——直接开登录框，少一步是一步。
   'ai-pet-open': () => {
     if (!state.me){ loginModal(); return; }
     if (!document.getElementById('ai-pet')){
-      toast('小转还没加载好，稍等一下再点；或者直接点右下角的小转');
+      toast('codex龙娘还没加载好，稍等一下再点；或者直接点右下角的codex龙娘');
       return;
     }
     togglePetPanel(true);
@@ -454,7 +454,7 @@ export const clicks = {
       pendingProducts = [];
     }catch(err){ toast(err.message || '入库失败'); b.disabled=false; b.textContent='重试'; }
   },
-  // 小转给了「去首页搜索」：把关键词塞进搜索框并跳到首页。
+  // codex龙娘给了「去首页搜索」：把关键词塞进搜索框并跳到首页。
   'pet-search': b => {
     const q=b.dataset.q||'';
     state.filter.q=q; state.filter.category=''; state.freeShelf=false; state.homeLimit=40;

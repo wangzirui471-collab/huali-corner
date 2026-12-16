@@ -52,7 +52,7 @@ export async function setLogin(r){
   loadCart();
   closeModal();
   toast('欢迎，'+state.me.nickname+(state.config.trial?' · 订单和付款均为模拟':' · 当前为模拟登录'));
-  // 小转只在登录后挂载：从「小转AI」入口登录进来的用户，登完就该看见宠物，
+  // codex龙娘只在登录后挂载：从「codex龙娘AI」入口登录进来的用户，登完就该看见宠物，
   // 不然入口点完还是空的（以前要刷新页面才挂上）。重定向分支也要挂。
   mountPet();
   const target = routePath().split('/')[0];

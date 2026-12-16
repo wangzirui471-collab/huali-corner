@@ -30,6 +30,11 @@ class PlatformProTests(unittest.TestCase):
         self.u1 = self.m.row("SELECT id FROM users WHERE phone='13800000001'")['id']
         self.u2 = self.m.row("SELECT id FROM users WHERE phone='13800000002'")['id']
         self.admin = self.m.row("SELECT id FROM users WHERE phone='19065322759'")['id']
+        # Q7 最小权限：系统运维/备份/平台设置/AI 配置由开发者负责，管理员专注业务运营
+        code = self.m.request_code('13900000088')['demo_code']
+        self.dev = self.m.login('13900000088', code)['user']['id']
+        with self.m.tx() as c:
+            c.execute("UPDATE users SET role='developer' WHERE id=?", (self.dev,))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -285,10 +290,10 @@ class PlatformProTests(unittest.TestCase):
             os.utime(path,(old,old))
         recent = folder/('b'*32+'.webp')
         recent.touch()
-        self.assertEqual(self.m.ops_cleanup_storage(self.admin)['removed_files'],2)
+        self.assertEqual(self.m.ops_cleanup_storage(self.dev)['removed_files'],2)
         for name in (up['id']+'.webp',up['id']+'_thumb.webp','keep.webp',recent.name):
             self.assertTrue((folder/name).exists())
-        self.assertEqual(self.m.ops_cleanup_storage(self.admin)['removed_files'],0)
+        self.assertEqual(self.m.ops_cleanup_storage(self.dev)['removed_files'],0)
 
     def test_admin_reports_batch_moderate_and_ops_health(self):
         p1 = self._publish(self.u1, '待批量下架物品', price=5000, cat='living')
@@ -300,11 +305,11 @@ class PlatformProTests(unittest.TestCase):
             raw = self.m.export_admin_report_csv(self.admin, kind)
             self.assertTrue(raw.startswith(b'\xef\xbb\xbf'))
 
-        h = self.m.ops_health_overview(self.admin)
+        h = self.m.ops_health_overview(self.dev)
         self.assertIn('disk_percent', h)
-        cl = self.m.ops_cleanup_storage(self.admin)
+        cl = self.m.ops_cleanup_storage(self.dev)
         self.assertTrue(cl['ok'])
-        al = self.m.ops_send_alert_test(self.admin)
+        al = self.m.ops_send_alert_test(self.dev)
         self.assertTrue(al['ok'])
 
     def test_admin_orders_search_filter_and_detail(self):
@@ -351,10 +356,10 @@ class PlatformProTests(unittest.TestCase):
             self.m.admin_trigger_backup(self.u2)
         self.assertEqual(err.exception.status, 403)
 
-        init = self.m.admin_platform_settings(self.admin)
+        init = self.m.admin_platform_settings(self.dev)
         self.assertEqual(init['settings']['revision'], 0)
         with self.assertRaises(DomainError) as err:
-            self.m.admin_platform_settings(self.admin, {
+            self.m.admin_platform_settings(self.dev, {
                 'revision': 99,
                 'support_hours': '09:00–21:00',
                 'trade_notice': '请在教学楼大厅当面核对。',
@@ -363,7 +368,7 @@ class PlatformProTests(unittest.TestCase):
             })
         self.assertEqual(err.exception.status, 409)
 
-        saved = self.m.admin_platform_settings(self.admin, {
+        saved = self.m.admin_platform_settings(self.dev, {
             'revision': 0,
             'support_hours': '09:00–21:00',
             'trade_notice': '请在教学楼大厅当面核对。',
@@ -376,10 +381,10 @@ class PlatformProTests(unittest.TestCase):
         self.assertFalse(pub['night_market_enabled'])
         self.assertEqual(pub['night_market_slogan'], '周末夜市加场预告')
 
-        bk = self.m.admin_trigger_backup(self.admin)
+        bk = self.m.admin_trigger_backup(self.dev)
         self.assertTrue(bk['ok'])
         self.assertTrue(bk['name'].endswith('.zip'))
-        after = self.m.admin_platform_settings(self.admin)
+        after = self.m.admin_platform_settings(self.dev)
         self.assertTrue(any(item['name'] == bk['name'] for item in after['backups']))
         self.assertTrue(self.m.rows("SELECT id FROM audit WHERE type='ops_settings'"))
         self.assertTrue(self.m.rows("SELECT id FROM audit WHERE type='ops_backup'"))

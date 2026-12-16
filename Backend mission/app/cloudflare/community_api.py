@@ -7,7 +7,7 @@ from ..moderation import flag_of, message_for, PRIVATE_ALLOWED, _rebuild
 from .http import json_response, json_body, query_of, int_param, require
 from . import sessions
 
-STAFF=('admin','support','developer')
+STAFF=('admin','support','developer','owner')
 
 class CommunityApi:
     async def cf_community_scan(self,body,private=False):
@@ -186,7 +186,7 @@ class CommunityApi:
         uid=await self.page_user(r);d=await json_body(r);tid=int_param(d,'ticket_id',False)
         if tid:require(await self.db.first('SELECT id FROM tickets WHERE id=? AND user_id=?',(tid,uid)),'工单不存在或不属于你',404)
         pending=await self.db.scalar("SELECT id FROM tickets WHERE user_id=? AND status NOT IN ('resolved','rejected') ORDER BY id DESC LIMIT 1",(uid,));require(pending,'请先提交问题，提交后即可联系在线客服')
-        peer=await self.db.scalar("SELECT id FROM users WHERE status='active' AND role IN ('admin','support','developer') ORDER BY (nickname='转角客服') DESC,(role='support') DESC,id LIMIT 1")
+        peer=await self.db.scalar("SELECT id FROM users WHERE status='active' AND role IN ('admin','support','developer','owner') ORDER BY (nickname='转角客服') DESC,(role='support') DESC,id LIMIT 1")
         require(peer and peer!=uid,'当前没有可用的在线客服，请改用「提交工单」留言');await self.require_capacity()
         room=await self.cf_community_private_for(uid,peer)
         guard="SELECT 1 FROM tickets WHERE user_id=? AND status NOT IN ('resolved','rejected')"
@@ -274,7 +274,7 @@ class CommunityApi:
             require(peer and await self.cf_is_friend(uid,peer['user_id']),'先加对方为好友才能聊天',403)
         if private and not room['support']:require(not await self.db.first('SELECT 1 FROM blocks b JOIN members p ON p.room_id=? AND p.user_id<>? WHERE (b.user_id=? AND b.target=p.user_id) OR (b.user_id=p.user_id AND b.target=?)',(rid,uid,uid,uid)),'该会话已被屏蔽',403)
         mark,stored=await self.cf_community_scan(body,private);await self.require_capacity()
-        guard="""SELECT 1 FROM members m JOIN rooms r ON r.id=m.room_id JOIN users u ON u.id=m.user_id WHERE m.room_id=? AND m.user_id=? AND m.muted=0 AND u.status='active' AND (r.support=0 OR u.role NOT IN ('admin','support','developer') OR r.assignee=u.id) AND (r.kind<>'private' OR NOT EXISTS(SELECT 1 FROM blocks b JOIN members p ON p.room_id=r.id AND p.user_id<>u.id WHERE (b.user_id=u.id AND b.target=p.user_id) OR (b.user_id=p.user_id AND b.target=u.id)))"""
+        guard="""SELECT 1 FROM members m JOIN rooms r ON r.id=m.room_id JOIN users u ON u.id=m.user_id WHERE m.room_id=? AND m.user_id=? AND m.muted=0 AND u.status='active' AND (r.support=0 OR u.role NOT IN ('admin','support','developer','owner') OR r.assignee=u.id) AND (r.kind<>'private' OR NOT EXISTS(SELECT 1 FROM blocks b JOIN members p ON p.room_id=r.id AND p.user_id<>u.id WHERE (b.user_id=u.id AND b.target=p.user_id) OR (b.user_id=p.user_id AND b.target=u.id)))"""
         stmts=[]
         if room['support'] and (room.get('support_status') or 'open')=='closed':
             stmts += [('UPDATE messages SET removed=3 WHERE room_id=? AND removed IN (0,1)',(rid,)),
@@ -286,7 +286,7 @@ class CommunityApi:
         if room['support']:
             srole=await self.db.scalar('SELECT role FROM users WHERE id=?',(uid,))
             if srole in STAFF:
-                cust=await self.db.scalar("SELECT m.user_id FROM members m JOIN users u ON u.id=m.user_id WHERE m.room_id=? AND u.role NOT IN ('admin','support','developer') LIMIT 1",(rid,))
+                cust=await self.db.scalar("SELECT m.user_id FROM members m JOIN users u ON u.id=m.user_id WHERE m.room_id=? AND u.role NOT IN ('admin','support','developer','owner') LIMIT 1",(rid,))
                 if cust:stmts.append(('INSERT INTO notifications(user_id,kind,body,ticket_id,created) VALUES(?,?,?,?,?)',(cust,'support_reply',f'客服回复了你的咨询：{body[:50]}',room['ticket_id'],time.time())))
             elif room['assignee']:
                 stmts.append(('INSERT INTO notifications(user_id,kind,body,ticket_id,created) VALUES(?,?,?,?,?)',(room['assignee'],'support_reply',f'咨询有新消息：{body[:50]}',room['ticket_id'],time.time())))
@@ -318,11 +318,11 @@ class CommunityApi:
         return json_response({'ok':True})
 
     async def cf_community_moderate(self,r):
-        uid=await self.page_user(r);d=await json_body(r);rid=int_param(d,'room_id');member,room=await self.cf_community_member(uid,rid);role=await self.db.scalar('SELECT role FROM users WHERE id=?',(uid,));require(member['role'] in ('owner','moderator') or role in ('admin','developer'),'没有群管理权限',403);require(room['kind']!='private','不能管理他人私聊')
+        uid=await self.page_user(r);d=await json_body(r);rid=int_param(d,'room_id');member,room=await self.cf_community_member(uid,rid);role=await self.db.scalar('SELECT role FROM users WHERE id=?',(uid,));require(member['role'] in ('owner','moderator') or role in ('admin','owner'),'没有群管理权限',403);require(room['kind']!='private','不能管理他人私聊')
         reason=ValidationMixin.text(d.get('reason'),500,'理由');action=d.get('action');require(action in ('mute','remove_message'),'不支持此管理操作')
         if action=='mute':statement=('UPDATE members SET muted=? WHERE room_id=? AND user_id=?',(int(bool(d.get('muted',True))),rid,int_param(d,'target')))
         else:statement=('UPDATE messages SET removed=1 WHERE id=? AND room_id=?',(int_param(d,'message_id'),rid))
-        await self.db.guarded_batch("SELECT 1 FROM members m JOIN rooms r ON r.id=m.room_id JOIN users u ON u.id=m.user_id WHERE room_id=? AND user_id=? AND r.kind<>'private' AND (m.role IN ('owner','moderator') OR u.role IN ('admin','developer'))",(rid,uid),[statement,('INSERT INTO audit(actor,type,reason,created) VALUES(?,?,?,?)',(uid,'moderation',reason,time.time()))]);return json_response({'ok':True})
+        await self.db.guarded_batch("SELECT 1 FROM members m JOIN rooms r ON r.id=m.room_id JOIN users u ON u.id=m.user_id WHERE room_id=? AND user_id=? AND r.kind<>'private' AND (m.role IN ('owner','moderator') OR u.role IN ('admin','owner'))",(rid,uid),[statement,('INSERT INTO audit(actor,type,reason,created) VALUES(?,?,?,?)',(uid,'moderation',reason,time.time()))]);return json_response({'ok':True})
 
     async def cf_community_nominate(self,r):
         uid=await self.page_user(r);d=await json_body(r);rid=int_param(d,'room_id');await self.cf_community_member(uid,rid);reason=ValidationMixin.text(d.get('reason'),500,'申请理由')

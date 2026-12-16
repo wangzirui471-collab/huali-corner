@@ -7,7 +7,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const POSE_DIR = path.join(ROOT, 'web 7M', 'assets', 'ai-pet', 'gpt', 'poses');
 
 const store = {};
 globalThis.window = { HUALI_STATIC_DEMO: false, addEventListener(){}, scrollTo(){}, innerWidth: 1200, innerHeight: 900 };
@@ -30,42 +29,41 @@ const { SKINS, SKIN_LIST, DEFAULT_SKIN, resolveAct, festivalAct, getSkinId } =
 const { cleanForSpeech, chunkForSpeech, getVoiceRate, setVoiceRate, getVoiceOn, setVoiceOn, speak, voiceSupported } =
   await import('../web 7M/src/components/pet-voice.js');
 
-test('龙娘皮肤：姿势模式、动作齐全、每个姿势文件都在仓库里', () => {
+test('codex龙娘默认皮肤：原创 2D 过渡静态形象、资源存在、旧非商用素材已移除', () => {
   const skin = SKINS.gpt;
-  assert.equal(skin.mode, 'poses');
-  assert.equal(skin.name, '小转');
-  assert.ok(skin.note.includes('龙娘'));
+  assert.equal(skin.id, 'gpt', '内部皮肤 id 保留兼容旧本地存储');
+  assert.equal(skin.name, 'codex龙娘');
+  assert.ok(skin.note.includes('原创'));
+  assert.ok(skin.mode === 'static');
   assert.equal(DEFAULT_SKIN, 'gpt');
-  assert.equal(SKIN_LIST[0].id, 'gpt', '龙娘排第一位');
-  for (const act of ['idle', 'idle2', 'idle3', 'blink', 'greet', 'look', 'lie', 'think', 'write', 'fail', 'move', 'moveLeft', 'pat']){
-    assert.ok(skin.acts[act], `缺动作 ${act}`);
-  }
-  // 姿势文件要真的存在：路径写错只会变成空白桌宠，测试必须先拦住。
-  for (const act of Object.values(skin.acts)){
-    const rel = act.src.replace('/assets/ai-pet/gpt/poses/', '');
-    assert.ok(fs.existsSync(path.join(POSE_DIR, rel)), `缺文件 ${rel}`);
-  }
-  for (const file of Object.values(skin.seasonal)){
-    assert.ok(fs.existsSync(path.join(POSE_DIR, file)), `缺节日图 ${file}`);
-  }
-  assert.ok(fs.existsSync(path.join(ROOT, 'web 7M', 'assets', 'ai-pet', 'gpt', 'ATTRIBUTION.md')), '缺授权说明');
+  assert.equal(SKIN_LIST[0].id, 'gpt', 'codex龙娘排第一位');
+  assert.ok(skin.acts.idle && skin.acts.greet);
+  assert.equal(skin.atlas, '/assets/ai-pet/codex-longniang.svg');
+  assert.ok(fs.existsSync(path.join(ROOT, 'web 7M', 'assets', 'ai-pet', 'codex-longniang.svg')), '缺原创形象文件');
+  const svg = fs.readFileSync(path.join(ROOT, 'web 7M', 'assets', 'ai-pet', 'codex-longniang.svg'), 'utf8');
+  assert.ok(svg.includes('<svg') && svg.includes('codex龙娘'));
+  // 旧的 CrossPet 非商用姿势素材目录应已从仓库移除，避免误用/误分发
+  assert.equal(fs.existsSync(path.join(ROOT, 'web 7M', 'assets', 'ai-pet', 'gpt')), false, '旧 CrossPet 非商用素材仍在仓库');
 });
 
-test('状态映射：打字/思考走龙娘专属动作，图集皮肤不受影响', () => {
+test('状态映射：静态过渡形象回落 idle；大乔/小毛图集皮肤不受影响', () => {
   const gpt = SKINS.gpt;
-  assert.equal(resolveAct(gpt, 'typing').act, 'write');
-  assert.equal(resolveAct(gpt, 'review').act, 'think');
-  assert.equal(resolveAct(gpt, 'point').act, 'look');
+  assert.equal(resolveAct(gpt, 'typing').act, 'idle');
+  assert.equal(resolveAct(gpt, 'review').act, 'idle');
+  assert.equal(resolveAct(gpt, 'point').act, 'idle');
+  assert.equal(resolveAct(gpt, 'greet').act, 'greet');
   // 大乔没有 think/write，仍走原来的 lie。
   assert.equal(resolveAct(SKINS.daqiao, 'review').act, 'lie');
   assert.equal(resolveAct(SKINS.daqiao, 'typing').act, 'lie');
 });
 
-test('节日装扮：春节窗口命中，平日不命中', () => {
-  assert.equal(festivalAct(SKINS.gpt, new Date('2026-02-18T10:00:00')), 'seasonal');
-  assert.equal(festivalAct(SKINS.gpt, new Date('2026-10-03T10:00:00')), 'seasonal');   // 国庆
-  assert.equal(festivalAct(SKINS.gpt, new Date('2026-08-01T10:00:00')), '');
-  assert.equal(festivalAct(SKINS.daqiao, new Date('2026-02-18T10:00:00')), '');        // 图集皮肤没有节日图
+test('节日装扮：默认静态过渡形象不携带旧节日图；其他皮肤保持可区分', () => {
+  assert.equal(festivalAct(SKINS.gpt, new Date('2026-02-18T10:00:00')), '');
+  assert.equal(festivalAct(SKINS.gpt, new Date('2026-10-03T10:00:00')), '');
+  assert.equal(festivalAct(SKINS.daqiao, new Date('2026-02-18T10:00:00')), '');
+  assert.equal(SKINS.zhuan.name, '团子小兽');
+  assert.notEqual(SKINS.daqiao.name, SKINS.gpt.name);
+  assert.notEqual(SKINS.xiaomao.name, SKINS.gpt.name);
 });
 
 test('语音文本清洗：Markdown、链接、表情都读不出来', () => {

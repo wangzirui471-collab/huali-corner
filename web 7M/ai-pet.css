@@ -1,4 +1,4 @@
-/* AI 助手「小转」：全站悬浮桌宠 + 对话面板
+/* AI 助手「codex龙娘」：全站悬浮桌宠 + 对话面板
    图集默认是 assets/ai-pet/xiaozhuan-atlas.webp（8 列 × 9 行，单帧 120×147）。
    换皮肤时由 pet-skins.js 改写下面这组变量——尺寸、图集、色调都不再写死，
    所以就着一份 CSS 能跑任意一只宠物。帧动画也搬到了 JS（见 applySkinFrame），
@@ -117,7 +117,7 @@
   transform: scale(calc(-1 * var(--pet-s)), var(--pet-s));
 }
 
-/* 只有一张图的形象（自定义、以及还没有动作表的小转）没有帧序列，
+/* 只有一张图的形象（自定义、以及还没有动作表的codex龙娘）没有帧序列，
    用呼吸动效让它看起来是活的。 */
 .ai-pet.is-static .ai-pet-sprite{ animation: pet-breathe 3.6s ease-in-out infinite; }
 @keyframes pet-breathe{
@@ -920,7 +920,7 @@ button.ai-pet-link{ cursor: pointer; font-family: inherit; }
 .ps-ctl select:disabled{ background: #f6f5f2; color: #a6a1b4; }
 
 /* ==========================================================================
-   深邃星空（starry）小转浮层、右键菜单与桌宠设置层深色玻璃态（彻底消灭白窗）
+   深邃星空（starry）codex龙娘浮层、右键菜单与桌宠设置层深色玻璃态（彻底消灭白窗）
    ========================================================================== */
 html[data-theme="starry"] .ai-pet-panel{
   background: rgba(17, 24, 39, .94);

@@ -41,7 +41,7 @@ class ModerationService(ValidationMixin):
 
     def moderation_words(self, u):
         """词库总览。词条可达上千条，这里一次给全，前端做本地筛选。"""
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         rs = engine.rules()
         custom = {w['word'] for w in rs.custom}
         return {
@@ -59,7 +59,7 @@ class ModerationService(ValidationMixin):
 
     def add_moderation_word(self, u, d):
         """新增一条词条。若它此前被停用，这里相当于重新启用。"""
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         word = self.text(d.get('word'), 40, '词条')
         self.require(len(word) >= 2,
                      '词条至少 2 个字符：单字会大面积误伤（收了「刀」就会命中「剪刀」「水果刀」）')
@@ -86,7 +86,7 @@ class ModerationService(ValidationMixin):
         内置词条进 disabled.txt（删不掉，只能停用）；
         运营自己加的从 custom.txt 里删干净，不需要留在停用列表里。
         """
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         word = str(word or '').strip()
         self.require(word, '缺少词条')
         builtin = {w['word'] for w in load_words()[0]}
@@ -111,7 +111,7 @@ class ModerationService(ValidationMixin):
 
     def restore_moderation_word(self, u, word):
         """启用一条被停用的内置词条。"""
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         word = str(word or '').strip()
         self.require(word, '缺少词条')
         with _IO:

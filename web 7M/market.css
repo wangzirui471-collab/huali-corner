@@ -172,7 +172,7 @@ button { -webkit-tap-highlight-color: transparent; }
 
 .market-search button:hover { background: #303237; }
 
-/* 搜索框右侧的「小转AI」入口：暗夜霓虹科技风——深底 + 琥珀辉光描边，
+/* 搜索框右侧的「codex龙娘AI」入口：暗夜霓虹科技风——深底 + 琥珀辉光描边，
    「AI」等宽金色，呼吸辉光 + 悬停扫光。与黑色「搜索」按钮并排仍不打架，
    也不抢「发布闲置」主按钮的戏（主按钮是实心品牌黄，这个更暗更冷）。 */
 .header-ai {

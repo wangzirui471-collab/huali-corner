@@ -91,8 +91,12 @@ class RoleHierarchyTests(unittest.TestCase):
         with self.assertRaises(DomainError):
             self.m.ban_user(self.adm, self.dev, True, '试图封开发者')
 
-    def test_developer_can_ban_user(self):
-        self.m.ban_user(self.dev, self.usr, True, '违规')
+    def test_developer_cannot_ban_but_admin_can(self):
+        # Q7 最小权限：封禁属业务运营，开发者不默认拥有；管理员可以
+        with self.assertRaises(DomainError) as ctx:
+            self.m.ban_user(self.dev, self.usr, True, '越权封禁')
+        self.assertEqual(ctx.exception.status, 403)
+        self.m.ban_user(self.adm, self.usr, True, '违规')
         self.assertEqual(self.m.profile(self.usr)['status'], 'banned')
 
     def test_create_staff_admin_cannot_create_admin(self):

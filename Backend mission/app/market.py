@@ -21,10 +21,13 @@ Java 里由 Spring 容器负责装配，Python 这里用多继承显式拼装。
 from .core.database import Store
 from .core.errors import DomainError, ValidationMixin
 from .account.service import AccountService
+from .account.permissions import PermissionMixin
 from .account.profiles import UserProfiles
 from .account.avatars import UserAvatars
 from .catalog.service import CatalogService
 from .trade.service import TradeService
+from .trade.coupons import CouponService
+from .trade.after_sales import AfterSalesService
 from .community.service import CommunityService
 from .support.service import SupportService
 from .staff.service import StaffService
@@ -37,7 +40,7 @@ from .platform_pro.service import PlatformProService
 from pathlib import Path
 
 
-class Market(Store, AccountService, UserProfiles, UserAvatars, CatalogService, TradeService,
+class Market(Store, PermissionMixin, AccountService, UserProfiles, UserAvatars, CatalogService, TradeService, CouponService, AfterSalesService,
              CommunityService, SupportService, StaffService,
              ModerationService, OpsService, GrowthService, CampusEcoService, PlatformProService):
     """试用版应用的组合根。"""

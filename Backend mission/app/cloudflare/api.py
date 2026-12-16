@@ -327,7 +327,7 @@ class Api(AuthApi, StaffApi, CatalogApi, CommunityApi, TradeApi, FriendApi, AiSu
         if include_sold:
             base.sort(key=lambda p: 0 if p['status'] == 'available' else 1)
         if query.get('rec'):
-            # 「小转推荐」：不是按时间倒序堆最新，而是按「看得见好坏」的程度排。
+            # 「codex龙娘推荐」：不是按时间倒序堆最新，而是按「看得见好坏」的程度排。
             base = recommend_order(base, now)
 
         items = base[(page - 1) * limit:page * limit] if limit else base
@@ -611,7 +611,7 @@ class Api(AuthApi, StaffApi, CatalogApi, CommunityApi, TradeApi, FriendApi, AiSu
                 role = None
                 if active:
                     role = await self.db.scalar('SELECT role FROM users WHERE id=?', (uid,))
-                require(active and (uid == upload['user_id'] or role in ('admin', 'support', 'developer')),
+                require(active and (uid == upload['user_id'] or role in ('admin', 'support', 'developer', 'owner')),
                         '无权读取私密图片', 403)
             else:
                 needle = '%/media/' + key + '%'

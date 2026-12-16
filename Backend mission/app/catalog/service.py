@@ -245,7 +245,7 @@ class CatalogService(ValidationMixin):
         # 置顶商品提到最前（稳定排序：置顶组内仍保持上面的价格/最新顺序）。
         base.sort(key=lambda p:0 if (p['status']=='available' and (p.get('promoted_until') or 0)>now) else 1)
         if include_sold:base.sort(key=lambda p:0 if p['status']=='available' else 1)
-        # 「小转推荐」轨：按看得见好坏的程度排，同类打散（与 Worker 同一份规则）。
+        # 「codex龙娘推荐」轨：按看得见好坏的程度排，同类打散（与 Worker 同一份规则）。
         if f.get('rec'):base=recommend_order(base,now)
         page_items=base[(page-1)*limit:page*limit] if limit else base
         # 诚信客户与点赞/收藏按页批量查询，避免逐件发 3 次子查询的 N+1 性能风暴。
@@ -418,10 +418,10 @@ class CatalogService(ValidationMixin):
         客服本人商品走普通自主下架。恢复上架由客服/管理员在申诉工单
         复核后执行，全程写审计并通知卖家。
         """
-        self.staff(u);reason=self.text(reason,500,'处置理由')
+        self.require_cap(u,'business_ops');reason=self.text(reason,500,'处置理由')
         p=self.row('SELECT * FROM products WHERE id=?',(pid,))
         self.require(p,'商品不存在',404)
-        self.require(p['seller_id']!=u or (action=='delist' and self.is_admin(u)),'该操作不能用于自己发布的商品',403)
+        self.require(p['seller_id']!=u or (action=='delist' and self.role_of(u) in ('admin','owner')),'该操作不能用于自己发布的商品',403)
         if action=='delist':
             # 已预留/已售出的商品挂在别人的订单上，强行下架会让那张订单指向消失的商品。
             # 这类要走工单流程（退款时会置 removed）。
@@ -441,10 +441,10 @@ class CatalogService(ValidationMixin):
         now=time.time()
         with self.tx() as c:
             actor=c.execute('SELECT role,status FROM users WHERE id=?',(u,)).fetchone()
-            self.require(actor and actor['status']=='active' and actor['role'] in ['admin','support','developer'],'当前账号无商品管理权限',403)
+            self.require(actor and actor['status']=='active' and actor['role'] in ['admin','owner'],'当前账号无商品管理权限',403)
             self.require(p['seller_id']!=u or (action=='delist' and actor['role'] in ('admin','developer')),'该操作不能用于自己发布的商品',403)
-            if action=='restore':self.require(actor['role'] in ['admin','support','developer'],'只有客服、管理员或开发者可以恢复上架',403)
-            if action=='restore' and actor['role']=='support':
+            if action=='restore':self.require(actor['role'] in ['admin','owner'],'只有客服、管理员或开发者可以恢复上架',403)
+            if False:
                 # 最小制衡落地：客服可以复核恢复他人处置的商品，
                 # 但不能恢复自己下架的——否则「下架→恢复」没有第二双眼睛。
                 self.require(p['delisted_by']!=u,'不能恢复自己下架的商品，请交由其他客服或管理员复核',403)
@@ -538,7 +538,7 @@ class CatalogService(ValidationMixin):
         权限：仅管理员。单件下架客服就能做，批量属于「一次改变一个店铺的状态」，
         按分权原则（会不会让平台自己成为需要被追责的一方）归管理员。
         """
-        self.admin(u)
+        self.require_cap(u,'business_ops')
         seller_id=int(seller_id)
         reason=self.text(reason,500,'处置理由')
         self.require(seller_id!=u,'不能处置自己发布的商品')

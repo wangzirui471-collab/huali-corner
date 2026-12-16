@@ -15,7 +15,8 @@ function cartThumb(p){
 
 export async function cartPage(){
   if(!needLogin())return;
-  const products=await Promise.all(state.cart.map(id=>api('/product?id='+id).catch(()=>null)));
+  const [products,myCoupons]=await Promise.all([Promise.all(state.cart.map(id=>api('/product?id='+id).catch(()=>null))),api('/my-coupons').catch(()=>({items:[]}))]);
+  const usableCoupons=(myCoupons?.items||[]).filter(c=>c.status==='unused');
   const ps=products.filter(Boolean);
   state.cart=ps.map(p=>p.id);saveCart();
   const validPs=ps.filter(p=>p.status==='available');
@@ -67,9 +68,11 @@ export async function cartPage(){
         ${field('送货公共地点（自提可不填）','address','text','','placeholder="如 A2楼下入口、图书馆门口"')}
         <div class="safe-spot-row"><span class="quick-label">热门安全交接点</span>${['图书馆正门口（人流高）','本科综合楼一楼大厅','一饭正门广场','A区宿管大厅','C区宿管大厅'].map(sp=>`<button type="button" class="quick-pill" data-action="pick-safe-spot" data-target="address" data-value="${e(sp)}">${e(sp)}</button>`).join('')}</div>
         ${field('约定面交日期和时间','appointment','datetime-local','','required')}
+        ${usableCoupons.length?`<label class="field"><span>优惠券（可选，结算时抵扣商品小计）</span><select name="coupon_id" id="checkout-coupon"><option value="">不使用优惠券</option>${usableCoupons.map(c=>`<option value="${c.grant_id}" data-kind="${e(c.kind)}" data-value="${Number(c.discount_value)||0}" data-min="${Number(c.min_spend)||0}">${e(c.title)}（${c.kind==='percent'?`减免 ${c.discount_value}%`:`立减 ¥${money(c.discount_value)}`}，满 ¥${money(c.min_spend)} 可用）</option>`).join('')}</select></label>`:''}
         <div class="order-summary">
           <p>本次预约商品（<span id="checkout-count">${firstGroup.length}</span>件） <b id="checkout-subtotal">¥${money(firstSum)}</b></p>
           <p>送货费 <b id="delivery-total">¥0</b></p>
+          <p>优惠券抵扣 <b id="coupon-discount">-¥0</b></p>
           <p class="sum">约定应付 <b id="checkout-total">¥${money(firstSum)}</b></p>
         </div>
         <small>预约锁单不扣线上真实款项，只为锁定商品防抢单并生成 4 位面交确认码；当面验货满意后线下付款并核对确认码即可计入口碑。</small>
@@ -94,7 +97,15 @@ export async function cartPage(){
     const cnt = $('#checkout-count'); if (cnt) cnt.textContent = String(grp.items.length);
     const sub = $('#checkout-subtotal'); if (sub) sub.textContent = '¥' + money(sum);
     const del = $('#delivery-total'); if (del) del.textContent = '¥' + money(fee);
-    const tot = $('#checkout-total'); if (tot) tot.textContent = '¥' + money(sum + fee);
+    const csel = form.querySelector('#checkout-coupon');
+    const opt = csel && csel.selectedOptions ? csel.selectedOptions[0] : null;
+    let discount = 0;
+    if (opt && opt.value) {
+      const val = Number(opt.dataset.value || 0), min = Number(opt.dataset.min || 0);
+      if (sum >= min) discount = opt.dataset.kind === 'percent' ? Math.min(sum, Math.floor(sum * val / 100)) : Math.min(sum, val);
+    }
+    const cd = $('#coupon-discount'); if (cd) cd.textContent = '-¥' + money(discount);
+    const tot = $('#checkout-total'); if (tot) tot.textContent = '¥' + money(Math.max(0, sum + fee - discount));
   };
   form.addEventListener('change', recalc);
   document.querySelectorAll('input[name="cart_seller_group"]').forEach(r => r.addEventListener('change', recalc));

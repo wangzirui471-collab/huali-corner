@@ -28,7 +28,11 @@ PROVIDER = os.environ.get('HC_AI_PROVIDER', 'api').strip().lower()
 # DeepSeek 官方 OpenAI 兼容接口；模型名 deepseek-flash 即 DeepSeek-V4.1-Flash
 API_URL = os.environ.get('HC_AI_API_URL', 'https://api.deepseek.com/chat/completions')
 API_KEY = os.environ.get('HC_AI_API_KEY') or os.environ.get('DEEPSEEK_API_KEY', '')
-CHAT_MODEL = os.environ.get('HC_AI_MODEL', 'deepseek-flash')
+# 主人指定：DeepSeek V4.1 Flash 1214。准确 slug 由 HC_AI_MODEL / HC_AI_MODEL_SLUG 配置；
+# 默认仅作占位（待主人/官方确认精确 slug 后改环境变量即可，无需改代码）。
+MODEL_DISPLAY = 'DeepSeek V4.1 Flash 1214'
+MODEL_SLUG_DEFAULT = 'deepseek-v4.1-flash-1214'
+CHAT_MODEL = os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG') or MODEL_SLUG_DEFAULT
 OWNER_MODEL = os.environ.get('HC_AI_MODEL_OWNER') or CHAT_MODEL
 OWNER_API_URL = os.environ.get('HC_AI_API_URL_OWNER') or API_URL
 OWNER_API_KEY = os.environ.get('HC_AI_API_KEY_OWNER') or API_KEY
