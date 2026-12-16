@@ -47,8 +47,50 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 _SAFE_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
 
 
+# 特殊用途地址段：即使底层 is_global 实现存在历史遗留（如 192.88.99.0/24 曾被视作 global），也一律拒绝
+_BLOCKED_V4_NETS = (
+    ipaddress.ip_network('100.64.0.0/10'),   # RFC6598 CGNAT / 云元数据 100.100.100.200
+    ipaddress.ip_network('192.88.99.0/24'),  # 已废弃 6to4 中继任播
+)
+_V6_COMPAT_NET = ipaddress.ip_network('::/96')          # IPv4-compatible（含 ::、::127.0.0.1、::100.64.0.1）
+_V6_NAT64_NET = ipaddress.ip_network('64:ff9b::/96')    # NAT64 well-known prefix
+_V6_NAT64_LOCAL_NET = ipaddress.ip_network('64:ff9b:1::/48')
+_V6_SPECIAL_NETS = (
+    ipaddress.ip_network('2002::/16'),      # 6to4
+    ipaddress.ip_network('2001::/32'),      # Teredo
+    ipaddress.ip_network('2001:10::/28'),   # ORCHID
+    ipaddress.ip_network('2001:20::/28'),   # ORCHIDv2
+)
+
+
+def _normalize_resolved_ip(raw):
+    """解析并归一化 DNS 解析结果：IPv4-mapped / IPv4-compatible / NAT64 取内嵌 IPv4 再校验；
+    6to4/Teredo/ORCHID/本地 NAT64 等特殊过渡/保留形式直接拒绝。"""
+    try:
+        ip = ipaddress.ip_address(raw)
+    except ValueError:
+        raise EndpointBlocked('出站主机解析到非法 IP')
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return ip.ipv4_mapped
+        if ip == ipaddress.IPv6Address('::1'):
+            return ip
+        if ip in _V6_NAT64_LOCAL_NET or any(ip in net for net in _V6_SPECIAL_NETS):
+            raise EndpointBlocked('出站端点禁止 6to4/Teredo/ORCHID/本地 NAT64 等特殊用途地址')
+        if ip in _V6_COMPAT_NET or ip in _V6_NAT64_NET:
+            return ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+    return ip
+
+
 def _resolve_checked(host, port, local=False):
-    """发请求前解析主机并校验所有解析到的 IP，防 DNS 重绑定/借内网元数据外发。"""
+    """发请求前解析主机并校验所有解析到的 IP，防 DNS 重绑定/借内网元数据外发。
+
+    严格 API 模式：所有解析结果必须是全局单播（is_global=True 为硬条件），
+    并显式拒绝 CGNAT/云元数据、192.88.99.0/24、6to4/Teredo/ORCHID、IPv4-mapped/compatible
+    内嵌非全局地址等；含一个非全局或公网+非全局混合即拒绝，绝不发起请求。
+    本地 provider 模式：仅允许解析到回环地址（127.0.0.1/::1，及映射形式归一化后为回环），
+    其它地址（含公网/私网/链路本地/元数据）一律拒绝。
+    """
     try:
         infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except OSError as exc:
@@ -56,16 +98,19 @@ def _resolve_checked(host, port, local=False):
     ips = []
     for info in infos:
         raw = str(info[4][0]).split('%')[0]
-        try:
-            ip = ipaddress.ip_address(raw)
-        except ValueError:
-            raise EndpointBlocked('出站主机解析到非法 IP')
-        if ip.is_loopback:
-            if not local:
-                raise EndpointBlocked('出站端点禁止解析到回环/本机地址')
-        elif (ip.is_private or ip.is_link_local or ip.is_reserved or ip.is_multicast
-              or ip.is_unspecified or getattr(ip, 'is_site_local', False)):
-            raise EndpointBlocked('出站端点禁止解析到私网/链路本地/元数据/保留地址')
+        ip = _normalize_resolved_ip(raw)
+        if local:
+            if not ip.is_loopback:
+                raise EndpointBlocked('本地模型端点仅允许解析到回环地址')
+        else:
+            if (ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_reserved
+                    or ip.is_multicast or ip.is_unspecified
+                    or getattr(ip, 'is_site_local', False)):
+                raise EndpointBlocked('出站端点禁止解析到私网/回环/链路本地/元数据/保留/组播/未指定/站点本地地址')
+            if isinstance(ip, ipaddress.IPv4Address) and any(ip in net for net in _BLOCKED_V4_NETS):
+                raise EndpointBlocked('出站端点禁止解析到共享/CGNAT/特殊用途地址')
+            if not ip.is_global:
+                raise EndpointBlocked('出站端点禁止解析到非全局地址（私网/链路本地/元数据/保留/文档/基准段等）')
         ips.append(str(ip))
     if not ips:
         raise EndpointBlocked('出站主机无可用地址')

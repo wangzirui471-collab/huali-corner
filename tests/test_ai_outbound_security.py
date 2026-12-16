@@ -94,6 +94,54 @@ class AiOutboundSecurityTests(unittest.TestCase):
                     llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2, {'Authorization': 'Bearer secret'})
                 self.assertEqual(opener.call_count, 0)
 
+    def test_special_purpose_and_mapped_ips_blocked_with_zero_open(self):
+        # 罗旋复验阻断项：CGNAT/阿里云元数据/废弃 6to4 任播 + IPv4-mapped/compatible/NAT64/6to4/Teredo/ORCHID/文档/基准段等
+        non_global = [
+            '100.64.0.1', '100.100.100.200', '192.88.99.1',
+            '::ffff:100.64.0.1', '::ffff:127.0.0.1', '::ffff:169.254.169.254',
+            '::100.64.0.1', '::127.0.0.1', '64:ff9b::100.64.0.1', '64:ff9b::127.0.0.1',
+            '64:ff9b:1::1', '2001:db8::1', '2002:6440:0001::1', '2002:5db8:d822::1',
+            '2001:0000:4136:e378:8000:63bf:3fff:fdd2', '2001:10::1', '2001:20::1',
+            '127.0.0.1', '::1', '10.0.0.1', '172.16.0.1', '192.168.1.10', '169.254.169.254',
+            'fd00::1', 'fe80::1', 'fc00::1', '198.18.0.1', '198.51.100.1', '203.0.113.1',
+            '192.0.2.1', '0.0.0.0', '224.0.0.1', '255.255.255.255', 'ff02::1',
+        ]
+        public = '93.184.216.34'
+        cases = [[(socket.AF_INET, socket.SOCK_STREAM, 6, '', (addr, 443))] for addr in non_global]
+        # 公网 + 任一非全局/特殊地址混合解析也必须拒绝
+        cases += [
+            [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, '', (public, 443)),
+                (socket.AF_INET, socket.SOCK_STREAM, 6, '', (addr, 443)),
+            ]
+            for addr in ('100.64.0.1', '100.100.100.200', '192.88.99.1', '::ffff:100.64.0.1', '::ffff:127.0.0.1', '2001:db8::1')
+        ]
+        blocked = []
+        for infos in cases:
+            with patch.object(llm.socket, 'getaddrinfo', return_value=infos), \
+                 patch.object(llm._SAFE_OPENER, 'open', side_effect=AssertionError('不应发起外发请求')) as opener:
+                with self.assertRaises(llm.EndpointBlocked):
+                    llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2,
+                                   {'Authorization': 'Bearer secret'})
+                self.assertEqual(opener.call_count, 0)
+                blocked.append(infos[0][4][0])
+        self.assertEqual(len(blocked), len(cases))
+        # IPv4-mapped 公网地址归一化为公网后允许到达 open（仅校验逻辑放行，不发起真实请求）
+        mapped_public = [(socket.AF_INET6, socket.SOCK_STREAM, 6, '', ('::ffff:93.184.216.34', 443, 0, 0))]
+        with patch.object(llm.socket, 'getaddrinfo', return_value=mapped_public), \
+             patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('stop-after-validation')) as opener:
+            with self.assertRaises(RuntimeError):
+                llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2)
+            self.assertEqual(opener.call_count, 1)
+
+    def test_whitelisted_public_ipv6_reaches_open(self):
+        public_v6 = [(socket.AF_INET6, socket.SOCK_STREAM, 6, '', ('2001:4860:4860::8888', 443, 0, 0))]
+        with patch.object(llm.socket, 'getaddrinfo', return_value=public_v6), \
+             patch.object(llm._SAFE_OPENER, 'open', side_effect=RuntimeError('stop-after-validation')) as opener:
+            with self.assertRaises(RuntimeError):
+                llm._post_json('https://api.deepseek.com/chat/completions', {'x': 1}, 2)
+            self.assertEqual(opener.call_count, 1)
+
     def test_whitelisted_public_host_and_env_host_reach_open_after_validation(self):
         public = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('93.184.216.34', 443))]
         with patch.object(llm.socket, 'getaddrinfo', return_value=public), \
@@ -114,7 +162,10 @@ class AiOutboundSecurityTests(unittest.TestCase):
 
     def test_local_provider_only_loopback_and_no_external_or_link_local(self):
         with patch.object(llm._SAFE_OPENER, 'open', side_effect=AssertionError('不应发起网络请求')) as opener:
-            for bad in ('http://192.168.1.10:11434/v1/chat/completions', 'http://169.254.169.254/latest/meta-data', 'http://10.0.0.5:11434/v1/chat/completions'):
+            for bad in ('http://192.168.1.10:11434/v1/chat/completions', 'http://169.254.169.254/latest/meta-data',
+                        'http://10.0.0.5:11434/v1/chat/completions', 'http://100.64.0.1:11434/v1/chat/completions',
+                        'http://100.100.100.200:11434/v1/chat/completions', 'http://93.184.216.34:11434/v1/chat/completions',
+                        'http://[2001:db8::1]:11434/v1/chat/completions'):
                 private = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', (urllib_parse_host(bad), 11434))]
                 with patch.object(llm.socket, 'getaddrinfo', return_value=private):
                     with self.assertRaises(llm.EndpointBlocked):
