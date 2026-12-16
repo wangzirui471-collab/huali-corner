@@ -224,9 +224,10 @@ export const submits = {
     const payload = { provider: d.provider, base_url: String(d.base_url || '').trim(), model: String(d.model || '').trim() };
     const key = String(d.api_key || '').trim();
     if (key) payload.api_key = key;
+    if (d.api_key_env) payload.api_key_env = d.api_key_env;
     if (fd.has('clear_api_key')) payload.clear_api_key = true;
     await api('/admin/ai/config', payload);
-    toast(key ? 'AI 配置已保存（API Key 仅写入，不回显）' : 'AI 配置已保存');
+    toast(key ? 'AI 配置已保存（API Key 仅存当前进程内存，不落盘、不回显）' : 'AI 配置已保存');
     await render();
   },
 };

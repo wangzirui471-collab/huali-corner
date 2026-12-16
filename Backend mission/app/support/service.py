@@ -358,6 +358,7 @@ class SupportService(ValidationMixin):
     AI_PROVIDERS = ('api', 'mock', 'ollama', 'local', 'selfhost', 'self-hosted', 'openai_local',
                     'llamacpp', 'llama.cpp', 'vllm', 'lmstudio', 'openai_compatible')
     AI_MODEL_SLUG_DEFAULT = 'deepseek-v4.1-flash-1214'
+    AI_KEY_ENV_ALLOWLIST = ('HC_AI_API_KEY', 'DEEPSEEK_API_KEY', 'HC_AI_API_KEY_OWNER')
 
     def _ai_runtime_path(self):
         explicit = (os.environ.get('HC_AI_CONTROL_FILE') or '').strip()
@@ -371,7 +372,16 @@ class SupportService(ValidationMixin):
             if not p.exists():
                 return {}
             data = json.loads(p.read_text(encoding='utf-8'))
-            return data if isinstance(data, dict) else {}
+            if not isinstance(data, dict):
+                return {}
+            # 凭据引用方案：旧版/意外写入的明文 api_key 一律忽略并在下次读取时清洗掉
+            if 'api_key' in data:
+                data.pop('api_key', None)
+                try:
+                    self._ai_runtime_write(data)
+                except OSError:
+                    pass
+            return data
         except (OSError, ValueError):
             return {}
 
@@ -383,7 +393,8 @@ class SupportService(ValidationMixin):
         except OSError:
             pass
         tmp = p.with_name(p.name + '.tmp') if p.name.endswith('.json') else p.with_suffix('.tmp')
-        raw = json.dumps(data, ensure_ascii=False)
+        clean = {k: v for k, v in dict(data).items() if k != 'api_key'}
+        raw = json.dumps(clean, ensure_ascii=False)
         fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, 'w', encoding='utf-8') as f:
             f.write(raw)
@@ -399,15 +410,24 @@ class SupportService(ValidationMixin):
         return p
 
     def _ai_effective(self):
-        """合并环境默认值与受控运行时配置；返回可公开展示字段（不含明文密钥）。"""
+        """合并环境默认值、凭据引用与当前进程内存密钥；返回可公开展示字段（不含明文密钥）。"""
         rt = self._ai_runtime_read()
         provider = str(rt.get('provider') or os.environ.get('HC_AI_PROVIDER') or 'api').strip().lower()
         env_model = os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG') or ''
         model = str(rt.get('model') or env_model or self.AI_MODEL_SLUG_DEFAULT).strip()
         base_url = str(rt.get('base_url') if 'base_url' in rt else os.environ.get('HC_AI_API_URL', 'https://api.deepseek.com/chat/completions')).strip()
+        env_ref = str(rt.get('api_key_env') or '').strip()
+        env_ref_key = str(os.environ.get(env_ref) or '').strip() if env_ref else ''
         env_key = os.environ.get('HC_AI_API_KEY') or os.environ.get('DEEPSEEK_API_KEY') or ''
-        key = str(rt.get('api_key') or env_key or '').strip()
-        key_source = 'runtime-config' if rt.get('api_key') else ('env' if env_key else '')
+        mem_key = str(getattr(self, '_ai_memory_key', '') or '')
+        if mem_key:
+            key, key_source, key_storage, key_persisted = mem_key, 'memory', 'memory', False
+        elif env_ref:
+            key, key_source, key_storage, key_persisted = env_ref_key, 'env-ref:' + env_ref, 'env-ref', bool(env_ref_key)
+        elif env_key:
+            key, key_source, key_storage, key_persisted = str(env_key).strip(), 'env', 'env', True
+        else:
+            key, key_source, key_storage, key_persisted = '', '', 'none', False
         if model == self.AI_MODEL_SLUG_DEFAULT:
             slug_source = 'placeholder-default'
         else:
@@ -415,7 +435,8 @@ class SupportService(ValidationMixin):
             slug_source = 'configurable'
         mock = os.environ.get('HC_AI_MOCK', '0') == '1' or provider == 'mock'
         return {'provider': provider, 'model': model, 'base_url': base_url, 'key': key,
-                'key_configured': bool(key), 'key_source': key_source, 'mock_mode': mock,
+                'key_configured': bool(key), 'key_source': key_source, 'key_storage': key_storage,
+                'key_persisted': key_persisted, 'api_key_env': env_ref, 'mock_mode': mock,
                 'model_slug_source': slug_source, 'runtime_config': bool(rt),
                 'placeholder': model == self.AI_MODEL_SLUG_DEFAULT,
                 'slug_verified': False}
@@ -447,8 +468,12 @@ class SupportService(ValidationMixin):
                 'base_url':eff['base_url'],
                 'key_configured':eff['key_configured'],
                 'key_source':eff['key_source'],
+                'api_key_env':eff['api_key_env'],
+                'api_key_storage':eff['key_storage'],
+                'api_key_persisted':eff['key_persisted'],
                 'api_key_masked':self._mask_secret(eff['key']),
                 'api_key_write_only':True,
+                'api_key_note':'后台直接写入的 api_key 仅保存在当前进程内存、不写入磁盘；持久化请通过 api_key_env 环境变量引用（如 HC_AI_API_KEY）或服务器级密钥配置提供。',
                 'mock_mode':eff['mock_mode'],
                 'runtime_config_active':eff['runtime_config'],
                 'runtime_config_file':'private/ai-provider.json',
@@ -458,10 +483,8 @@ class SupportService(ValidationMixin):
 
     @staticmethod
     def _mask_secret(value):
-        text=str(value or '')
-        if not text:return ''
-        if len(text)<=6:return '****'
-        return text[:3]+'****'+text[-2:]
+        # 固定掩码：不暴露任何前后缀字符
+        return '****' if str(value or '') else ''
 
     def _ai_validate_base_url(self, value, provider):
         import urllib.parse
@@ -478,7 +501,11 @@ class SupportService(ValidationMixin):
         return raw
 
     def ai_config_update(self, u, d):
-        """受控写接口：仅 developer/owner；api_key 只写不读，不写业务库/审计/日志/响应明文。"""
+        """受控写接口：仅 developer/owner。
+        凭据引用方案：api_key 明文绝不写盘/入业务库/审计/日志/响应/前端：
+        - api_key 字段仅保存在当前进程内存（self._ai_memory_key），重启即失效并返回明确提示；
+        - 需要跨重启持久时写入 api_key_env（环境变量引用名，存于非仓库受限配置文件）。
+        """
         import re
         self.require_cap(u, 'ai_config')
         self.require(isinstance(d, dict), '请求体格式无效', 400)
@@ -500,17 +527,31 @@ class SupportService(ValidationMixin):
             self.require(bool(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}', m)), '模型 slug 格式无效（仅字母数字与 . _ : / -，1-120 位）', 400)
             rt['model'] = m
             changed.append('model=' + m)
-        if 'api_key' in d and str(d.get('api_key') or '').strip():
-            k = str(d['api_key']).strip()
-            self.require(4 <= len(k) <= 512 and not any(ch.isspace() for ch in k), 'API Key 格式无效', 400)
-            rt['api_key'] = k
-            changed.append('api_key=已更新（值仅写不读，不落审计/日志）')
+        raw_key_present = ('api_key' in d) and bool(str(d.get('api_key') or '').strip())
+        raw_key = str(d.get('api_key') or '').strip() if raw_key_present else ''
+        ref_provided = ('api_key_env' in d) or ('api_key_ref' in d)
+        ref_val = str((d.get('api_key_env') if 'api_key_env' in d else d.get('api_key_ref')) or '').strip()
+        self.require(not (raw_key_present and d.get('clear_api_key') is True), 'api_key 与 clear_api_key 不能同时提交', 400)
+        self.require(not (raw_key_present and ref_provided and ref_val), 'api_key 与 api_key_env 请二选一：直接写入仅存当前进程内存（不落盘），持久化请使用 api_key_env 环境变量引用', 400)
+        if ref_provided and ref_val:
+            self.require(ref_val in self.AI_KEY_ENV_ALLOWLIST, 'api_key_env 仅支持受控环境变量引用：' + ' / '.join(self.AI_KEY_ENV_ALLOWLIST), 400)
+            rt['api_key_env'] = ref_val
+            self._ai_memory_key = ''
+            changed.append('api_key_env=' + ref_val + '（凭据引用，无明文）')
+        elif ref_provided and 'api_key_env' in d and not ref_val:
+            if rt.pop('api_key_env', None) is not None:
+                changed.append('api_key_env=已清除')
+        if raw_key_present:
+            self.require(4 <= len(raw_key) <= 512 and not any(ch.isspace() for ch in raw_key), 'API Key 格式无效', 400)
+            self._ai_memory_key = raw_key
+            changed.append('api_key=仅写入当前进程内存（不落盘；重启需用 api_key_env 环境变量引用或服务器级配置）')
         if d.get('clear_api_key') is True:
-            if rt.pop('api_key', None) is not None:
-                changed.append('api_key=已清除')
-            else:
-                changed.append('api_key=保持未配置')
+            self._ai_memory_key = ''
+            ref_removed = rt.pop('api_key_env', None) is not None
+            rt.pop('api_key', None)
+            changed.append('api_key=已清除' + ('（含环境变量引用）' if ref_removed else ''))
         self.require(changed, '没有需要更新的 AI 配置项', 400)
+        rt.pop('api_key', None)
         rt['updated_at'] = time.time()
         rt['updated_by'] = u
         self._ai_runtime_write(rt)
@@ -546,6 +587,7 @@ class SupportService(ValidationMixin):
              'model_slug_verified':False,
              'model_slug_note':'模型标识可配置；正式 slug 待主人确认，未经核实不宣称已核实',
              'base_url':eff['base_url'],'key_configured':eff['key_configured'],'mock_mode':bool(eff['mock_mode']),
+             'api_key_storage':eff['key_storage'],'api_key_persisted':eff['key_persisted'],'api_key_env':eff['api_key_env'],
              'runtime_config_active':eff['runtime_config'],
              'quota':{'daily_limit':info['settings']['daily_limit'],'staff_daily_limit':info['settings']['staff_daily_limit'],
                       'enabled':info['settings']['enabled']},
@@ -567,7 +609,10 @@ class SupportService(ValidationMixin):
             out['detail']='当前为 mock/规则降级模式，可离线演示'
         elif out['key_configured']:
             out['mode']='configured_provider_key_present'
-            out['detail']='已配置云端模型 Key 与兼容端点；未在探测中发起收费推理请求，避免未授权消耗额度'
+            if eff['key_storage']=='memory':
+                out['detail']='当前进程内存已配置 Key（未写入磁盘）；未在探测中发起收费推理请求；重启后请通过 api_key_env 环境变量引用或服务器级密钥配置持久提供'
+            else:
+                out['detail']='已配置云端模型 Key 与兼容端点（凭据来自环境变量/引用，磁盘无明文）；未在探测中发起收费推理请求，避免未授权消耗额度'
         else:
             out['mode']='rule_fallback_unconfigured'
             out['detail']='未配置云端 API Key，保留 mock/规则降级可用；可通过受控配置接口或 HC_AI_API_KEY 配置'
@@ -593,7 +638,7 @@ class SupportService(ValidationMixin):
 
     def ai_admin_update(self,u,d):
         self.require_cap(u,'ai_config')
-        if isinstance(d,dict) and any(k in d for k in ('provider','base_url','model','api_key','clear_api_key')):
+        if isinstance(d,dict) and any(k in d for k in ('provider','base_url','model','api_key','api_key_env','api_key_ref','clear_api_key')):
             last=self.ai_config_update(u,d)
             if not any(k in d for k in ('enabled','daily_limit','staff_daily_limit')):
                 return last

@@ -85,7 +85,8 @@ INDEX = Path(os.environ.get('HC_AI_INDEX', str(BASE / 'index.json')))
 
 # —— 受控运行时配置（R-04）：只从非仓库受限权限文件读取，不落业务库、不写日志 ——
 # 文件由控制台后端写入（/api/admin/ai/config，仅 developer/owner），格式：
-# {"provider":"api","base_url":"https://...","model":"...","api_key":"...","updated_at":...}
+# {"provider":"api","base_url":"https://...","model":"...","api_key_env":"HC_AI_API_KEY",...}
+# 凭据引用方案：配置文件不保存明文密钥；api_key 仅来自该环境变量引用或直接进程环境。
 # 进程启动时自动加载；POST /reload 会重新读取并应用（不重启也可生效）。
 MODEL_SLUG_DEFAULT_SLUG = MODEL_SLUG_DEFAULT
 _RUNTIME_DEFAULTS = {}
@@ -114,15 +115,18 @@ def _base_snapshot():
 def reload_runtime():
     """重新加载受控运行时配置并应用到模块全局变量；损坏/缺失文件静默回落环境变量。"""
     global PROVIDER, API_URL, API_KEY, CHAT_MODEL, OWNER_MODEL, OWNER_API_URL, OWNER_API_KEY, MODEL_SLUG_SOURCE
-    base = _base_snapshot()
-    PROVIDER = base['PROVIDER']
-    API_URL = base['API_URL']
-    API_KEY = base['API_KEY']
-    CHAT_MODEL = base['CHAT_MODEL']
-    OWNER_MODEL = base['OWNER_MODEL']
-    OWNER_API_URL = base['OWNER_API_URL']
-    OWNER_API_KEY = base['OWNER_API_KEY']
-    MODEL_SLUG_SOURCE = 'env' if (os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG')) else 'placeholder-default'
+    env_provider = os.environ.get('HC_AI_PROVIDER', 'api').strip().lower()
+    env_api_url = os.environ.get('HC_AI_API_URL', 'https://api.deepseek.com/chat/completions')
+    env_api_key = os.environ.get('HC_AI_API_KEY') or os.environ.get('DEEPSEEK_API_KEY', '')
+    env_model = os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG') or MODEL_SLUG_DEFAULT_SLUG
+    PROVIDER = env_provider
+    API_URL = env_api_url
+    API_KEY = env_api_key
+    CHAT_MODEL = env_model
+    OWNER_MODEL = os.environ.get('HC_AI_MODEL_OWNER') or env_model
+    OWNER_API_URL = os.environ.get('HC_AI_API_URL_OWNER') or env_api_url
+    OWNER_API_KEY = os.environ.get('HC_AI_API_KEY_OWNER') or env_api_key
+    MODEL_SLUG_SOURCE = 'configurable' if (os.environ.get('HC_AI_MODEL') or os.environ.get('HC_AI_MODEL_SLUG')) else 'placeholder-default'
     path = _runtime_file()
     if not path:
         return {'applied': False, 'source': 'env'}
@@ -141,8 +145,10 @@ def reload_runtime():
     if data.get('model'):
         CHAT_MODEL = str(data['model']).strip()
         MODEL_SLUG_SOURCE = 'placeholder-default' if CHAT_MODEL == MODEL_SLUG_DEFAULT_SLUG else 'configurable'
-    if data.get('api_key'):
-        API_KEY = str(data['api_key']).strip()
+    # 凭据引用方案：只从环境变量读取密钥引用（api_key_env），忽略任何历史/意外的明文 api_key 字段
+    ref = str(data.get('api_key_env') or '').strip()
+    if ref:
+        API_KEY = str(os.environ.get(ref) or '').strip()
     # owner 通道默认跟随受控配置（除非显式配置了独立 owner 环境变量）
     if not os.environ.get('HC_AI_MODEL_OWNER'):
         OWNER_MODEL = CHAT_MODEL

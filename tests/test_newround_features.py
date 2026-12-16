@@ -535,40 +535,51 @@ class AiToolRegistryTests(NewRoundCase):
             # 默认 slug 必须显式标注为可配置占位 placeholder-default
             st, conf0 = self.req('GET', '/api/admin/ai', 'developer')
             self.assertEqual(st, 200, conf0)
-            self.assertIn('placeholder-default', conf0['model_slug_source'])
+            self.assertEqual(conf0['model_slug_source'], 'placeholder-default')
             self.assertTrue(conf0['model_slug_placeholder'])
+            self.assertFalse(conf0['model_slug_verified'])
             self.assertTrue(conf0['api_key_write_only'])
-            # developer 受控写入 provider/base_url/model/api_key
+            # developer 受控写入 provider/base_url/model/api_key：
+            # 凭据引用方案：明文 api_key 仅保存在当前进程内存，绝不写盘
             st, out = self.req('POST', '/api/admin/ai/config', 'developer', body)
             self.assertEqual(st, 200, out)
             self.assertNotIn(body['api_key'], json.dumps(out, ensure_ascii=False))
             self.assertTrue(out['key_configured'])
-            self.assertIn('****', out['api_key_masked'])
+            self.assertEqual(out['api_key_masked'], '****')
+            self.assertEqual(out['api_key_storage'], 'memory')
+            self.assertFalse(out['api_key_persisted'])
             self.assertTrue(out['runtime_config_active'])
-            self.assertIn('placeholder-default', out['model_slug_source'])
+            self.assertEqual(out['model_slug_source'], 'placeholder-default')
             self.assertEqual(out['base_url'], body['base_url'])
-            # GET 不回显明文
+            # GET 不回显明文，固定掩码不含任何前后缀
             st, got = self.req('GET', '/api/admin/ai', 'owner')
             self.assertEqual(st, 200)
             self.assertNotIn(body['api_key'], json.dumps(got, ensure_ascii=False))
+            self.assertEqual(got['api_key_masked'], '****')
+            self.assertEqual(got['api_key_storage'], 'memory')
             self.assertEqual(got['provider'], 'api')
             self.assertEqual(got['base_url'], body['base_url'])
+            # 磁盘文件：不存在明文 api_key、不存在原密钥字节，仅非敏感配置
+            cfg_path = self.m._ai_runtime_path()
+            self.assertTrue(cfg_path.exists())
+            self.assertNotIn(str(ROOT.resolve()).lower(), str(cfg_path.resolve()).lower())
+            if os.name == 'posix':
+                self.assertEqual(cfg_path.stat().st_mode & 0o777, 0o600)
+            cfg_raw = cfg_path.read_bytes()
+            self.assertNotIn(body['api_key'].encode('utf-8'), cfg_raw)
+            cfg_json = json.loads(cfg_raw.decode('utf-8'))
+            self.assertNotIn('api_key', cfg_json)
+            self.assertEqual(cfg_json.get('model'), 'deepseek-v4.1-flash-1214')
             # 审计 / 业务库 settings / ai_settings 均无明文
             with self.m.tx() as c:
                 audit_text = ' '.join((r['reason'] or '') for r in c.execute("SELECT reason FROM audit WHERE type='ai_config'").fetchall())
                 settings_text = json.dumps([dict(r) for r in c.execute('SELECT * FROM settings').fetchall()], ensure_ascii=False, default=str)
                 ai_settings_text = json.dumps([dict(r) for r in c.execute('SELECT * FROM ai_settings').fetchall()], ensure_ascii=False, default=str)
             self.assertNotIn(body['api_key'], audit_text)
-            self.assertIn('api_key', audit_text)
+            self.assertIn('仅写入当前进程内存', audit_text)
             self.assertNotIn(body['api_key'], settings_text)
             self.assertNotIn(body['api_key'], ai_settings_text)
-            # 持久化在数据目录 private/ai-provider.json（非仓库内），文件/目录受限权限
-            cfg_path = self.m._ai_runtime_path()
-            self.assertTrue(cfg_path.exists())
-            self.assertNotIn(str(ROOT.resolve()).lower(), str(cfg_path.resolve()).lower())
-            if os.name == 'posix':
-                self.assertEqual(cfg_path.stat().st_mode & 0o777, 0o600)
-            # 健康探测不回显密钥，配置生效
+            # 健康探测不回显密钥，配置生效且明确提示内存态不落盘
             st, probe = self.req('POST', '/api/admin/ai/probe', 'developer', {})
             self.assertEqual(st, 200, probe)
             self.assertNotIn(body['api_key'], json.dumps(probe, ensure_ascii=False))
@@ -577,8 +588,11 @@ class AiToolRegistryTests(NewRoundCase):
             self.assertEqual(probe['model_slug_source'], 'placeholder-default')
             self.assertFalse(probe['model_slug_verified'])
             self.assertTrue(probe['key_configured'])
+            self.assertEqual(probe['api_key_storage'], 'memory')
+            self.assertFalse(probe['api_key_persisted'])
             self.assertEqual(probe['mode'], 'configured_provider_key_present')
-            # 仅更新 model，key 保持；非占位 slug 仅标为 configurable，不假称已核实
+            self.assertIn('未写入磁盘', probe['detail'])
+            # 仅更新 model，内存 key 保持；非占位 slug 仅标为 configurable，不假称已核实
             st, out2 = self.req('POST', '/api/admin/ai/config', 'owner', {'model': 'deepseek-chat'})
             self.assertEqual(st, 200, out2)
             self.assertEqual(out2['model'], 'deepseek-chat')
@@ -588,18 +602,69 @@ class AiToolRegistryTests(NewRoundCase):
             self.assertIn('未经核实不宣称已核实', out2['model_slug_note'])
             self.assertEqual(out2['model_display'], 'deepseek-chat')
             self.assertTrue(out2['key_configured'])
-            # 模拟重启：同数据目录新 Market 实例仍读取到持久化配置且密钥不回显
+            # 模拟进程重启：内存 key 不持久（新 Market 实例不再有 key），非敏感配置仍在
             m2 = Market(self.tmp.name, trial=True)
             conf_after = m2.ai_admin_get(self.owner)
             self.assertEqual(conf_after['model'], 'deepseek-chat')
             self.assertEqual(conf_after['base_url'], body['base_url'])
-            self.assertTrue(conf_after['key_configured'])
-            self.assertNotIn(body['api_key'], json.dumps(conf_after, ensure_ascii=False))
-            # 仅写不读：清除密钥后回显为空，再次 GET 不复活
+            self.assertFalse(conf_after['key_configured'])
+            self.assertEqual(conf_after['api_key_masked'], '')
+            self.assertEqual(conf_after['api_key_storage'], 'none')
+            # 凭据引用持久化：api_key_env 只保存环境变量名（允许清单），磁盘无任何密钥明文
+            env_secret = 'sk-env-ref-secret-ENVREF99'
+            with patch.dict(os.environ, {'HC_AI_API_KEY': env_secret}):
+                st, out_ref = self.req('POST', '/api/admin/ai/config', 'developer', {'api_key_env': 'HC_AI_API_KEY'})
+                self.assertEqual(st, 200, out_ref)
+                self.assertTrue(out_ref['key_configured'])
+                self.assertEqual(out_ref['api_key_masked'], '****')
+                self.assertEqual(out_ref['api_key_env'], 'HC_AI_API_KEY')
+                self.assertEqual(out_ref['api_key_storage'], 'env-ref')
+                self.assertTrue(out_ref['api_key_persisted'])
+                self.assertNotIn(env_secret, json.dumps(out_ref, ensure_ascii=False))
+                cfg_raw2 = cfg_path.read_bytes()
+                self.assertNotIn(env_secret.encode('utf-8'), cfg_raw2)
+                self.assertNotIn(body['api_key'].encode('utf-8'), cfg_raw2)
+                self.assertNotIn('"api_key"', cfg_raw2.decode('utf-8'))
+                self.assertIn('"api_key_env"', cfg_raw2.decode('utf-8'))
+                with self.m.tx() as c:
+                    audit_text2 = ' '.join((r['reason'] or '') for r in c.execute("SELECT reason FROM audit WHERE type='ai_config'").fetchall())
+                self.assertNotIn(env_secret, audit_text2)
+                self.assertNotIn(body['api_key'], audit_text2)
+                self.assertIn('api_key_env=HC_AI_API_KEY', audit_text2)
+                # 拒绝非白名单环境变量引用 / 明文与引用混用
+                self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'api_key_env': 'PATH'})[0], 400)
+                self.assertEqual(self.req('POST', '/api/admin/ai/config', 'developer', {'api_key': 'sk-other-secret-1234', 'api_key_env': 'HC_AI_API_KEY'})[0], 400)
+                # 重启模拟：同数据目录新 Market 实例通过凭据引用从环境变量取得密钥（无明文落盘），掩码固定 ****
+                m3 = Market(self.tmp.name, trial=True)
+                conf3 = m3.ai_admin_get(self.owner)
+                self.assertEqual(conf3['model'], 'deepseek-chat')
+                self.assertTrue(conf3['key_configured'])
+                self.assertEqual(conf3['api_key_masked'], '****')
+                self.assertEqual(conf3['api_key_env'], 'HC_AI_API_KEY')
+                self.assertEqual(conf3['api_key_storage'], 'env-ref')
+                self.assertNotIn(env_secret, json.dumps(conf3, ensure_ascii=False))
+                st, probe3 = self.req('POST', '/api/admin/ai/probe', 'owner', {})
+                self.assertEqual(st, 200, probe3)
+                self.assertEqual(probe3['mode'], 'configured_provider_key_present')
+                self.assertNotIn(env_secret, json.dumps(probe3, ensure_ascii=False))
+                self.assertEqual(probe3['api_key_storage'], 'env-ref')
+            # 仅写不读：清除密钥（含引用）后回显为空，再次 GET 不复活
             st, out3 = self.req('POST', '/api/admin/ai/config', 'developer', {'clear_api_key': True})
             self.assertEqual(st, 200, out3)
             self.assertFalse(out3['key_configured'])
             self.assertEqual(out3['api_key_masked'], '')
+            self.assertEqual(out3['api_key_env'], '')
+            self.assertEqual(out3['api_key_storage'], 'none')
+            # 旧版/意外明文 api_key 字段：读取时忽略并清洗，不声明已配置，不回显不落盘
+            legacy_secret = 'sk-legacy-plaintext-LEGACY77'
+            cfg_path.write_text(json.dumps({'provider': 'api', 'base_url': body['base_url'], 'model': 'deepseek-chat', 'api_key': legacy_secret}), encoding='utf-8')
+            st, legacy = self.req('GET', '/api/admin/ai', 'developer')
+            self.assertEqual(st, 200, legacy)
+            self.assertNotIn(legacy_secret, json.dumps(legacy, ensure_ascii=False))
+            self.assertFalse(legacy['key_configured'])
+            self.assertEqual(legacy['api_key_masked'], '')
+            self.assertNotIn(legacy_secret, cfg_path.read_text(encoding='utf-8'))
+            self.assertNotIn('"api_key"', cfg_path.read_text(encoding='utf-8'))
             # 旧开关/额度接口仍可用，并兼容在同一 POST 中同时提交受控模型配置
             st, upd = self.req('POST', '/api/admin/ai', 'developer', {'enabled': True, 'daily_limit': 40, 'staff_daily_limit': 120, 'provider': 'mock', 'base_url': '', 'model': 'deepseek-chat'})
             self.assertEqual(st, 200, upd)
